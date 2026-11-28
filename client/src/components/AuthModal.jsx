@@ -171,11 +171,6 @@ export default function AuthModal({ onClose }) {
                 {' '}<button type="button" className="link-btn" onClick={() => setMode('login')}>Entra com Google ou Apple</button> pra ter o mesmo nome em qualquer aparelho.
               </p>
             )}
-            {!isAnon && (
-              <button type="button" className="btn-secondary" style={{ marginTop: 10 }} onClick={logout}>
-                🚪 Sair da conta
-              </button>
-            )}
           </form>
         ) : (
           <div className="social-login">
