@@ -908,6 +908,11 @@ export default function Party() {
     flash('Valeu pelo toque — o Agita vai reavaliar essa festa');
   }
 
+  async function leaveChat() {
+    await api(`/parties/${id}/leave`, { method: 'POST', body: '{}' });
+    navigate('/');
+  }
+
   const [shareOpen, setShareOpen] = useState(false);
   const shareText = () => `Bora agitar? ${party?.name || 'Festa no Agita'} — ${window.location.origin}/festa/${id}`;
   const shareUrl = () => window.location.origin + '/festa/' + id;
@@ -1085,6 +1090,7 @@ export default function Party() {
                   {(party.status === 'CANDIDATE' || party.status === 'LIVE') && (
                     <button onClick={() => { setMenuOpen(false); flag(); }}>✋ Não tá rolando</button>
                   )}
+                  <button className="menu-danger" onClick={() => { setMenuOpen(false); leaveChat(); }}>🚪 Sair do chat</button>
                   {isMediator && active && <div className="menu-sep" />}
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear festa</button>
