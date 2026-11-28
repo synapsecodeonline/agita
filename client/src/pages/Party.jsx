@@ -163,6 +163,7 @@ export default function Party() {
   const [messages, setMessages] = useState([]);
   const [people, setPeople] = useState(0);
   const [peopleList, setPeopleList] = useState([]);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [youHere, setYouHere] = useState(false);
 
 
@@ -1133,6 +1134,21 @@ export default function Party() {
       )}
 
       {peopleList.length > 0 && (
+        <>
+          <button className="people-toggle" onClick={() => setPeopleOpen(o => !o)}>
+            <span className="people-toggle-face">
+              {peopleList.slice(0, 4).map(p => (
+                <span key={p.id} className="people-toggle-ava">
+                  {p.photo_url
+                    ? <img src={p.photo_url} alt="" referrerPolicy="no-referrer" />
+                    : p.avatar || (p.is_anon ? '🎭' : '😎')}
+                </span>
+              ))}
+              {peopleList.length > 4 && <span className="people-toggle-more">+{peopleList.length - 4}</span>}
+            </span>
+            👥 {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui {peopleOpen ? '▾' : '▸'}
+          </button>
+          {peopleOpen && (
         <div className="people-panel">
           {peopleList.map(p => {
             const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
@@ -1162,6 +1178,8 @@ export default function Party() {
             );
           })}
         </div>
+          )}
+        </>
       )}
 
       {(() => {

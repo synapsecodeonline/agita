@@ -211,6 +211,26 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   scrollbar-width: none; -ms-overflow-style: none;
 }
 .people-panel::-webkit-scrollbar { display: none; }
+.people-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 7px 16px; border: none; border-bottom: 1px solid var(--border);
+  background: rgba(20,16,31,.6); color: var(--muted); font-size: .82rem;
+  font-family: inherit; cursor: pointer; text-align: left;
+}
+.people-toggle:hover { color: var(--text); }
+.people-toggle-face { display: inline-flex; align-items: center; }
+.people-toggle-ava {
+  width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
+  background: var(--surface-2); border: 1.5px solid var(--bg);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .78rem; margin-left: -7px; flex-shrink: 0;
+}
+.people-toggle-ava:first-child { margin-left: 0; }
+.people-toggle-ava img { width: 100%; height: 100%; object-fit: cover; }
+.people-toggle-more {
+  font-size: .68rem; font-weight: 700; color: var(--muted);
+  margin-left: 3px; white-space: nowrap;
+}
 .people-chip {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 16px; padding: 8px 10px 7px;
