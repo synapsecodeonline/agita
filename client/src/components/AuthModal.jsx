@@ -170,6 +170,14 @@ export default function AuthModal({ onClose }) {
           </form>
         ) : (
           <div className="social-login">
+            {user && !isAnon ? (
+              <>
+                <p className="hint">Você tá logado{user?.display_name ? ` como ${user.display_name}` : ''} ✅</p>
+                <button type="button" className="btn-secondary big" onClick={logout}>
+                  🚪 Sair da conta
+                </button>
+              </>
+            ) : (<>
             {googleId && (
               <button type="button" className="btn-google big" onClick={googleLogin}>
                 <svg className="google-g" viewBox="0 0 48 48" aria-hidden="true">
@@ -191,6 +199,7 @@ export default function AuthModal({ onClose }) {
             )}
             {error && <p className="error">{error}</p>}
             <p className="hint">Sem senha, sem cadastro — é só tocar e entrar. Anônimo também participa de tudo.</p>
+            </>)}
           </div>
         )}
       </div>
