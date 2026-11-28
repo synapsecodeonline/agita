@@ -196,7 +196,7 @@ export default function Home() {
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {checking ? 'Localizando...' : '📍 Tô agitando aqui'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Tô agitando aqui'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Festa invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreta</button>

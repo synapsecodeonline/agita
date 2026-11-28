@@ -1102,7 +1102,9 @@ export default function Party() {
         <button className="geo-banner" onClick={requestGeo}>
           📍 {geoState === 'denied'
             ? 'Localização bloqueada — toca pra liberar e entrar no chat'
-            : 'Ativar localização pra entrar no chat'}
+            : geoState === 'pending'
+              ? 'Localizando...'
+              : 'Ativar localização pra entrar no chat'}
         </button>
       )}
 
