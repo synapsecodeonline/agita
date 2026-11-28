@@ -8,7 +8,8 @@ const AVATARS = ['🎉', '🔥', '⚡', '🎧', '🕺', '🥁', '🎸', '😎', 
 
 export default function AuthModal({ onClose }) {
   const { user, setUser } = useAuth();
-  const isAnon = user?.is_anon;
+  // is_anon vem do SQLite como 0/1 — !! evita que {isAnon && ...} renderize um "0" na tela
+  const isAnon = !!user?.is_anon;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [mode, setMode] = useState('profile'); // profile | login
   const [form, setForm] = useState({

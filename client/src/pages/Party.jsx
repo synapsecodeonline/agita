@@ -1086,7 +1086,7 @@ export default function Party() {
               <>
                 <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
                 <div className="party-menu">
-                  {active && user?.is_anon && (
+                  {active && !!user?.is_anon && (
                     <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
                   )}
                   {active && !user?.is_anon && (isMediator || party.party_type === 'estudio') && (
@@ -1158,7 +1158,7 @@ export default function Party() {
                 <span className="chip-name">
                   {p.display_name}
                   {p.id === user?.id && <em className="you-tag">você</em>}
-                  {p.is_mediator && ' 👑'}
+                  {!!p.is_mediator && ' 👑'}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
               </span>
