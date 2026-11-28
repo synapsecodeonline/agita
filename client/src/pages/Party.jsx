@@ -641,8 +641,8 @@ export default function Party() {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
     loadParty();
     requestGeo();
-    // se a festa não carregar (token ainda processando, rede), tenta de novo a cada 10s
-    const lpRetry = setInterval(() => { if (!partyReady.current) loadParty(); }, 10000);
+    // se a festa não carregar (token ainda processando, rede), tenta de novo rápido até subir
+    const lpRetry = setInterval(() => { if (!partyReady.current) loadParty(); }, 3000);
     api('/parties/' + id + '/messages').then(r => {
       if (r.ok) {
         setMessages(r.data.messages);

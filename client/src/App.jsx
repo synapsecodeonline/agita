@@ -65,7 +65,12 @@ export default function App() {
     if (errMsg || token === '__error__') { alert('Login Google: ' + (errMsg || 'erro')); return; }
     if (!token) return;
     setToken(token);
-    const me = await api('/me');
+    // /me pode falhar numa falha transitória — tenta de novo antes de desistir
+    let me = await api('/me');
+    if (!me.ok) {
+      await new Promise(r => setTimeout(r, 800));
+      me = await api('/me');
+    }
     if (me.ok) {
       setUser(me.data.user);
       setShowAuth(false);

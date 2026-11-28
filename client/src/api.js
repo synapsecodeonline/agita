@@ -8,7 +8,7 @@ const SOCIAL_LOGIN_TS =
   (new URLSearchParams(window.location.search).has('g_token') ||
    new URLSearchParams(window.location.search).has('g_error'))
     ? Date.now() : 0;
-const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_TS < 20000;
+const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_TS < 8000;
 
 // iOS/Safari antigo não tem crypto.randomUUID (<15.4) nem AbortSignal.timeout (<16)
 function uuid() {
@@ -61,8 +61,10 @@ export async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     // só limpa se o token que falhou AINDA é o atual — um 401 de request velho
-    // (token anônimo anterior ao login Google) não pode apagar o token novo
-    if (getToken() === sentToken) setToken(null);
+    // (token anônimo anterior ao login Google) não pode apagar o token novo.
+    // Durante o pending do login social, um 401 é quase sempre transitório —
+    // manter o token deixa a próxima tentativa funcionar em vez de esperar anon novo
+    if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING()) setToken(null);
     if (!opts._retried) {
       const user = await ensureAuth();
       if (user) return api(path, { ...opts, _retried: true });
@@ -197,7 +199,8 @@ export async function claimDevice() {
 export async function ensureAuth() {
   try {
     if (getToken()) {
-      const me = await api('/me');
+      // _retried: evita recursão — um 401 aqui não deve chamar ensureAuth de novo
+      const me = await api('/me', { _retried: true });
       if (me.ok) return me.data.user;
     }
     // se um login Google/Apple está voltando na URL, não cria anon — o token real chega já já
