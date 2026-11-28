@@ -1089,9 +1089,6 @@ export default function Party() {
                   {active && !!user?.is_anon && (
                     <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
                   )}
-                  {active && !user?.is_anon && (isMediator || party.party_type === 'estudio') && (
-                    <button onClick={() => { setMenuOpen(false); listenTrack(); }}>🎧 Identificar música tocando</button>
-                  )}
                   {active && isMediator && (
                     <button onClick={() => { setMenuOpen(false); coverRef.current?.click(); }}>
                       {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
