@@ -402,7 +402,14 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   border-top: 1px solid var(--border); background: rgba(20,16,31,.9);
   flex-shrink: 0;
 }
-.attach-row { display: flex; gap: 8px; }
+.attach-row {
+  display: flex; gap: 8px;
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  scrollbar-width: none; -ms-overflow-style: none;
+  padding-bottom: 2px;
+}
+.attach-row::-webkit-scrollbar { display: none; }
+.attach-row .btn-attach { flex-shrink: 0; }
 .input-row { display: flex; gap: 10px; }
 .input-row input {
   flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
