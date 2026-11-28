@@ -1081,7 +1081,7 @@ export default function Party() {
               )}
             </>
           )}
-          <button className="btn-mini ghost" onClick={leaveChat} title="Sair do chat">🚪</button>
+          <button className="btn-mini ghost" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={18} /></button>
           <div className="menu-wrap">
             <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)} title="Opções"><Icon name="gear" size={20} /></button>
             {menuOpen && (
