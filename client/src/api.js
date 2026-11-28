@@ -48,18 +48,21 @@ export function rotateDeviceId() {
 }
 
 export async function api(path, opts = {}) {
+  const sentToken = getToken();
   const res = await fetch('/api' + path, {
     ...opts,
     signal: opts.signal || timeoutSignal(20000),
     headers: {
       'Content-Type': 'application/json',
-      ...(getToken() ? { Authorization: 'Bearer ' + getToken() } : {}),
+      ...(sentToken ? { Authorization: 'Bearer ' + sentToken } : {}),
       ...(opts.headers || {})
     }
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    setToken(null);
+    // só limpa se o token que falhou AINDA é o atual — um 401 de request velho
+    // (token anônimo anterior ao login Google) não pode apagar o token novo
+    if (getToken() === sentToken) setToken(null);
     if (!opts._retried) {
       const user = await ensureAuth();
       if (user) return api(path, { ...opts, _retried: true });
