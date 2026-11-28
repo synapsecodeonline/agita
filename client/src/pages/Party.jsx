@@ -1081,6 +1081,7 @@ export default function Party() {
               )}
             </>
           )}
+          <button className="btn-mini ghost" onClick={leaveChat} title="Sair do chat">🚪</button>
           <div className="menu-wrap">
             <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)} title="Opções"><Icon name="gear" size={20} /></button>
             {menuOpen && (
@@ -1103,7 +1104,6 @@ export default function Party() {
                   {(party.status === 'CANDIDATE' || party.status === 'LIVE') && (
                     <button onClick={() => { setMenuOpen(false); flag(); }}>✋ Não tá rolando</button>
                   )}
-                  <button className="menu-danger" onClick={() => { setMenuOpen(false); leaveChat(); }}>🚪 Sair do chat</button>
                   {isMediator && active && <div className="menu-sep" />}
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear festa</button>
