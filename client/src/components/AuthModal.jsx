@@ -11,7 +11,7 @@ export default function AuthModal({ onClose }) {
   // is_anon vem do SQLite como 0/1 — !! evita que {isAnon && ...} renderize um "0" na tela
   const isAnon = !!user?.is_anon;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
-  const [mode, setMode] = useState('profile'); // profile | login
+  const [mode, setMode] = useState('login'); // login | profile
   const [form, setForm] = useState({
     display_name: user?.display_name || '',
     color: user?.color || '', avatar: user?.avatar || ''
@@ -132,10 +132,10 @@ export default function AuthModal({ onClose }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose}>✕</button>
-        <h2>{mode === 'profile' ? 'Como você aparece na festa' : 'Entrar'}</h2>
+        <h2>{mode === 'login' ? 'Entrar' : 'Como você aparece na festa'}</h2>
         <div className="mode-tabs">
-          <button className={mode === 'profile' ? 'active' : ''} onClick={() => setMode('profile')}>Apelido</button>
           <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Entrar</button>
+          <button className={mode === 'profile' ? 'active' : ''} onClick={() => setMode('profile')}>Apelido</button>
         </div>
 
         {mode === 'profile' ? (
