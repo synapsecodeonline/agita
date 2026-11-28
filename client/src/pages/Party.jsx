@@ -86,6 +86,8 @@ let audioCtx = null;
 function beep() {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    // iOS mantém o AudioContext suspenso até gesto do usuário — tenta destravar sempre
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     o.frequency.value = 880; o.type = 'sine';
@@ -405,8 +407,12 @@ export default function Party() {
     }
     try {
       if (typeof MediaRecorder === 'undefined') throw new Error('no_mr');
-      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+      // mp4 primeiro: iPhone grava e toca nativamente; Chrome moderno também grava mp4.
+      // webm/ogg ficam de fallback — o servidor transcodifica pra mp4 de qualquer jeito.
+      const mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+        : MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '';
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       voiceChunks.current = [];
       rec.ondataavailable = e => { if (e.data?.size) voiceChunks.current.push(e.data); };
@@ -431,7 +437,7 @@ export default function Party() {
     if (!rec) return;
     if (voiceTimer.current) { clearInterval(voiceTimer.current); voiceTimer.current = null; }
     const secs = Math.max(1, Math.round((Date.now() - voiceStart.current) / 1000));
-    const mime = rec.mimeType || 'audio/webm';
+    const mime = rec.mimeType || 'audio/mp4';
     rec.onstop = async () => {
       voiceStream.current?.getTracks().forEach(t => t.stop());
       voiceStream.current = null;

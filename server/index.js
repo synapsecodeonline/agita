@@ -4,6 +4,9 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import webpush from 'web-push';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -12,6 +15,33 @@ import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PAR
 import { startEngine, refreshMediator } from './engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const execFileP = promisify(execFile);
+
+// iOS/Safari não toca webm/opus: normaliza TODA voz pra audio/mp4 (AAC) via ffmpeg.
+// Se o ffmpeg falhar, devolve o original (melhor tentar do que perder o áudio).
+const VOICE_EXT = { webm: 'webm', ogg: 'ogg', mp4: 'm4a', 'mpeg': 'mp3', 'mp3': 'mp3', 'x-m4a': 'm4a', aac: 'aac', wav: 'wav' };
+async function voiceToMp4(dataUrl) {
+  const m = /^data:(audio\/[\w.+-]+);base64,(.+)$/s.exec(dataUrl || '');
+  if (!m) return dataUrl;
+  const mime = m[1].toLowerCase();
+  if (mime === 'audio/mp4' || mime === 'audio/x-m4a' || mime === 'audio/aac') return dataUrl;
+  const sub = mime.split('/')[1].split(';')[0];
+  const ext = VOICE_EXT[sub] || 'bin';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agita-'));
+  const inFile = path.join(dir, 'in.' + ext);
+  const outFile = path.join(dir, 'out.m4a');
+  try {
+    fs.writeFileSync(inFile, Buffer.from(m[2], 'base64'));
+    await execFileP('ffmpeg', ['-y', '-i', inFile, '-vn', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', outFile], { timeout: 25000 });
+    return 'data:audio/mp4;base64,' + fs.readFileSync(outFile).toString('base64');
+  } catch (e) {
+    console.warn('voice transcode falhou, manda original:', e?.message);
+    return dataUrl;
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+}
+
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
@@ -893,7 +923,7 @@ app.get('/api/parties/:id/messages', auth, (req, res) => {
   res.json({ messages });
 });
 
-app.post('/api/parties/:id/messages', auth, (req, res) => {
+app.post('/api/parties/:id/messages', auth, async (req, res) => {
   const { body, kind = 'text', ref_id } = req.body || {};
   const allowed = ['text', 'reaction', 'photo', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
   if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
@@ -932,7 +962,9 @@ app.post('/api/parties/:id/messages', auth, (req, res) => {
       if (typeof v.a !== 'string' || !v.a.startsWith('data:audio/') || v.a.length > 1_400_000)
         throw new Error('bad voice');
       const secs = Math.min(120, Math.max(1, Math.round(+v.d || 1)));
-      finalBody = JSON.stringify({ a: v.a, d: secs });
+      // normaliza pra mp4/aac — iPhone/Safari não reproduz webm/opus
+      const a = await voiceToMp4(v.a);
+      finalBody = JSON.stringify({ a, d: secs });
     } catch {
       return res.status(400).json({ error: 'áudio inválido' });
     }

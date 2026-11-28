@@ -387,7 +387,8 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .input-row input {
   flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   padding: 13px 16px; color: var(--text);
-  font-family: 'Nunito', sans-serif; font-size: .98rem; outline: none;
+  /* 16px mínimo: abaixo disso o Safari/iOS dá auto-zoom ao focar o input */
+  font-family: 'Nunito', sans-serif; font-size: 16px; outline: none;
   transition: border-color .15s;
 }
 .input-row input:focus { border-color: var(--accent); }
@@ -428,7 +429,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .modal input {
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   padding: 14px 16px; color: var(--text); font-family: 'Nunito', sans-serif;
-  font-size: .98rem; outline: none;
+  font-size: 16px; outline: none; /* 16px: evita auto-zoom no iOS */
   transition: border-color .15s;
 }
 .modal input:focus { border-color: var(--accent); }
@@ -548,7 +549,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .poll-form input {
   background: var(--surface-2); border: 1px solid var(--border);
   color: var(--text); border-radius: 8px; padding: 9px 12px;
-  font-family: 'Nunito', sans-serif; font-size: .88rem; outline: none;
+  font-family: 'Nunito', sans-serif; font-size: 16px; outline: none; /* 16px: sem auto-zoom iOS */
 }
 .poll-form-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
