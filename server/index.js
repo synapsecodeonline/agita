@@ -87,6 +87,13 @@ function auth(req, res, next) {
 
 app.post('/api/auth/logout', auth, (req, res) => {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
+  // avisa no chat das festas onde estava antes de sair
+  const logoutParties = db.prepare(`
+    SELECT DISTINCT party_id FROM checkins
+    WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(req.user.id);
+  for (const p of logoutParties) {
+    postSystem(p.party_id, req.user.id, `🚪 ${req.user.display_name} saiu da conta — modo anônimo`);
+  }
   db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
   // o participante logado sai da festa — ao voltar anônimo, é uma conta nova
   db.prepare('DELETE FROM checkins WHERE user_id = ?').run(req.user.id);
@@ -410,6 +417,11 @@ function claimAnonFor(user, device_id) {
     db.prepare('UPDATE users SET device_id=? WHERE id=?').run(device_id, user.id);
   }
   for (const anon of anons) {
+    // antes de apagar: pega nome do anon e festas onde ele estava — pra avisar no chat
+    const anonUser = db.prepare('SELECT display_name FROM users WHERE id=?').get(anon.id);
+    const anonParties = db.prepare(`
+      SELECT DISTINCT party_id FROM checkins
+      WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(anon.id);
     db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`)
       .run(user.id, anon.id);
     db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(user.id, anon.id);
@@ -423,6 +435,12 @@ function claimAnonFor(user, device_id) {
     db.prepare('UPDATE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('DELETE FROM sessions WHERE user_id=?').run(anon.id);
     db.prepare('DELETE FROM users WHERE id=?').run(anon.id);
+    // avisa no chat de cada festa: "Fulano virou Beltrano"
+    if (anonUser && anonParties.length) {
+      for (const p of anonParties) {
+        postSystem(p.party_id, user.id, `🔀 ${anonUser.display_name} virou ${user.display_name} ✨`);
+      }
+    }
   }
   if (anons.length) console.log(`🔀 ${anons.length} anon(s) mesclados em ${user.display_name}`);
 }
