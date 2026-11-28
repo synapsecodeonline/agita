@@ -18,9 +18,10 @@ export default function App() {
   const navigate = useNavigate();
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const [showAppBanner, setShowAppBanner] = useState(
-    !isNative && !isStandalone && !sessionStorage.getItem('agita_noapk')
-  );
+  const [showAppBanner, setShowAppBanner] = useState(() => {
+    try { return !isNative && !isStandalone && !sessionStorage.getItem('agita_noapk'); }
+    catch { return !isNative && !isStandalone; }
+  });
   // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
   // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
   const loginGrace = useRef(0);

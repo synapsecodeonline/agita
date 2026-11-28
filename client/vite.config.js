@@ -39,5 +39,6 @@ export default defineConfig({
       '/socket.io': { target: 'http://localhost:3000', ws: true }
     }
   },
-  build: { outDir: 'dist' }
+  // es2018: transpila ?. e ?? — Safari/iOS antigo (<13.1) não entende e a tela fica preta
+  build: { outDir: 'dist', target: 'es2018' }
 });

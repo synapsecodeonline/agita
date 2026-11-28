@@ -10,21 +10,47 @@ const SOCIAL_LOGIN_TS =
     ? Date.now() : 0;
 const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_TS < 20000;
 
-export function getToken() { return localStorage.getItem(TOKEN_KEY); }
-export function setToken(t) { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); }
+// iOS/Safari antigo não tem crypto.randomUUID (<15.4) nem AbortSignal.timeout (<16)
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+export function timeoutSignal(ms) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
+// iOS antigo/modo privado pode lançar exceção até em localStorage — nunca deixar quebrar o app
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+
+export function getToken() { return store.get(TOKEN_KEY); }
+export function setToken(t) { t ? store.set(TOKEN_KEY, t) : store.del(TOKEN_KEY); }
+let memDevice = null;
 export function getDeviceId() {
-  let d = localStorage.getItem(DEVICE_KEY);
-  if (!d) { d = crypto.randomUUID(); localStorage.setItem(DEVICE_KEY, d); }
-  return d;
+  const d = store.get(DEVICE_KEY);
+  if (d) return d;
+  memDevice = memDevice || uuid();
+  store.set(DEVICE_KEY, memDevice);
+  return memDevice;
 }
 export function rotateDeviceId() {
-  localStorage.setItem(DEVICE_KEY, crypto.randomUUID());
+  memDevice = uuid();
+  store.set(DEVICE_KEY, memDevice);
 }
 
 export async function api(path, opts = {}) {
   const res = await fetch('/api' + path, {
     ...opts,
-    signal: opts.signal || AbortSignal.timeout(20000),
+    signal: opts.signal || timeoutSignal(20000),
     headers: {
       'Content-Type': 'application/json',
       ...(getToken() ? { Authorization: 'Bearer ' + getToken() } : {}),
@@ -174,14 +200,15 @@ export async function ensureAuth() {
     // se um login Google/Apple está voltando na URL, não cria anon — o token real chega já já
     if (SOCIAL_LOGIN_PENDING()) return null;
     // entra como anônimo automaticamente
-    const quiet = sessionStorage.getItem('agita_quiet_join') === '1';
+    let quiet = false;
+    try { quiet = sessionStorage.getItem('agita_quiet_join') === '1'; } catch {}
     const res = await api('/auth/anon', {
       method: 'POST',
       body: JSON.stringify({ device_id: getDeviceId(), ...(quiet ? { quiet: true } : {}) })
     });
     if (res.ok) {
       setToken(res.data.token);
-      if (quiet) sessionStorage.removeItem('agita_quiet_join');
+      if (quiet) { try { sessionStorage.removeItem('agita_quiet_join'); } catch {} }
       return res.data.user;
     }
   } catch (e) {

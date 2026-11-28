@@ -159,11 +159,12 @@ export default function Home() {
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const [iosHint, setIosHint] = useState(isIOS && !isStandalone && !localStorage.getItem('agita_ios_hint'));
+  const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const [iosHint, setIosHint] = useState(isIOS && !isStandalone && !storeGet('agita_ios_hint'));
 
   // notificação nativa (app): avisa quando festa vira AO VIVO
   const isNative = !!window.Capacitor?.isNativePlatform?.();
-  const seenLive = useRef(new Set(JSON.parse(localStorage.getItem('agita_seen_live') || '[]')));
+  const seenLive = useRef(new Set(JSON.parse(storeGet('agita_seen_live') || '[]')));
   async function nativeNotify(title, body) {
     try {
       const { LocalNotifications } = await import('@capacitor/local-notifications');
@@ -177,7 +178,7 @@ export default function Home() {
     list.filter(p => p.status === 'LIVE').forEach(p => {
       if (!seenLive.current.has(p.id)) {
         seenLive.current.add(p.id);
-        localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300)));
+        try { localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300))); } catch {}
         nativeNotify('🎉 Festa rolando!', `${p.name} — toca pra entrar no chat`);
       }
     });

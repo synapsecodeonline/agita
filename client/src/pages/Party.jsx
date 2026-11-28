@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, getToken } from '../api.js';
+import { api, getToken, timeoutSignal } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
@@ -313,7 +313,7 @@ export default function Party() {
     // IA primeiro (frase única pro contexto da festa); sem chave/erro → gerador local
     try {
       const r = await api('/parties/' + id + '/ai-prompt', {
-        method: 'POST', body: '{}', signal: AbortSignal.timeout(10000)
+        method: 'POST', body: '{}', signal: timeoutSignal(10000)
       });
       if (r.ok && r.data?.prompt && !usedPrompts.current.has(r.data.prompt))
         return postPrompt(r.data.prompt);
@@ -376,7 +376,7 @@ export default function Party() {
       const wav = wavEncode(out.buffer, 16000);
       const res = await api('/parties/' + id + '/recognize', {
         method: 'POST', body: JSON.stringify({ audio: b64encode(wav) }),
-        signal: AbortSignal.timeout(30000)
+        signal: timeoutSignal(30000)
       });
       if (res.status === 403 && res.data?.login) { openAuth(); return; }
       if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);
