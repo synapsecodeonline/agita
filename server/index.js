@@ -473,7 +473,19 @@ function postSystem(party_id, user_id, body) {
   return msg;
 }
 
-app.post('/api/checkin', auth, (req, res) => {
+// reverse geocode (OSM Nominatim, sem chave): lat/lng → nome do lugar mais próximo
+async function nearbyPlaceName(lat, lng) {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&accept-language=pt-BR`,
+      { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
+    );
+    const a = (await r.json())?.address || {};
+    return a.neighbourhood || a.suburb || a.quarter || a.village || a.town || a.city || a.county || null;
+  } catch { return null; }
+}
+
+app.post('/api/checkin', auth, async (req, res) => {
   const { lat, lng, party_id, name, private: isPrivate, type } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   if (!hasCoords && !party_id)
@@ -504,9 +516,13 @@ app.post('/api/checkin', auth, (req, res) => {
     } else {
       const id = uuid();
       const ptype = PARTY_TYPES[type] ? type : DEFAULT_PARTY_TYPE;
-      // nome vem do app: tipo + clima do horário — nunca o nome de quem criou.
+      // nome vem do app: "Tipo do Rolê — Próximo ao <lugar do mapa>".
       // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
-      const partyName_ = name || partyName(ptype, !!isPrivate);
+      const place = await nearbyPlaceName(lat, lng);
+      const autoName = isPrivate
+        ? partyName(ptype, true)
+        : (place ? `${partyType(ptype).label} — Próximo ao ${place}` : partyName(ptype, false));
+      const partyName_ = name || autoName;
       db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
         .run(id, partyName_, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
       party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
