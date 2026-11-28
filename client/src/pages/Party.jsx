@@ -1081,7 +1081,7 @@ export default function Party() {
             </>
           )}
           <div className="menu-wrap">
-            <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)}>⋯</button>
+            <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)} title="Opções"><Icon name="gear" size={20} /></button>
             {menuOpen && (
               <>
                 <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
