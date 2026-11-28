@@ -100,8 +100,15 @@ app.post('/api/auth/logout', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+// anon recém-criado após logout: não anuncia "chegou na festa" (só vale o "saiu da conta")
+const quietJoins = new Map(); // userId -> ts
+const isQuietJoin = (uid) => {
+  const t = quietJoins.get(uid);
+  return !!t && Date.now() - t < 60000;
+};
+
 app.post('/api/auth/anon', (req, res) => {
-  const { device_id, display_name } = req.body || {};
+  const { device_id, display_name, quiet } = req.body || {};
   // aparelho já reivindicado por uma conta (login social anterior): entra logado, sem criar anon
   if (device_id) {
     const claimed = db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 0 LIMIT 1').get(device_id);
@@ -132,6 +139,7 @@ app.post('/api/auth/anon', (req, res) => {
     }
     user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   }
+  if (quiet) quietJoins.set(user.id, Date.now());
   res.json({ token: sessions.create(user.id), user });
 });
 
@@ -556,7 +564,7 @@ app.post('/api/checkin', auth, async (req, res) => {
     VALUES (?,?,?,?,datetime('now'))
     ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng
   `).run(req.user.id, party.id, effLat, effLng);
-  if (!existed) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou na festa`);
+  if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou na festa`);
 
   const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
   refreshMediator(party.id, io);
@@ -1242,7 +1250,7 @@ io.on('connection', (socket) => {
       INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen)
       VALUES (?,?,?,?,datetime('now'))
     `).run(socket.data.user.id, party_id, lat, lng);
-    if (!had) {
+    if (!had && !isQuietJoin(socket.data.user.id)) {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou na festa`);
     }

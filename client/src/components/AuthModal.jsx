@@ -95,6 +95,7 @@ export default function AuthModal({ onClose }) {
     await api('/auth/logout', { method: 'POST' });
     setToken(null);
     rotateDeviceId(); // garante um anônimo NOVO, não reutiliza o antigo
+    sessionStorage.setItem('agita_quiet_join', '1'); // o anon novo não anuncia "chegou" — só vale o "saiu da conta"
     const anon = await ensureAuth();
     if (anon) setUser(anon);
     onClose();

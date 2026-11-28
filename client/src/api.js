@@ -174,11 +174,16 @@ export async function ensureAuth() {
     // se um login Google/Apple está voltando na URL, não cria anon — o token real chega já já
     if (SOCIAL_LOGIN_PENDING()) return null;
     // entra como anônimo automaticamente
+    const quiet = sessionStorage.getItem('agita_quiet_join') === '1';
     const res = await api('/auth/anon', {
       method: 'POST',
-      body: JSON.stringify({ device_id: getDeviceId() })
+      body: JSON.stringify({ device_id: getDeviceId(), ...(quiet ? { quiet: true } : {}) })
     });
-    if (res.ok) { setToken(res.data.token); return res.data.user; }
+    if (res.ok) {
+      setToken(res.data.token);
+      if (quiet) sessionStorage.removeItem('agita_quiet_join');
+      return res.data.user;
+    }
   } catch (e) {
     console.error('auth failed', e);
   }
