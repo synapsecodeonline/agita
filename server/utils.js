@@ -103,6 +103,58 @@ export const PARTY_TYPES = {
 export const DEFAULT_PARTY_TYPE = 'festinha';
 export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PARTY_TYPE]; }
 
+// ---------- nomes automáticos de festa ----------
+// o app nomeia sozinho: tipo + clima do horário + clima da festa. Nunca o nome de quem criou.
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+const PARTY_NAMES = {
+  festinha: [
+    'Sextou no Quintal', 'Churras & Sintonia', 'Cerveja no Jardim', 'Quintal Sonoro',
+    'Festa da Esquina', 'Domingo de Farra', 'Aniversário Surpresa', 'Sofá & Sintonia',
+    'Rola na Varanda', 'Bagunça Boa', 'Ciranda no Quintal', 'A casa tá cheia',
+  ],
+  after: [
+    'Madrugada Eterna', 'After Off', '4h da Manhã Club', 'Noite que Não Acaba',
+    'Resenha da Madrugada', 'Sol nascendo na pista', 'Coffee & Bass',
+    'Sobrevivência Noturna', 'O depois da festa', 'Turno da madrugada',
+  ],
+  openair: [
+    'Open Air na Praça', 'Pôr do Sol & Grave', 'Festa a Céu Aberto', 'Praça Sonora',
+    'Rolê ao Ar Livre', 'Grama & Grave', 'Piquenique Eletrônico', 'Sol, areia e drop',
+  ],
+  rave: [
+    'Rave de Quintal', 'Festival Relâmpago', 'Palco & Poeira', 'Insônia Coletiva',
+    'Grave até o Sol', 'Multidão Sonora', 'Rave Relâmpago', 'Céu Aberto & Alto Falante',
+  ],
+  estudio: [
+    'Sessão do Porão', 'Do Nada pro Grave', 'Estúdio Aberto', 'Bate & Sample',
+    'Noite de Produção', 'Do DAW pro Mundo', 'Sessão Secreta', 'Fone & Fantasia',
+  ],
+};
+const SECRET_NAMES = [
+  'Encontro Secreto', 'Círculo Fechado', 'Só Convida', 'Porta dos Fundos',
+  'Lista VIP', 'Quem Sabe, Sabe', 'Clube do Segredo', 'Festa Fantasma',
+];
+const TIME_FLAVOR = [
+  [0, 5, ['Madrugada', 'Alta Madrugada', 'Madrugadão']],
+  [6, 11, ['Manhã', 'Domingo de Manhã', 'Café & Ritmo']],
+  [12, 17, ['Tarde', 'Rolê da Tarde', 'Sol Alto']],
+  [18, 23, ['Noite', 'Noite de', 'Sextou à Noite']],
+];
+
+export function partyName(type, isPrivate) {
+  if (isPrivate) return pick(SECRET_NAMES);
+  const names = PARTY_NAMES[type] || PARTY_NAMES[DEFAULT_PARTY_TYPE];
+  // 65% nome pronto do tipo · 35% mistura horário + nome
+  if (Math.random() < 0.35) {
+    const hour = parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false }).format(new Date()), 10);
+    const flavor = TIME_FLAVOR.find(([a, b]) => hour >= a && hour <= b)?.[2] || ['Noite'];
+    const nm = pick(names);
+    return `${pick(flavor)} ${nm.charAt(0).toLowerCase() + nm.slice(1)}`.replace(/\s+/g, ' ').trim();
+  }
+  return pick(names);
+}
+
 // aliases aleatórios pra usuários anônimos — duas palavras da cena, tipo "Neon Rider"
 export const ANON_ADJ = [
   'Neon','Lunar','Elétrico','Sagrado','Brutal','Vapor','Digital','Analógico',

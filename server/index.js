@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 import webpush from 'web-push';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName } from './utils.js';
+import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, partyName } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -504,9 +504,11 @@ app.post('/api/checkin', auth, (req, res) => {
     } else {
       const id = uuid();
       const ptype = PARTY_TYPES[type] ? type : DEFAULT_PARTY_TYPE;
-      const partyName = name || `${req.user.display_name} tá agitando por aqui`;
+      // nome vem do app: tipo + clima do horário — nunca o nome de quem criou.
+      // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
+      const partyName_ = name || partyName(ptype, !!isPrivate);
       db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
-        .run(id, partyName, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
+        .run(id, partyName_, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
       party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
     }

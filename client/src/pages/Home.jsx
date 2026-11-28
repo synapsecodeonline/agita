@@ -119,12 +119,7 @@ export default function Home() {
     setChecking(true);
     const body = { lat: pos[0], lng: pos[1] };
     if (!privateParty) body.type = ptype;
-    if (privateParty) {
-      const name = prompt('Nome da festa secreta (só quem tiver o link vê):', 'Festa secreta');
-      if (name === null) { setChecking(false); return; }
-      body.private = true;
-      body.name = name || 'Festa secreta';
-    }
+    if (privateParty) body.private = true; // nome vem do app (pool secreto) — sem digitar nada
     try {
       const res = await api('/checkin', {
         method: 'POST',
