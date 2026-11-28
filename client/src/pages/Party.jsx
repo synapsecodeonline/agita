@@ -1515,7 +1515,7 @@ export default function Party() {
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
           )}
-          <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="question" /></button>
+          <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra identificar música"><Icon name="music" />🔒</button>
           ) : (

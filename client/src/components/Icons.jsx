@@ -50,6 +50,16 @@ const PATHS = {
       <line x1="12" y1="17" x2="12.01" y2="17" />
     </>
   ),
+  dice: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <circle cx="8.5" cy="8.5" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="8.5" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="15.5" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="15.5" r="1.7" fill="currentColor" stroke="none" />
+    </>
+  ),
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />,
 };
 
