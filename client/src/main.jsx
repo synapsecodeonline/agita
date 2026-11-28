@@ -1,0 +1,47 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import App from './App.jsx';
+import './styles.css';
+
+// deploy novo troca os hashes dos chunks — se a página ficou com JS velho em cache,
+// o import dinâmico falha: recarrega uma vez pra pegar a versão nova
+window.addEventListener('vite:preloadError', () => {
+  if (!sessionStorage.getItem('agita_chunk_reload')) {
+    sessionStorage.setItem('agita_chunk_reload', '1');
+    location.reload();
+  }
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const m = String(e?.reason?.message || '');
+  if (/dynamically imported module|Loading chunk|Failed to fetch/i.test(m) &&
+      !sessionStorage.getItem('agita_chunk_reload')) {
+    sessionStorage.setItem('agita_chunk_reload', '1');
+    location.reload();
+  }
+});
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>
+);
+
+// SW desatualizado servia o app VELHO do precache (deploys não apareciam).
+// Registra sempre e, quando um SW novo assume, recarrega 1x pra pegar a versão certa.
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller; // update de SW ≠ primeira instalação
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  let swReloaded = sessionStorage.getItem('agita_sw_reload');
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swReloaded) return; // primeira instalação não recarrega
+    swReloaded = '1';
+    sessionStorage.setItem('agita_sw_reload', '1');
+    location.reload();
+  });
+}
+
+// app carregou de boa — libera a trava pra próximos deploys poderem recarregar de novo
+setTimeout(() => sessionStorage.removeItem('agita_chunk_reload'), 15000);

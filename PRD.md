@@ -1,0 +1,214 @@
+# FestaLive — PRD / Documento de Contexto
+
+> App de rede social para descobrir festas de música eletrônica **ao vivo**, sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, modo anônimo + login.
+>
+> **Status**: conceito validado em conversa, ainda não implementado.
+> **Última atualização**: 27/11/2026
+
+---
+
+## 1. Visão
+
+Rede social local para cena eletrônica. A unidade central não é o evento cadastrado — é a **festa detectada ao vivo**. Quando um cluster de pessoas é detectado como "em festa", o sistema:
+
+1. Marca a festa como **LIVE**
+2. Envia push pros usuários num raio (ex: 2–5 km)
+3. A notificação faz **deep link direto pro chat daquela festa**
+4. O chat **nunca morre** — depois da festa vira arquivo/histórico da noite (fotos, tracklist, lost & found, pós-festa)
+
+### Diferenciais vs. concorrentes
+
+| Concorrente | O que falta |
+|---|---|
+| Resident Advisor | Eventos estáticos, cadastrados antes. Sem camada social ao vivo |
+| SoundCloud | Distribuição de áudio, não carreira/cena local |
+| WhatsApp/Discord | Não há discovery — você precisa já estar no grupo |
+| Yik Yak/Jodel | Chat anônimo geo existiu, morreu por moderação. Sem detecção de festa |
+| Instagram/TikTok | Stories morrem em 24h, sem histórico estruturado |
+
+**O inédito**: detecção automática de festa rolando + notificação que cai direto no chat + histórico permanente por festa ("snapshot" da noite).
+
+---
+
+## 2. Conceito central: a "festa" como entidade viva
+
+Cada festa é uma entidade persistente no banco:
+
+```
+Party {
+  id, nome/alias,                     // ex: "Festa na praça", "Rave X"
+  venue_geo (lat/lng + raio),         // onde acontece
+  status: CANDIDATE → LIVE → COOLING → ENDED → ARCHIVED
+  confidence_score,                   // 0-100, calculado pelo motor de detecção
+  detected_at, live_since, ended_at,
+  genre_tags[],                        // inferido depois por votos/áudio
+  host_user_id (nullable),             // quem "criou" ou foi confirmado
+  cover_image,                        // gerada ou postada
+  stats: { peak_users, messages, photos }
+}
+
+PartyChat {
+  // chat único por festa, persistente pra sempre
+  messages[] (texto, foto, reply, sistema)
+  // mensagens de sistema: "Festa detectada", "Fulano chegou", "Chegou no pico"
+}
+
+PartySnapshot {                        // o "snapshot" pedido: resumo da noite
+  party_id, date, duration_hours,
+  peak_concurrent_users, total_messages, total_photos,
+  top_tracks[] (se tracklist detection existir),
+  recap_auto_gerado (texto + top fotos)
+}
+```
+
+**Regra de ouro**: o chat da festa é imortal. Quando status = ENDED, ele vira "arquivo" — usuário pode voltar meses depois e ler "como foi aquela noite". Isso é o que nenhuma rede social de festa tem (WhatsApp apaga, Instagram expira).
+
+---
+
+## 3. Motor de detecção (deep dive já feito)
+
+A festa é detectada por **convergência de sinais fracos**, nunca por uma fonte única (anti-fake).
+
+### Sinais coletados (por dispositivo)
+
+| Sinal | Como | Custo bateria | Confiabilidade |
+|---|---|---|---|
+| Geofence nativo | Android `GeofencingClient` / iOS `CLCircularRegion` | ~0% | Alto pra entrar/sair de área |
+| Significant Location Change | API nativa do SO | ~0% | Acorda o app a cada ~500m de movimento |
+| Wi-Fi SSID conectado | `WifiInfo` / `NEHotspotNetwork` | ~0% | **Alto** — festa profissional tem Wi-Fi próprio/venue |
+| GPS esparso | a cada 5-15min quando em movimento | Baixo | Médio |
+| Acelerômetro parado + horário noturno | sensores on-device | Baixo | Médio ("pessoa parada 2h+ às 23h = provável festa") |
+| Microfone (só em festa detectada) | amostra 10s a cada 3min, fingerprint de áudio | Médio | Médio — identifica "agora tocando" aproximado |
+| Check-in manual | usuário confirma "tô nessa festa" | Zero | Semente — precisa de massa crítica |
+
+### State machine da festa
+
+```
+CANDIDATE ──(≥5 sinais convergentes em 30min, 22h-6h)──→ LIVE
+LIVE ──(sinais caem 45min / Wi-Fi cai)──→ COOLING
+COOLING ──(novo pico de sinais)──→ LIVE (reabre)
+COOLING ──(2h sem sinal)──→ ENDED
+ENDED ──(24h)──→ ARCHIVED (vira snapshot permanente)
+```
+
+### Regras anti-falso-positivo
+
+- Mínimo **5 pessoas** com sinal convergente no mesmo raio/30min
+- Horário pesa: 22h–6h peso cheio; 6h–10h limiar menor (after); demais quase zero
+- Sinal precisa **sustentar 45–60min** antes de notificar (evita "5 pessoas no bar")
+- Feedback passivo: notificado pode marcar "não tá rolando" — 1 voto negativo de alguém **no local** pesa mais que 10 check-ins distantes
+- Anti-gaming: convergência exigida (Wi-Fi do venue + GPS parado + horário), não só botão
+
+### Raio de notificação dinâmico
+
+- Detectada → notifica raio de **2 km**
+- Check-ins sobem → raio **expande até 5 km** (festa bombando)
+- Pico cai → raio **contrai**
+
+### Bônus: "agora tocando"
+
+Se usuário conceder microfone *contextualmente* (só quando festa detectada — Android permite permissão contextual):
+- Amostragem esparsa → fingerprint → match em catálogo (Chromaprint/AcoustID open source)
+- Em multidão, low-end (kick/bass) sobrevive ao ruído — match por embeddings de baixa frequência
+- Taxa estimada 60–70% → cada confirmação de ouvinte melhora
+- Alternativa MVP: **voto manual** "tô ouvindo X agora" com lista de sugestões
+
+---
+
+## 4. Funcionalidades
+
+### MVP (v1)
+
+- [ ] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
+- [ ] Modo anônimo: **só lê e reage** (reage com emoji, vê mapa); postar exige login — mitiga spam/moderação
+- [ ] Check-in por geolocalização (botão "tô nessa festa" + confirmação de raio)
+- [ ] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
+- [ ] Push notification → deep link direto no chat da festa
+- [ ] Chat persistente por festa (texto + foto), salas de sistema automáticas
+- [ ] Mapa "semáforo": festas live num raio, com contagem de pessoas
+- [ ] Fim de festa → snapshot automático: duração, pico de pessoas, msgs, fotos top
+- [ ] Histórico: festa arquivada acessível pra sempre (busca por data/local)
+
+### v2
+
+- [ ] Wi-Fi SSID detection (sinal forte)
+- [ ] "Agora tocando" por microfone/fingerprint
+- [ ] Sub-chats por tribo ("quem curte techno aqui?")
+- [ ] Modo undercover: festa só visível pra convidados/marcados
+- [ ] Tracklist colaborativa por voto
+- [ ] Lost & found dedicado por festa
+- [ ] Ride-share board (oferecer/pegar carona com ETA)
+- [ ] "Cheguei" / ETA coordination no chat
+
+### v3 (monetização)
+
+- [ ] Festas verificadas (selo pro organizador/DJ)
+- [ ] Destaque pago de festa no mapa
+- [ ] Painel pro organizer: métricas de público, check-ins ao vivo
+- [ ] Parcerias com venues/bebidas
+
+---
+
+## 5. Modelo de permissão (importante pra aprovação nas stores)
+
+- **Localização**: pedir contextual — "permitir pra descobrir festas perto de você" DEPOIS do primeiro uso, não no onboarding. Usar `ACCESS_COARSE_LOCATION` + geofencing (background location só se justificar bem na review — Google Play é rigoroso com background location)
+- **Microfone**: só quando festa detectada, com explicação clara ("identificar músicas tocando")
+- **Notificações**: categorias separadas — "festas perto de mim" vs "mensagens no chat"
+
+---
+
+## 6. Stack sugerida (a decidir)
+
+**Recomendação**: React Native (Expo) + backend gerenciado.
+
+| Camada | Opção | Por quê |
+|---|---|---|
+| App | Expo / React Native | iOS+Android, geofencing maduro (`expo-location`), push (`expo-notifications`) |
+| Backend | Supabase ou Firebase | Auth Google/Apple, Postgres/Firestore, Realtime (chat), Functions pra motor de detecção |
+| Push | Expo Push / FCM | deep link nativo |
+| Chat | Firestore Realtime ou Supabase Realtime | mensagens persistentes por design |
+| Motor de detecção | Edge Functions / Cloud Functions | state machine + geo queries (PostGIS ou geohash) |
+| Mapas | Mapbox ou Google Maps | clusters de festas |
+
+**Custo**: free tier cobre MVP tranquilo (Supabase free: 500MB DB, 50k MAU auth; Firebase Spark similar).
+
+**Alternativa mais simples ainda**: PWA + backend — mas geofencing/background é limitado em iOS Safari, então app nativo vale a pena.
+
+---
+
+## 7. Riscos honestos
+
+1. **Cold start**: app precisa de massa de usuários pra detectar festa — sem usuários numa cidade, nada funciona. Estratégia: lançar numa cidade só (a do dev) e crescer denso antes de expandir
+2. **Moderação anônima**: chat anônimo atrai troll — começar com anônimo só-leitura + reações, login pra postar
+3. **Privacidade**: localização é sensível — dados de posição nunca públicos, só agregados ("5 pessoas num raio")
+4. **Bateria**: a arquitetura em camadas existe exatamente por isso — nunca GPS contínuo
+5. **Festa secreta**: modo undercover resolve, mas exige identidade verificada dos "convidados"
+
+---
+
+## 8. Nome (a decidir)
+
+Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, **Balaio**
+
+---
+
+## 9. Decisões tomadas (27/11/2026)
+
+- [x] **Stack**: React (Vite/PWA) + Node/Express + SQLite + Socket.IO, tudo em **Docker local** — fácil de testar no navegador do celular via LAN
+- [x] **MVP**: enxuto — check-in geo, detecção por massa crítica, push pro chat, chat persistente, modo anônimo + login simples
+- [x] **Cidade**: Brasília (launch)
+- [x] **Nome**: **Agita** — ⚠️ CONFLITO POTENCIAL: existe "Agitaí" (app brasileiro de contratação de artistas/eventos, de Curitiba) e "Agita Palco". "Agita" exato parece livre, mas avaliar marca antes de publicar. Alternativas: Agitaê, Agitando
+- [ ] Conta de dev Apple ($99/ano) e Google Play ($25) — necessário só quando for pras lojas
+- [ ] Push real (Web Push) exige HTTPS — em teste local usar Tailscale serve ou aceitar notificação in-app
+
+## 9.1 Direção de design
+
+Visual **jovial mas inclusivo**: cores vibrantes (roxo/rosa/laranja), cantos bem arredondados, tipografia playful (Fredoka/Baloo), cards grandes, emojis com moderação. Funciona pra 16+ e pra quem é mais velho também — clean, não infantilizado.
+
+## 10. Como usar este documento
+
+Este arquivo é o **contexto completo** do projeto. Para continuar o desenvolvimento:
+
+1. Abrir pasta `C:\Users\tisom\festa-app` no Devin
+2. Dizer: *"Leia o PRD.md e continue de onde parou"* — toda decisão de produto já está aqui
+3. As decisões pendentes da seção 9 precisam ser respondidas antes do scaffolding

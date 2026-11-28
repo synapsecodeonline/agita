@@ -1,0 +1,295 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
+import { useNavigate } from 'react-router-dom';
+import { api, subscribePush, ensurePushSubscription } from '../api.js';
+import { useAuth } from '../App.jsx';
+import { io } from 'socket.io-client';
+import { getToken } from '../api.js';
+import 'leaflet/dist/leaflet.css';
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371, t = d => d * Math.PI / 180;
+  const a = Math.sin(t(lat2 - lat1) / 2) ** 2 +
+    Math.cos(t(lat1)) * Math.cos(t(lat2)) * Math.sin(t(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+const STATUS_STYLE = {
+  LIVE: { color: '#22c55e', label: 'AO VIVO', emoji: '🎉' },
+  COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
+  CANDIDATE: { color: '#a78bfa', label: 'COMEÇANDO', emoji: '✨' },
+};
+
+function liveAge(liveSince) {
+  if (!liveSince) return '';
+  const min = Math.max(0, (Date.now() - new Date(liveSince + 'Z').getTime()) / 60000);
+  if (min < 60) return `há ${Math.floor(min)}min`;
+  const h = Math.floor(min / 60);
+  return `há ${h}h${min % 60 >= 30 ? '30' : ''}`;
+}
+
+function msgTime(s) {
+  if (!s) return '';
+  const d = new Date(s + 'Z');
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (sameDay) return `${hh}:${mm}`;
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function lastMsgPreview(m) {
+  if (!m) return 'Ninguém agitou ainda — entra e puxa o primeiro';
+  const prefix = m.kind === 'system' ? '' : `${m.name}: `;
+  const body = m.kind === 'photo' ? '📷 Foto' : m.body;
+  return prefix + (body.length > 60 ? body.slice(0, 60) + '…' : body);
+}
+
+function Recenter({ pos }) {
+  const map = useMap();
+  const last = useRef(null);
+  useEffect(() => {
+    if (!pos) return;
+    if (!last.current) { map.setView(pos, 15); last.current = pos; return; }
+    if (haversineKm(last.current[0], last.current[1], pos[0], pos[1]) > 0.03) {
+      map.panTo(pos, { animate: true });
+      last.current = pos;
+    }
+  }, [pos]);
+  return null;
+}
+
+export default function Home() {
+  const [pos, setPos] = useState(null);
+  const [geoErr, setGeoErr] = useState('');
+  const [parties, setParties] = useState([]);
+  const [checking, setChecking] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [partyTypes, setPartyTypes] = useState({});
+  const [ptype, setPtype] = useState('festinha');
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const socketRef = useRef(null);
+
+  useEffect(() => {
+    api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
+  }, []);
+  const typeInfo = (t) => partyTypes[t] || { label: 'Festinha', icon: '🎉' };
+
+  // geolocalização — watch contínuo mantém o ponto atualizado
+  useEffect(() => {
+    if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
+    const id = navigator.geolocation.watchPosition(
+      p => setPos([p.coords.latitude, p.coords.longitude]),
+      () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+
+  // socket + polling de festas
+  const load = () => {
+    const q = pos ? `?lat=${pos[0]}&lng=${pos[1]}` : '';
+    api('/parties' + q).then(r => {
+      if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); }
+    });
+  };
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
+  // se a permissão de notificação já foi dada, garante que a inscrição está no servidor
+  useEffect(() => { ensurePushSubscription(); }, []);
+
+  useEffect(() => {
+    const socket = io({ auth: { token: getToken() } });
+    socketRef.current = socket;
+    socket.on('party:new', load);
+    socket.on('party:live', ({ id, name, people }) => {
+      setToast(`🎉 ${name} tá AO VIVO com ${people} pessoas!`);
+      setTimeout(() => setToast(null), 8000);
+      if (isNative) nativeNotify('🎉 Festa rolando!', `${name} — ${people} pessoas agitando`);
+      load();
+    });
+    socket.on('party:state', load);
+    socket.on('party:update', load);
+    return () => socket.disconnect();
+  }, []);
+
+  async function checkin(privateParty = false) {
+    if (!pos) return;
+    setChecking(true);
+    const body = { lat: pos[0], lng: pos[1] };
+    if (!privateParty) body.type = ptype;
+    if (privateParty) {
+      const name = prompt('Nome da festa secreta (só quem tiver o link vê):', 'Festa secreta');
+      if (name === null) { setChecking(false); return; }
+      body.private = true;
+      body.name = name || 'Festa secreta';
+    }
+    try {
+      const res = await api('/checkin', {
+        method: 'POST',
+        body: JSON.stringify(body)
+      });
+      if (res.ok) { navigate('/festa/' + res.data.party.id); return; }
+      if (res.data?.premium) setToast('🔒 Festa secreta é premium — entra com sua conta e fala com o suporte');
+      else setToast(res.data.error || 'Erro ao fazer check-in');
+    } catch (e) {
+      setToast('Sem conexão com o servidor — tenta de novo');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function quickJoin(p) {
+    const body = { party_id: p.id };
+    if (pos) { body.lat = pos[0]; body.lng = pos[1]; }
+    const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
+    if (res.ok) navigate('/festa/' + p.id);
+    else setToast(res.data.error || 'Erro ao confirmar presença');
+  }
+
+  async function enablePush() {
+    const r = await subscribePush();
+    if (r === 'ok') setToast('🔔 Avisos ativados! Você fica sabendo quando tiver festa rolando');
+    else if (r === 'denied') setToast('Notificações bloqueadas — libera nas configurações do navegador');
+    else if (r === 'ios-browser') setToast('📱 No iPhone, primeiro adiciona o Agita à Tela de Início (Safari → Compartilhar)');
+    else if (r === 'unsupported') setToast('Esse navegador não suporta notificações push');
+    else if (r.startsWith?.('error:')) setToast('⚠️ ' + r.slice(6) + ' — me manda esse erro');
+    else setToast('Não consegui ativar os avisos — tenta de novo');
+  }
+
+  const liveCount = parties.filter(p => p.status === 'LIVE').length;
+
+  // iOS: push só funciona se o app estiver na Tela de Início — avisa uma vez
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const [iosHint, setIosHint] = useState(isIOS && !isStandalone && !localStorage.getItem('agita_ios_hint'));
+
+  // notificação nativa (app): avisa quando festa vira AO VIVO
+  const isNative = !!window.Capacitor?.isNativePlatform?.();
+  const seenLive = useRef(new Set(JSON.parse(localStorage.getItem('agita_seen_live') || '[]')));
+  async function nativeNotify(title, body) {
+    try {
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      await LocalNotifications.schedule({
+        notifications: [{ id: Date.now() % 2147483647, title, body }]
+      });
+    } catch {}
+  }
+  function checkNewLive(list) {
+    if (!isNative) return;
+    list.filter(p => p.status === 'LIVE').forEach(p => {
+      if (!seenLive.current.has(p.id)) {
+        seenLive.current.add(p.id);
+        localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300)));
+        nativeNotify('🎉 Festa rolando!', `${p.name} — toca pra entrar no chat`);
+      }
+    });
+  }
+
+  return (
+    <div className="home">
+      {toast && <div className="toast" onClick={() => navigate('/festa/' + (parties.find(p => p.status === 'LIVE')?.id || ''))}>{toast}</div>}
+
+      <div className="hero">
+        <div className="hero-top">
+          <h1>O rolê é agora.</h1>
+          <p>{liveCount > 0
+            ? `🔥 ${liveCount} festa${liveCount > 1 ? 's' : ''} rolando agora`
+            : 'Seja o primeiro a agitar!'}</p>
+        </div>
+        <div className="hero-actions">
+          <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
+            {checking ? 'Localizando...' : '📍 Tô agitando aqui'}
+          </button>
+          <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
+            title="Festa invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreta</button>
+          <button className="btn-secondary" onClick={enablePush} title="Avisar quando tiver festa">🔔</button>
+        </div>
+        <div className="type-picker">
+          {Object.entries(partyTypes).map(([key, t]) => (
+            <button key={key}
+              className={`type-chip ${ptype === key ? 'sel' : ''}`}
+              onClick={() => setPtype(key)}
+              title={t.desc}>
+              {t.icon} {t.label}
+            </button>
+          ))}
+        </div>
+        {geoErr && <p className="hint">{geoErr}</p>}
+      </div>
+
+      {iosHint && (
+        <div className="ios-hint">
+          <span>💡 No iPhone, pra receber avisos de festa: toca em <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> e abre por lá</span>
+          <button onClick={() => { localStorage.setItem('agita_ios_hint', '1'); setIosHint(false); }}>✕</button>
+        </div>
+      )}
+
+      <div className="map-wrap">
+        <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 15 : 4} className="map"
+          dragging={false} scrollWheelZoom={false} touchZoom={false} doubleClickZoom={false} boxZoom={false}
+          attributionControl={false}>
+          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; OpenStreetMap' />
+          {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
+          {parties.map(p => {
+            const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
+            return (
+              <React.Fragment key={p.id}>
+                <Circle center={[p.lat, p.lng]} radius={p.radius_m || 300}
+                  pathOptions={{ color: st.color, weight: 1, dashArray: '4 6', fillOpacity: 0.04 }} />
+                <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
+                  pathOptions={{ color: '#fff', fillColor: st.color, fillOpacity: .95, weight: 3 }}
+                  eventHandlers={{ click: () => navigate('/festa/' + p.id) }}>
+                  <Popup>
+                    <b>{st.emoji} {p.name}</b><br />
+                    {st.label} · {p.people || 0} pessoas
+                    {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
+                  </Popup>
+                </CircleMarker>
+              </React.Fragment>
+            );
+          })}
+          {pos && <Recenter pos={pos} />}
+        </MapContainer>
+      </div>
+
+      <section className="chat-list">
+        <h2>🎧 Festanças rolando</h2>
+        {parties.length === 0 && <p className="empty">Nenhuma festa por perto ainda. Bota o som e clica em "Tô agitando aqui"!</p>}
+        {parties.map(p => {
+          const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
+          return (
+            <button key={p.id} className="chat-row" onClick={() => navigate('/festa/' + p.id)}>
+              <span className="chat-avatar" style={{ background: st.color }}>{p.is_private ? '🔒' : st.emoji}</span>
+              <span className="chat-main">
+                <span className="chat-top">
+                  <b>{!p.is_private && typeInfo(p.party_type).icon} {p.name}</b>
+                  <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
+                </span>
+                <span className="chat-preview">
+                  {lastMsgPreview(p.last_msg)}
+                </span>
+                <span className="chat-meta">
+                  <span style={{ color: st.color }}>● {st.label}</span>
+                  {p.status === 'LIVE' && p.live_since ? ` ${liveAge(p.live_since)}` : ''}
+                  {' '}· {p.people || 0} aqui
+                  {p.top_styles?.length ? ` · ${p.top_styles.slice(0, 2).join(' + ')}` : ''}
+                  {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
+                </span>
+              </span>
+              {p.status === 'LIVE' && (
+                <span className="quick-join" role="button" tabIndex={0}
+                  onClick={e => { e.stopPropagation(); quickJoin(p); }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); quickJoin(p); } }}
+                  title="Confirmar presença agora">⚡</span>
+              )}
+            </button>
+          );
+        })}
+      </section>
+    </div>
+  );
+}

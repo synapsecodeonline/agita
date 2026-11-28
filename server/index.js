@@ -1,0 +1,1258 @@
+import express from 'express';
+import http from 'http';
+import { Server } from 'socket.io';
+import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import webpush from 'web-push';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import db from './db.js';
+import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName } from './utils.js';
+import { startEngine, refreshMediator } from './engine.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.set('trust proxy', 1);
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+
+app.use(cors());
+app.use(express.json({ limit: '5mb' }));
+
+// ---------- web push (VAPID) ----------
+const VAPID_FILE = path.join(__dirname, 'vapid.json');
+let vapid = null;
+if (fs.existsSync(VAPID_FILE)) {
+  vapid = JSON.parse(fs.readFileSync(VAPID_FILE));
+} else {
+  vapid = webpush.generateVAPIDKeys();
+  fs.writeFileSync(VAPID_FILE, JSON.stringify(vapid));
+}
+webpush.setVapidDetails('mailto:agita@local.dev', vapid.publicKey, vapid.privateKey);
+
+// migração única: todos os anônimos atuais viram alias aleatório de cena (roda 1x só)
+(function renameLegacyAnons() {
+  if (db.prepare(`SELECT value FROM meta WHERE key='anon_alias_v1'`).get()) return;
+  const olds = db.prepare(`SELECT id FROM users WHERE is_anon = 1`).all();
+  const taken = new Set(db.prepare('SELECT display_name FROM users').all().map(u => u.display_name));
+  for (const u of olds) {
+    let name = null;
+    for (let i = 0; i < 100 && !name; i++) {
+      const cand = anonName();
+      if (!taken.has(cand)) name = cand;
+    }
+    if (!name) name = `${anonName()} ${Math.floor(Math.random() * 90 + 10)}`;
+    taken.add(name);
+    db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, u.id);
+  }
+  db.prepare(`INSERT INTO meta (key, value) VALUES ('anon_alias_v1', '1')`).run();
+  if (olds.length) console.log(`🎭 ${olds.length} anônimos renomeados`);
+})();
+
+function sendPushToAll(title, body, url) {
+  const subs = db.prepare('SELECT * FROM push_subs').all();
+  const payload = JSON.stringify({ title, body, url });
+  for (const s of subs) {
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload)
+      .catch(() => db.prepare('DELETE FROM push_subs WHERE id=?').run(s.id));
+  }
+}
+
+// ---------- auth ----------
+const sessions = {
+  create(userId) {
+    const token = uuid() + uuid();
+    db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,datetime('now','+30 days'))`)
+      .run(token, userId);
+    return token;
+  },
+  user(token) {
+    if (!token) return null;
+    const row = db.prepare(`
+      SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token = ? AND s.expires_at > datetime('now')
+    `).get(token);
+    return row || null;
+  },
+};
+
+function auth(req, res, next) {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  const user = sessions.user(token);
+  if (!user) return res.status(401).json({ error: 'auth' });
+  req.user = user;
+  next();
+}
+
+app.post('/api/auth/logout', auth, (req, res) => {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  // o participante logado sai da festa — ao voltar anônimo, é uma conta nova
+  db.prepare('DELETE FROM checkins WHERE user_id = ?').run(req.user.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/anon', (req, res) => {
+  const { device_id, display_name } = req.body || {};
+  // aparelho já reivindicado por uma conta (login social anterior): entra logado, sem criar anon
+  if (device_id) {
+    const claimed = db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 0 LIMIT 1').get(device_id);
+    if (claimed) return res.json({ token: sessions.create(claimed.id), user: claimed });
+  }
+  let user = device_id
+    ? db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id)
+    : null;
+  if (!user) {
+    const id = uuid();
+    let name = display_name;
+    if (!name) {
+      // alias aleatório de cena ("Neon Rider") — único entre todos os usuários
+      for (let i = 0; i < 100; i++) {
+        const cand = anonName();
+        if (!db.prepare('SELECT id FROM users WHERE display_name = ?').get(cand)) { name = cand; break; }
+      }
+      if (!name) name = `${anonName()} ${Math.floor(Math.random() * 90 + 10)}`;
+    }
+    try {
+      db.prepare('INSERT INTO users (id, display_name, is_anon, device_id) VALUES (?,?,1,?)')
+        .run(id, name, device_id || null);
+    } catch {
+      // corrida: outro request criou o anon do mesmo aparelho primeiro — reutiliza
+      user = db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id);
+      if (user) return res.json({ token: sessions.create(user.id), user });
+      throw new Error('falha ao criar anon');
+    }
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  }
+  res.json({ token: sessions.create(user.id), user });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  const { username, password, display_name } = req.body || {};
+  if (!username || !password || password.length < 4)
+    return res.status(400).json({ error: 'username e senha (mín. 4) obrigatórios' });
+  if (db.prepare('SELECT id FROM users WHERE username = ?').get(username))
+    return res.status(409).json({ error: 'username já existe' });
+  const id = uuid();
+  db.prepare('INSERT INTO users (id, username, pass_hash, display_name, is_anon) VALUES (?,?,?,?,0)')
+    .run(id, username, hashPass(password), display_name || username);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  res.json({ token: sessions.create(user.id), user });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
+  if (!user || user.pass_hash !== hashPass(password || ''))
+    return res.status(401).json({ error: 'credenciais inválidas' });
+  res.json({ token: sessions.create(user.id), user });
+});
+
+app.get('/api/me', auth, (req, res) => res.json({ user: req.user }));
+
+app.get('/api/config', (req, res) => res.json({
+  googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+  appleClientId: process.env.APPLE_CLIENT_ID || null,
+  partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }]))
+}));
+
+// ---------- prompt do dado via IA ----------
+// gera frase quebra-gelo coerente com o contexto real da festa (tipo, horário, estilos, som)
+const aiPromptLast = new Map();
+const aiPromptHistory = new Map(); // party_id -> frases já usadas (dedup)
+app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  // throttle: 1 chamada a cada 8s por usuário
+  const now = Date.now();
+  if (now - (aiPromptLast.get(req.user.id) || 0) < 8000) return res.json({ prompt: null });
+  aiPromptLast.set(req.user.id, now);
+  if (!process.env.GEMINI_API_KEY) return res.json({ prompt: null });
+
+  const pt = partyType(party.party_type);
+  const hour = new Date().getHours();
+  const periodo = hour >= 1 && hour < 6 ? 'madrugada (1h-6h)' : hour < 12 ? 'manhã' : hour < 18 ? 'tarde' : 'noite';
+  const people = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id).n;
+  const styles = tallyStyles(party.style_votes);
+  const hist = aiPromptHistory.get(party.id) || [];
+  const recent = hist.slice(-15);
+  const sys = 'Você escreve prompts de quebra-gelo para o chat de festas de música eletrônica no app Agita (Brasil, público 22-38). Estilo: sério, elegante e espirituoso — como um DJ veterano fazendo uma pergunta de pista, nada brega, nada de meme forçado, nada de "kkk". Português brasileiro com vocabulário real da cena (grave, pista, drop, set, b2b, lineup, after). Tom adulto e provocante com classe: pode insinuar tensão e paquera ("quem tá afim de algo mais que música?"), NUNCA explícito/vulgar. Perguntas devem ser respondíveis por qualquer pessoa da festa e fazer sentido no contexto: o set/DJ tocando, a estrutura (pista, drinks, som), a galera, ou o clima do rolê. 1 frase só, máximo 100 caracteres, no máximo 1 emoji, cada frase ÚNICA — varie ângulo e vocabulário a cada resposta.';
+  const base = `Contexto da festa: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}, tocando agora: ${party.now_playing || 'não informado'}.`;
+  const avoid = recent.length ? ` Frases JÁ USADAS nesta festa — NÃO repita nem faça variações delas: ${recent.join(' | ')}.` : '';
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  try {
+    let clean = '';
+    for (let attempt = 0; attempt < 3 && !clean; attempt++) {
+      const usr = `${base}${avoid} Escreva UMA frase quebra-gelo nova e diferente que faça sentido total nesse contexto.`;
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ parts: [{ text: usr }] }],
+          generationConfig: { temperature: 1.15, maxOutputTokens: 300, topP: 0.95, topK: 40, thinkingConfig: { thinkingBudget: 0 } }
+        }),
+        signal: AbortSignal.timeout(9000)
+      });
+      const j = await r.json();
+      const text = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cand = text.trim().replace(/^["'“”]+|["'“”]+$/g, '').split('\n')[0].slice(0, 140);
+      if (cand && !hist.includes(cand)) clean = cand;
+    }
+    if (clean) {
+      hist.push(clean);
+      if (hist.length > 300) hist.splice(0, hist.length - 300);
+      aiPromptHistory.set(party.id, hist);
+    }
+    res.json({ prompt: clean || null });
+  } catch (e) {
+    console.error('ai-prompt:', e.message);
+    res.json({ prompt: null });
+  }
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  const { credential } = req.body || {};
+  if (!credential) return res.status(400).json({ error: 'credential ausente' });
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential));
+    const info = await r.json();
+    if (!r.ok || !info.sub || (info.email_verified !== 'true' && info.email_verified !== true))
+      return res.status(401).json({ error: 'login Google inválido' });
+    if (process.env.GOOGLE_CLIENT_ID && info.aud !== process.env.GOOGLE_CLIENT_ID)
+      return res.status(401).json({ error: 'client id não confere' });
+    let user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
+    if (user && info.picture && user.photo_url !== info.picture)
+      db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+    if (!user) {
+      const id = uuid();
+      const email = info.email || '';
+      const username = email || 'g_' + info.sub.slice(0, 12);
+      db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
+                  VALUES (?,?,?,0,?,?)
+                  ON CONFLICT(username) DO NOTHING`)
+        .run(id, username, info.name || username, info.sub, info.picture || null);
+      user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub)
+          || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+      if (user && !user.google_id) db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
+      if (user && info.picture && !user.photo_url) db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    } else {
+      user = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+    }
+    claimAnonFor(user, String(req.body?.device_id || ''));
+    res.json({ token: sessions.create(user.id), user });
+  } catch (e) {
+    res.status(502).json({ error: 'falha ao verificar com Google' });
+  }
+});
+
+// ---------- Google OAuth redirect (app nativo / fallback web) ----------
+const oauthStates = new Map(); // state -> expiry
+function publicUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL;
+  const proto = req.get('x-forwarded-proto') || req.protocol;
+  return `${proto}://${req.get('host')}`;
+}
+function googleUserFromInfo(info) {
+  let user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
+  if (user) {
+    if (info.picture && user.photo_url !== info.picture)
+      db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+    return db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+  }
+  const id = uuid();
+  const email = info.email || '';
+  const username = email || 'g_' + info.sub.slice(0, 12);
+  db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
+              VALUES (?,?,?,0,?,?)
+              ON CONFLICT(username) DO NOTHING`)
+    .run(id, username, info.name || username, info.sub, info.picture || null);
+  user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub)
+      || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (user && !user.google_id) db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
+  if (user && info.picture && !user.photo_url) db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+}
+
+app.get('/api/auth/google/start', (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const secret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !secret) return res.status(503).json({ error: 'Google login não configurado' });
+  const state = uuid();
+  const next = String(req.query.next || '');
+  oauthStates.set(state, {
+    exp: Date.now() + 10 * 60 * 1000,
+    app: req.query.app === '1',
+    popup: req.query.popup === '1',
+    device_id: String(req.query.device_id || ''),
+    next: next.startsWith('/') && !next.startsWith('//') ? next : '/',
+  });
+  const redirect = encodeURIComponent(publicUrl(req) + '/api/auth/google/callback');
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: publicUrl(req) + '/api/auth/google/callback',
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    access_type: 'online',
+    prompt: 'select_account',
+  });
+  res.redirect(url);
+});
+
+app.get('/api/auth/google/callback', async (req, res) => {
+  const { code, state, error } = req.query;
+  const st = oauthStates.get(state);
+  const isApp = !!st?.app;
+  const isPopup = !!st?.popup;
+  oauthStates.delete(state);
+  const popupDone = (params) => '/auth-popup-done?' + new URLSearchParams({
+    ...params, next: st?.next || '/'
+  }).toString();
+  const done = (token) => {
+    if (isPopup) return res.redirect(popupDone({ token }));
+    return isApp
+      ? res.redirect('agita://auth?token=' + encodeURIComponent(token))
+      : res.redirect((st.next || '/') + (st.next?.includes('?') ? '&' : '?') + 'g_token=' + encodeURIComponent(token));
+  };
+  const fail = (msg) => {
+    if (isPopup) return res.redirect(popupDone({ error: msg }));
+    return isApp
+      ? res.redirect('agita://auth?token=__error__&msg=' + encodeURIComponent(msg))
+      : res.redirect('/?g_error=' + encodeURIComponent(msg));
+  };
+  if (error) return fail('login cancelado');
+  if (!code || !st || st.exp < Date.now()) return fail('sessão expirada, tenta de novo');
+  try {
+    const redirectUri = publicUrl(req) + '/api/auth/google/callback';
+    const tok = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code, client_id: process.env.GOOGLE_CLIENT_ID,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: redirectUri, grant_type: 'authorization_code',
+      }),
+    }).then(r => r.json());
+    if (!tok.id_token) return fail(tok.error_description || 'falha no Google');
+    const info = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tok.id_token)).then(r => r.json());
+    if (!info.sub || (info.email_verified !== 'true' && info.email_verified !== true)) return fail('login inválido');
+    if (process.env.GOOGLE_CLIENT_ID && info.aud !== process.env.GOOGLE_CLIENT_ID) return fail('client id não confere');
+    const user = googleUserFromInfo(info);
+    claimAnonFor(user, st.device_id);
+    done(sessions.create(user.id));
+  } catch (e) {
+    fail('falha ao verificar com Google');
+  }
+});
+
+// ---------- Sign in with Apple (JS SDK → identity token) ----------
+const appleJWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
+function appleUserFromInfo(payload, nameHint) {
+  const sub = payload.sub;
+  let user = db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub);
+  if (user) return user;
+  const id = uuid();
+  const username = 'a_' + sub.slice(0, 16);
+  const display = nameHint || (payload.email ? payload.email.split('@')[0] : 'Festeiro Apple');
+  db.prepare(`INSERT INTO users (id, username, display_name, is_anon, apple_sub)
+              VALUES (?,?,?,0,?)
+              ON CONFLICT(username) DO NOTHING`)
+    .run(id, username, display.slice(0, 30), sub);
+  user = db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub)
+      || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (user && !user.apple_sub) db.prepare('UPDATE users SET apple_sub=? WHERE id=?').run(sub, user.id);
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+}
+
+app.post('/api/auth/apple', async (req, res) => {
+  try {
+    const token = String(req.body?.identity_token || '');
+    if (!token) return res.status(400).json({ error: 'token ausente' });
+    if (!process.env.APPLE_CLIENT_ID) return res.status(503).json({ error: 'Apple login não configurado' });
+    const { payload } = await jwtVerify(token, appleJWKS, {
+      issuer: 'https://appleid.apple.com',
+      audience: process.env.APPLE_CLIENT_ID,
+    });
+    const name = req.body?.name?.firstName
+      ? [req.body.name.firstName, req.body.name.lastName].filter(Boolean).join(' ')
+      : null;
+    const user = appleUserFromInfo(payload, name);
+    claimAnonFor(user, String(req.body?.device_id || ''));
+    res.json({ token: sessions.create(user.id), user });
+  } catch (e) {
+    res.status(401).json({ error: 'login Apple inválido' });
+  }
+});
+
+app.post('/api/me/profile', auth, (req, res) => {
+  const name = String(req.body?.display_name ?? req.user.display_name).trim().slice(0, 30);
+  const color = req.body?.color === '' ? '' :
+    ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'].includes(req.body?.color) ? req.body.color : null;
+  const avatar = typeof req.body?.avatar === 'string' && req.body.avatar.length <= 4 ? req.body.avatar : null;
+  if (!name) return res.status(400).json({ error: 'nome vazio' });
+  db.prepare('UPDATE users SET display_name = ?, color = COALESCE(?, color), avatar = COALESCE(?, avatar) WHERE id = ?')
+    .run(name, color, avatar, req.user.id);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ ok: true, user });
+});
+
+// merge: o(s) anônimo(s) deste aparelho viram o usuário logado
+// (check-ins e mensagens transferidos, conta anônima apagada)
+function claimAnonFor(user, device_id) {
+  if (user.is_anon || !device_id) return;
+  const anons = db.prepare('SELECT id FROM users WHERE device_id=? AND is_anon=1 AND id!=?').all(device_id, user.id);
+  if (anons.length) {
+    // marca o aparelho como "reivindicado" ANTES de apagar: /auth/anon nesse device
+    // já volta logado e nunca cria um anon fantasma no meio do merge
+    db.prepare('UPDATE users SET device_id=? WHERE id=?').run(device_id, user.id);
+  }
+  for (const anon of anons) {
+    db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`)
+      .run(user.id, anon.id);
+    db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    // festas criadas pelo anon passam a ser do usuário logado (created_by tem FK sem cascade)
+    db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(user.id, anon.id);
+    db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(anon.id);
+    db.prepare('DELETE FROM users WHERE id=?').run(anon.id);
+  }
+  if (anons.length) console.log(`🔀 ${anons.length} anon(s) mesclados em ${user.display_name}`);
+}
+
+// após login social: o anônimo deste aparelho vira o usuário logado (check-ins transferidos)
+app.post('/api/me/claim', auth, (req, res) => {
+  claimAnonFor(req.user, String(req.body?.device_id || ''));
+  res.json({ ok: true });
+});
+
+app.post('/api/me/display-name', auth, (req, res) => {
+  const name = String(req.body?.display_name || '').trim().slice(0, 30);
+  if (!name) return res.status(400).json({ error: 'nome vazio' });
+  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, req.user.id);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ ok: true, user });
+});
+
+// ---------- helpers de festa ----------
+function tallyStyles(json) {
+  try {
+    const votes = JSON.parse(json || '{}');
+    const counts = {};
+    for (const s of Object.values(votes)) counts[s] = (counts[s] || 0) + 1;
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => s);
+  } catch { return []; }
+}
+function partyWithStyles(p) {
+  return { ...p, top_styles: tallyStyles(p.style_votes) };
+}
+function partyWithLastMsg(p) {
+  let last_msg = null;
+  try { last_msg = p.last_msg ? JSON.parse(p.last_msg) : null; } catch {}
+  return { ...partyWithStyles(p), last_msg };
+}
+function broadcastParty(partyId) {
+  const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId);
+  if (p) {
+    io.emit('party:update', { id: p.id, top_styles: tallyStyles(p.style_votes), now_playing: p.now_playing, status: p.status, mediator_id: p.mediator_id, chat_locked: p.chat_locked });
+  }
+}
+
+// ---------- check-in / heartbeat ----------
+function postSystem(party_id, user_id, body) {
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`).run(party_id, user_id, body);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party_id).emit('message', msg);
+  return msg;
+}
+
+app.post('/api/checkin', auth, (req, res) => {
+  const { lat, lng, party_id, name, private: isPrivate, type } = req.body || {};
+  const hasCoords = typeof lat === 'number' && typeof lng === 'number';
+  if (!hasCoords && !party_id)
+    return res.status(400).json({ error: 'lat/lng obrigatórios' });
+  if (isPrivate && !req.user.is_premium)
+    return res.status(403).json({ error: 'Festa secreta é recurso premium', premium: true });
+
+  let party;
+  if (party_id) {
+    party = db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
+    if (!party) return res.status(404).json({ error: 'festa não existe' });
+    if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200)
+      return res.status(400).json({ error: 'longe demais da festa' });
+  } else {
+    // acha festa próxima ou cria uma nova
+    const nearby = db.prepare(`
+      SELECT * FROM parties
+      WHERE status IN ('CANDIDATE','LIVE','COOLING')
+        AND is_private = 0
+        AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.01
+    `).all(lat, lat, lng, lng)
+      .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
+      .filter(p => p.dist <= p.radius_m + 200)
+      .sort((a, b) => a.dist - b.dist)[0];
+
+    if (nearby && !isPrivate) {
+      party = nearby;
+    } else {
+      const id = uuid();
+      const ptype = PARTY_TYPES[type] ? type : DEFAULT_PARTY_TYPE;
+      const partyName = name || `${req.user.display_name} tá agitando por aqui`;
+      db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
+        .run(id, partyName, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
+      party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
+      io.emit('party:new', party);
+    }
+  }
+
+  const effLat = hasCoords ? lat : party.lat;
+  const effLng = hasCoords ? lng : party.lng;
+  const existed = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
+  db.prepare(`
+    INSERT INTO checkins (user_id, party_id, lat, lng, last_seen)
+    VALUES (?,?,?,?,datetime('now'))
+    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng
+  `).run(req.user.id, party.id, effLat, effLng);
+  if (!existed) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou na festa`);
+
+  const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
+  refreshMediator(party.id, io);
+  io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
+  res.json({ party, people_here: count });
+});
+
+// ---------- parties / messages ----------
+app.get('/api/parties', auth, (req, res) => {
+  const { lat, lng, radius_km = 30 } = req.query;
+  let parties;
+  if (lat && lng) {
+    const dLat = radius_km / 111;
+    const dLng = radius_km / (111 * Math.cos((lat * Math.PI) / 180));
+    parties = db.prepare(`
+      SELECT p.*,
+        (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
+         FROM messages m LEFT JOIN users u ON u.id = m.user_id
+         WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
+      FROM parties p
+      WHERE p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?
+        AND p.status != 'ARCHIVED' AND p.is_private = 0
+      ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
+      LIMIT 50
+    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng)
+      .map(partyWithLastMsg);
+  } else {
+    parties = db.prepare(`
+      SELECT p.*, (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
+         FROM messages m LEFT JOIN users u ON u.id = m.user_id
+         WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
+      FROM parties p WHERE p.status != 'ARCHIVED' AND p.is_private = 0
+      ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
+    `).all().map(partyWithLastMsg);
+  }
+  res.json({ parties });
+});
+
+app.get('/api/parties/:id', auth, (req, res) => {
+  refreshMediator(req.params.id, io);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'não existe' });
+  const { lat, lng } = req.query;
+  const distance_m = (lat && lng) ? Math.round(haversineM(+lat, +lng, party.lat, party.lng)) : null;
+  const within_radius = distance_m !== null ? distance_m <= party.radius_m + 200 : null;
+  const people = db.prepare(`
+    SELECT COUNT(DISTINCT user_id) n FROM checkins
+    WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
+  `).get(party.id).n;
+  const youRow = db.prepare(`SELECT last_seen FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+  const you = !!youRow;
+  const peopleList = db.prepare(`
+    SELECT u.id, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url, MAX(c.last_seen) last_seen
+    FROM checkins c JOIN users u ON u.id = c.user_id
+    WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
+    GROUP BY u.id ORDER BY u.display_name LIMIT 60
+  `).all(party.id);
+  const mediator = party.mediator_id
+    ? db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id = ?').get(party.mediator_id)
+    : null;
+  const pinned = party.pinned_message_id
+    ? db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(party.pinned_message_id)
+    : null;
+  let yourVotes = {};
+  try { yourVotes = JSON.parse(party.style_votes || '{}'); } catch {}
+  const myStyle = yourVotes[req.user.id] || null;
+  const liveFresh = party.live_started &&
+    (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
+  const liveUser = liveFresh && party.live_by
+    ? db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id=?').get(party.live_by)
+    : null;
+  res.json({
+    party: partyWithStyles(party),
+    people_here: people,
+    you_are_here: !!you,
+    people_list: peopleList.map(p => ({
+      ...p,
+      is_mediator: mediator && p.id === mediator.id,
+      same_style: !!(myStyle && yourVotes[p.id] === myStyle),
+    })),
+    your_style: myStyle,
+    mediator,
+    pinned_message: pinned,
+    is_mediator: mediator?.id === req.user.id,
+    chat_limited: !party.mediator_id,
+    distance_m,
+    within_radius,
+    live: liveUser ? {
+      by: liveUser,
+      started: party.live_started,
+      frame: party.live_frame || null,
+      is_me: party.live_by === req.user.id,
+    } : null,
+    confirm_reqs: db.prepare(`
+      SELECT cr.id, cr.requester_id, cr.created_at, u.display_name, u.avatar, u.is_anon
+      FROM confirm_requests cr JOIN users u ON u.id = cr.requester_id
+      WHERE cr.party_id = ? AND cr.target_id = ? AND cr.status = 'pending'
+      ORDER BY cr.created_at DESC LIMIT 5
+    `).all(party.id, req.user.id),
+    saved: !!db.prepare('SELECT 1 FROM saved_chats WHERE user_id=? AND party_id=?').get(req.user.id, party.id),
+  });
+});
+
+// ---------- salvar chat (bookmark pessoal) ----------
+app.post('/api/parties/:id/save', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const ex = db.prepare('SELECT 1 FROM saved_chats WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
+  if (ex) {
+    db.prepare('DELETE FROM saved_chats WHERE user_id=? AND party_id=?').run(req.user.id, party.id);
+    return res.json({ ok: true, saved: false });
+  }
+  db.prepare(`INSERT INTO saved_chats (user_id, party_id, saved_at) VALUES (?,?,datetime('now'))`)
+    .run(req.user.id, party.id);
+  res.json({ ok: true, saved: true });
+});
+
+app.get('/api/me/saved', auth, (req, res) => {
+  const parties = db.prepare(`
+    SELECT p.id, p.name, p.status, p.ended_at, p.party_type, p.is_private, s.saved_at,
+      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id) AS msg_count
+    FROM saved_chats s JOIN parties p ON p.id = s.party_id
+    WHERE s.user_id = ?
+    ORDER BY s.saved_at DESC LIMIT 100
+  `).all(req.user.id);
+  res.json({ parties });
+});
+
+// ---------- mediador (dinâmico: primeiro logado presente) ----------
+function requireMediator(req, res) {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) { res.status(404).json({ error: 'festa não existe' }); return null; }
+  if (party.mediator_id !== req.user.id) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
+  return party;
+}
+
+app.post('/api/parties/:id/end', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
+  db.prepare(`
+    INSERT OR IGNORE INTO snapshots (party_id, date, duration_min, peak_users, total_messages, total_photos, summary)
+    SELECT p.id, date(p.live_since),
+      CAST((julianday(COALESCE(p.ended_at, datetime('now'))) - julianday(p.live_since)) * 24 * 60 AS INTEGER),
+      p.peak_users,
+      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id),
+      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id AND m.kind='photo'),
+      'Festa encerrada pelo mediador.'
+    FROM parties p WHERE p.id = ?
+  `).run(party.id);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `🏁 ${req.user.display_name} encerrou a festa — valeu por agitar!`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  io.emit('party:state', { id: party.id, status: 'ENDED' });
+  broadcastParty(party.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/name', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  const name = String(req.body?.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'nome vazio' });
+  db.prepare('UPDATE parties SET name = ? WHERE id = ?').run(name, party.id);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `✏️ Festa renomeada pra "${name}"`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  broadcastParty(party.id);
+  res.json({ ok: true, name });
+});
+
+app.post('/api/parties/:id/pin', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  const mid = req.body?.message_id ? +req.body.message_id : null;
+  if (mid) {
+    const msg = db.prepare('SELECT id FROM messages WHERE id = ? AND party_id = ?').get(mid, party.id);
+    if (!msg) return res.status(404).json({ error: 'mensagem não existe' });
+  }
+  db.prepare('UPDATE parties SET pinned_message_id = ? WHERE id = ?').run(mid, party.id);
+  if (mid) {
+    const m = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(mid);
+    io.to('party:' + party.id).emit('party:pin', { party_id: party.id, message: m });
+  } else {
+    io.to('party:' + party.id).emit('party:pin', { party_id: party.id, message: null });
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/lock', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  const locked = req.body?.locked ? 1 : 0;
+  db.prepare('UPDATE parties SET chat_locked = ? WHERE id = ?').run(locked, party.id);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, locked ? '🔒 O mediador trancou o chat' : '🔓 O mediador abriu o chat');
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  broadcastParty(party.id);
+  res.json({ ok: true, chat_locked: locked });
+});
+
+app.post('/api/parties/:id/style', auth, (req, res) => {
+  const { style } = req.body || {};
+  const party = db.prepare('SELECT id, style_votes FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (style !== null && style !== undefined && !STYLES.includes(style))
+    return res.status(400).json({ error: 'estilo inválido' });
+  let votes = {};
+  try { votes = JSON.parse(party.style_votes || '{}'); } catch {}
+  if (!style || votes[req.user.id] === style) delete votes[req.user.id];
+  else votes[req.user.id] = style;
+  db.prepare('UPDATE parties SET style_votes = ? WHERE id = ?').run(JSON.stringify(votes), party.id);
+  broadcastParty(party.id);
+  res.json({ ok: true, your_style: votes[req.user.id] || null });
+});
+
+// ---------- reconhecimento de música (IA ouve o áudio e identifica) ----------
+const recognizeLast = new Map();
+app.post('/api/parties/:id/recognize', auth, async (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+  if (!here) return res.status(403).json({ error: 'presença necessária' });
+  if (req.user.is_anon) return res.status(403).json({ error: 'Cria uma conta pra identificar música', login: true });
+  if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
+  const now = Date.now();
+  if (now - (recognizeLast.get(req.user.id) || 0) < 90_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
+  recognizeLast.set(req.user.id, now);
+  const audio = String(req.body?.audio || '');
+  if (!audio || audio.length > 9_000_000) return res.status(400).json({ error: 'áudio inválido' });
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [
+          { inline_data: { mime_type: 'audio/wav', data: audio } },
+          { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica. Identifique a música que está tocando. Responda APENAS no formato "Artista - Título" se tiver confiança razoável; se não conseguir identificar, responda exatamente UNKNOWN.' }
+        ]}],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const j = await r.json();
+    const text = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^['"“”]+|['"“”]+$/g, '');
+    if (!text || /unknown|não sei|nao sei/i.test(text)) return res.json({ track: null });
+    const track = text.split('\n')[0].slice(0, 120);
+    db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track, party.id);
+    postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} identificou: ${track}`);
+    broadcastParty(party.id);
+    res.json({ track });
+  } catch (e) {
+    console.error('recognize:', e.message);
+    res.json({ track: null, error: 'falha na identificação' });
+  }
+});
+
+app.post('/api/parties/:id/now-playing', auth, (req, res) => {
+  // no estúdio qualquer um presente pode marcar o som — é sessão colaborativa
+  let party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (party.party_type !== 'estudio') {
+    party = requireMediator(req, res);
+    if (!party) return;
+  }
+  const track = String(req.body?.track || '').trim().slice(0, 120);
+  db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track || null, party.id);
+  if (track) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(party.id, req.user.id, `🎵 ${req.user.display_name} marcou: ${track}`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + party.id).emit('message', msg);
+  }
+  broadcastParty(party.id);
+  res.json({ ok: true, now_playing: track || null });
+});
+
+app.post('/api/parties/:id/leave', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const r = db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
+  refreshMediator(party.id, io);
+  if (r.changes) io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/cover', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  const { cover } = req.body || {};
+  if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
+    return res.status(400).json({ error: 'capa inválida' });
+  db.prepare('UPDATE parties SET cover = ? WHERE id = ?').run(cover, party.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/parties/:id/messages/:mid', auth, (req, res) => {
+  const msg = db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
+  if (!msg) return res.status(404).json({ error: 'mensagem não existe' });
+  if (msg.user_id !== req.user.id) return res.status(403).json({ error: 'só o autor apaga' });
+  db.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
+  io.to('party:' + req.params.id).emit('message:deleted', { id: msg.id });
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/flag', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  db.prepare('UPDATE parties SET flag_count = flag_count + 1 WHERE id = ?').run(party.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/parties/:id/messages', auth, (req, res) => {
+  const after = +(req.query.after || 0);
+  const messages = db.prepare(`
+    SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url
+    FROM messages m LEFT JOIN users u ON u.id = m.user_id
+    WHERE m.party_id = ? AND m.id > ? ORDER BY m.id ASC LIMIT 200
+  `).all(req.params.id, after);
+  res.json({ messages });
+});
+
+app.post('/api/parties/:id/messages', auth, (req, res) => {
+  const { body, kind = 'text', ref_id } = req.body || {};
+  const allowed = ['text', 'reaction', 'photo', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
+  if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
+  const maxLen = kind === 'photo' ? 4_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
+  if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
+  const party = db.prepare('SELECT id, chat_locked, mediator_id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (party.chat_locked && kind !== 'reaction')
+    return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
+  // 'eta' ("tô a caminho") é o único tipo permitido pra quem tá longe da festa
+  if (['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'voice'].includes(kind)) {
+    const present = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+    if (!present) return res.status(403).json({ error: 'Confirma presença na festa pra participar do chat', presence: true });
+  }
+  // modo anônimo: recursos limitados — sem foto nem ponto de encontro
+  if (req.user.is_anon && ['photo', 'meetup', 'voice'].includes(kind))
+    return res.status(403).json({ error: 'Modo anônimo: cria uma conta pra fotos, áudio e ponto de encontro', login: true });
+
+  let finalBody = body;
+  if (kind === 'meetup') {
+    try {
+      const m = JSON.parse(body);
+      if (typeof m.lat !== 'number' || typeof m.lng !== 'number' || Math.abs(m.lat) > 90 || Math.abs(m.lng) > 180)
+        throw new Error('bad meetup');
+      finalBody = JSON.stringify({ lat: m.lat, lng: m.lng, label: String(m.label || '').slice(0, 60) });
+    } catch {
+      return res.status(400).json({ error: 'ponto de encontro inválido' });
+    }
+  }
+  if (kind === 'eta') {
+    finalBody = String(body).slice(0, 140);
+  }
+  if (kind === 'voice') {
+    try {
+      const v = JSON.parse(body);
+      if (typeof v.a !== 'string' || !v.a.startsWith('data:audio/') || v.a.length > 1_400_000)
+        throw new Error('bad voice');
+      const secs = Math.min(120, Math.max(1, Math.round(+v.d || 1)));
+      finalBody = JSON.stringify({ a: v.a, d: secs });
+    } catch {
+      return res.status(400).json({ error: 'áudio inválido' });
+    }
+  }
+  if (kind === 'flirt') {
+    try {
+      const f = JSON.parse(body);
+      if (typeof f.t !== 'string' || typeof f.line !== 'string' || !f.line.trim())
+        throw new Error('bad flirt');
+      finalBody = JSON.stringify({ t: f.t.slice(0, 60), n: String(f.n || '').slice(0, 60), line: String(f.line).slice(0, 120) });
+    } catch {
+      return res.status(400).json({ error: 'paquera inválida' });
+    }
+  }
+  if (kind === 'poll') {
+    try {
+      const p = JSON.parse(body);
+      if (!p.q || !Array.isArray(p.options) || p.options.length < 2 || p.options.length > 5)
+        throw new Error('bad poll');
+      p.options = p.options.map(o => ({ t: String(o).slice(0, 60), votes: [] }));
+      finalBody = JSON.stringify({ q: String(p.q).slice(0, 140), options: p.options });
+    } catch {
+      return res.status(400).json({ error: 'enquete inválida' });
+    }
+  }
+
+  // rate limit: anônimo 10/min, logado 30/min
+  const rateLimited = ['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
+  const limit = req.user.is_anon ? 10 : 30;
+  const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
+  if (rateLimited && recent >= limit) return res.status(429).json({ error: req.user.is_anon ? 'Modo anônimo: 10 msgs/min. Cria uma conta pra mandar mais!' : 'calma aí, muitas mensagens seguidas' });
+  if (kind === 'poll' && req.user.is_anon)
+    return res.status(403).json({ error: 'Cria uma conta pra fazer enquetes', login: true });
+
+  const finalKind = kind;
+  const r = db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id) VALUES (?,?,?,?,?)')
+    .run(party.id, req.user.id, finalBody, finalKind, ref_id || null);
+  const msg = db.prepare(`
+    SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
+    LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
+  `).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  res.json({ message: msg });
+});
+
+// ---------- live (1 transmissor por vez) ----------
+app.post('/api/parties/:id/live/start', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const liveFresh = party.live_started &&
+    (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
+  if (liveFresh && party.live_by && party.live_by !== req.user.id)
+    return res.status(409).json({ error: 'Já tem alguém ao vivo', live_by: party.live_by });
+  db.prepare(`UPDATE parties SET live_by=?, live_started=datetime('now'), live_frame=NULL WHERE id=?`)
+    .run(req.user.id, party.id);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `📡 ${req.user.display_name} entrou AO VIVO`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: req.user.id, live_started: new Date().toISOString() });
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/live/stop', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
+  db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do AO VIVO`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
+  res.json({ ok: true });
+});
+
+const lastFrameAt = new Map();
+app.post('/api/parties/:id/live/frame', auth, (req, res) => {
+  const { data } = req.body || {};
+  const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
+  if (typeof data !== 'string' || data.length > 400_000 || !data.startsWith('data:image'))
+    return res.status(400).json({ error: 'frame inválido' });
+  const now = Date.now();
+  if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 1200)
+    return res.status(429).json({ error: 'calma, 1 frame a cada ~1.2s' });
+  lastFrameAt.set(party.id + req.user.id, now);
+  // frame renova live_started — sem isso o live morre sozinho após 90s
+  db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
+  io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
+  res.json({ ok: true });
+});
+
+// ---------- confirmação de encontro (segurança) ----------
+function reqUser(u) {
+  return u ? { id: u.id, display_name: u.display_name, avatar: u.avatar, is_anon: u.is_anon } : null;
+}
+
+app.post('/api/parties/:id/confirm', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const targetId = String(req.body?.target_id || '');
+  if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
+  // requester precisa tá na festa
+  const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+  if (!here) return res.status(403).json({ error: 'confirma presença primeiro' });
+  // target precisa tá na festa
+  const target = db.prepare(`
+    SELECT u.id, u.display_name, u.is_anon, u.avatar FROM checkins c JOIN users u ON u.id=c.user_id
+    WHERE c.party_id=? AND c.user_id=? AND c.last_seen > datetime('now','-45 minutes')`).get(party.id, targetId);
+  if (!target) return res.status(404).json({ error: 'pessoa não tá na festa' });
+  const dup = db.prepare(`SELECT id FROM confirm_requests WHERE party_id=? AND requester_id=? AND target_id=? AND status='pending'`).get(party.id, req.user.id, targetId);
+  if (dup) return res.status(409).json({ error: 'pedido já enviado' });
+  const id = uuid();
+  db.prepare(`INSERT INTO confirm_requests (id, party_id, requester_id, target_id, requester_name, chat_posted) VALUES (?,?,?,?,?,1)`)
+    .run(id, party.id, req.user.id, targetId, req.user.display_name);
+  // pedido sempre visível no chat — confirmação de encontro não pode ser secreta
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `🛡️ ${req.user.display_name} pediu confirmação de encontro com ${target.display_name}`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  io.to('party:' + party.id).emit('party:confirm_req', {
+    request_id: id, party_id: party.id, target_id: targetId,
+    from: reqUser(req.user), created_at: new Date().toISOString(),
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/parties/:id/confirm/:reqId', auth, (req, res) => {
+  const cr = db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND party_id=? AND status='pending'`).get(req.params.reqId, req.params.id);
+  if (!cr) return res.status(404).json({ error: 'pedido não existe' });
+  if (cr.target_id !== req.user.id) return res.status(403).json({ error: 'só a pessoa convidada pode responder' });
+  const accept = !!req.body?.accept;
+  db.prepare(`UPDATE confirm_requests SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', cr.id);
+  const requester = db.prepare('SELECT id, display_name, is_anon, avatar FROM users WHERE id=?').get(cr.requester_id);
+  if (!accept) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(cr.party_id, req.user.id, `🚫 ${req.user.display_name} não confirmou encontro com ${requester?.display_name || 'alguém'}`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + cr.party_id).emit('message', msg);
+    io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: false });
+    return res.json({ ok: true, accepted: false });
+  }
+  const cid = uuid();
+  db.prepare(`INSERT INTO confirmations (id, party_id, requester_id, confirmer_id, requester_name, confirmer_name) VALUES (?,?,?,?,?,?)`)
+    .run(cid, cr.party_id, cr.requester_id, req.user.id, requester?.display_name || '', req.user.display_name);
+  if (cr.chat_posted) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(cr.party_id, req.user.id, `🛡️ ${req.user.display_name} confirmou encontro com ${requester?.display_name || 'alguém'}`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + cr.party_id).emit('message', msg);
+  }
+  io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: true, confirmation_id: cid });
+  res.json({ ok: true, accepted: true });
+});
+
+app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
+  const msg = db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
+  if (!msg || msg.kind !== 'poll') return res.status(404).json({ error: 'enquete não existe' });
+  const optIdx = +req.body?.option;
+  let poll;
+  try { poll = JSON.parse(msg.body); } catch { return res.status(400).json({ error: 'enquete corrompida' }); }
+  if (!Number.isInteger(optIdx) || !poll.options?.[optIdx]) return res.status(400).json({ error: 'opção inválida' });
+  const opt = poll.options[optIdx];
+  const i = opt.votes.indexOf(req.user.id);
+  if (i >= 0) opt.votes.splice(i, 1); else opt.votes.push(req.user.id);
+  db.prepare('UPDATE messages SET body = ? WHERE id = ?').run(JSON.stringify(poll), msg.id);
+  const fresh = db.prepare(`
+    SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
+    LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
+  `).get(msg.id);
+  io.to('party:' + req.params.id).emit('message:update', fresh);
+  res.json({ message: fresh });
+});
+
+// ---------- admin (premium manual) ----------
+app.post('/api/admin/premium', (req, res) => {
+  const token = req.headers['x-admin-token'];
+  if (!process.env.ADMIN_TOKEN || token !== process.env.ADMIN_TOKEN)
+    return res.status(403).json({ error: 'admin token inválido' });
+  const { username, user_id, premium } = req.body || {};
+  const user = user_id
+    ? db.prepare('SELECT id FROM users WHERE id = ?').get(user_id)
+    : db.prepare('SELECT id FROM users WHERE username = ?').get(username || '');
+  if (!user) return res.status(404).json({ error: 'usuário não existe' });
+  db.prepare('UPDATE users SET is_premium = ? WHERE id = ?').run(premium ? 1 : 0, user.id);
+  res.json({ ok: true, user_id: user.id, is_premium: premium ? 1 : 0 });
+});
+
+app.get('/api/archive', auth, (req, res) => {
+  const parties = db.prepare(`
+    SELECT p.*, s.duration_min, s.peak_users AS snap_peak, s.total_messages
+    FROM parties p LEFT JOIN snapshots s ON s.party_id = p.id
+    WHERE p.status IN ('ENDED','ARCHIVED') AND p.is_private = 0
+    ORDER BY p.ended_at DESC LIMIT 50
+  `).all();
+  res.json({ parties });
+});
+
+// ---------- push ----------
+app.get('/api/push/vapid', (req, res) => res.json({ publicKey: vapid.publicKey }));
+
+app.post('/api/push/subscribe', auth, (req, res) => {
+  const { endpoint, keys } = req.body || {};
+  if (!endpoint || !keys?.p256dh || !keys?.auth) return res.status(400).json({ error: 'payload inválido' });
+  db.prepare(`
+    INSERT INTO push_subs (user_id, endpoint, p256dh, auth) VALUES (?,?,?,?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth
+  `).run(req.user.id, endpoint, keys.p256dh, keys.auth);
+  res.json({ ok: true });
+});
+
+// telinha que a aba de login abre no fim do OAuth popup: passa o token via localStorage e se fecha
+app.get('/auth-popup-done', (req, res) => {
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px}</style></head>
+<body><div><div style="font-size:44px">✅</div><h1 id="t">Login feito!</h1><p id="s">Pode fechar esta aba — o chat já atualizou.</p></div>
+<script>
+const p = new URLSearchParams(location.search);
+const token = p.get('token'), err = p.get('error');
+const next = (p.get('next') || '/').startsWith('/') && !p.get('next').startsWith('//') ? p.get('next') : '/';
+if (token || err) {
+  const payload = JSON.stringify({ token, error: err, ts: Date.now() });
+  try { localStorage.setItem('agita_social_token', payload); } catch {}
+  // BroadcastChannel alcança todas as abas/janelas do app na hora (não depende de opener)
+  try { new BroadcastChannel('agita-auth').postMessage(JSON.parse(payload)); } catch {}
+}
+if (token) document.getElementById('t').textContent = 'Login feito!';
+else { document.getElementById('t').textContent = 'Login falhou'; document.getElementById('s').textContent = err || ''; }
+const isPopup = !!window.opener;
+if (isPopup && token) {
+  // janela de login de verdade: tenta fechar sem parar — se o navegador deixar,
+  // some; se não deixar, fica a telinha "pode fechar" em vez de virar app duplicado
+  const tryClose = () => { try { window.close(); } catch {} };
+  tryClose();
+  let n = 0;
+  const iv = setInterval(() => {
+    tryClose();
+    if (++n === 4) document.getElementById('s').textContent = 'Não consegui fechar sozinho — fecha essa aba, o chat já atualizou.';
+    if (n >= 12) clearInterval(iv);
+  }, 1000);
+} else {
+  // mesma aba (popup bloqueado) ou falha: volta pro chat na página certa
+  setTimeout(() => {
+    document.getElementById('s').textContent = 'Voltou pro chat...';
+    location.href = next;
+  }, 1200);
+}
+</script></body></html>`);
+});
+
+// ---------- static (frontend build) ----------
+const dist = path.join(__dirname, '..', 'client', 'dist');
+app.get('/Agita.apk', (req, res) => {
+  const apk = path.join(dist, 'Agita.apk');
+  if (fs.existsSync(apk)) return res.download(apk, 'Agita.apk');
+  res.status(404).end();
+});
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+// ---------- socket.io ----------
+io.on('connection', (socket) => {
+  const token = socket.handshake.auth?.token;
+  const user = sessions.user(token);
+  if (user) socket.data.user = user;
+
+  socket.on('join', (partyId) => {
+    socket.join('party:' + partyId);
+    // se tem live rolando, manda o estado + último frame pra quem acabou de entrar/reconectar
+    const p = db.prepare(`SELECT live_by, live_frame FROM parties WHERE id = ? AND live_by IS NOT NULL AND live_started > datetime('now','-90 seconds')`).get(partyId);
+    if (p) {
+      socket.emit('party:live_state', { party_id: partyId, live_by: p.live_by });
+      if (p.live_frame) socket.emit('party:live_frame', { party_id: partyId, data: p.live_frame });
+    }
+  });
+  socket.on('leave', (partyId) => socket.leave('party:' + partyId));
+
+  socket.on('typing', (partyId) => {
+    if (!socket.data.user || !partyId) return;
+    socket.to('party:' + partyId).emit('typing', {
+      name: socket.data.user.display_name,
+      is_anon: socket.data.user.is_anon
+    });
+  });
+
+  // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
+  socket.on('heartbeat', ({ party_id, lat, lng }) => {
+    if (!socket.data.user || !party_id) return;
+    // usuário pode ter sido mesclado/apagado depois do connect — ignora
+    if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id)) {
+      socket.data.user = null;
+      return;
+    }
+    // se afastou demais da festa, o check-in cai (kick geo)
+    if (typeof lat === 'number' && typeof lng === 'number') {
+      const p = db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id = ?').get(party_id);
+      if (p && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300) {
+        db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
+        refreshMediator(party_id, io);
+        io.to('party:' + party_id).emit('party:people_changed', { party_id });
+        return;
+      }
+    }
+    db.prepare(`
+      UPDATE checkins SET last_seen=datetime('now'), lat=?, lng=?
+      WHERE user_id=? AND party_id=?
+    `).run(lat, lng, socket.data.user.id, party_id);
+    // se não tinha checkin, cria — e avisa que chegou
+    const had = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
+    db.prepare(`
+      INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen)
+      VALUES (?,?,?,?,datetime('now'))
+    `).run(socket.data.user.id, party_id, lat, lng);
+    if (!had) {
+      const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
+      postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou na festa`);
+    }
+  });
+});
+
+// ---------- enquetes automáticas: surgem de vez em quando nas festas ativas ----------
+const AUTO_POLLS = [
+  { q: '🔥 Se o grave pudesse falar, o que ele diria agora?', options: ['"não para"', '"sobe"', '"é sexta"', '"respeita"'] },
+  { q: '😏 Quem aqui tá afim de algo mais que só música hoje?', options: ['Eu 🙋', 'Só a pista', 'Depende do drop', 'Shhh'] },
+  { q: '🥂 Drink da noite: o que tá salvando a pista?', options: ['Agua (responsável)', 'Cerva', 'Destilado', 'Energy drink kkk'] },
+  { q: '🎧 Qual faixa do set tá na cabeça de todo mundo?', options: ['A que abriu', 'O drop do meio', 'A próxima', 'Sei lá, tô fora 😵'] },
+  { q: '👀 Quem já foi pego no cantinho da pista hoje?', options: ['Eu 😏', 'Vi acontecer', 'Só dancei', 'Pista lotada'] },
+  { q: '💋 Crush na pista: aponta o mais bonito/bonita agora', options: ['Eu mesmo(a)', 'Tem vários', 'Tô focado(a) na música', 'Não reparei'] },
+  { q: '🚽 Banheiro: zona de guerra ou tranquilo?', options: ['Guerra total', 'Deu sorte', 'Nem fui ainda', 'Fila eterna'] },
+  { q: '🌡️ A pista tá quente ou congelando?', options: ['Pegando fogo 🔥', 'Morna', 'Fria demais', 'Perfeita'] },
+  { q: '🍾 Champanhe ou cerveja? Escolhe seu veneno', options: ['Champanhe 🥂', 'Cerva gelada', 'Os dois', 'Só água'] },
+  { q: '🕺 Quem já arrumou par pra dançar hoje? Conta como foi', options: ['Eu!', 'Quase', 'Só observei', 'Pista dominada'] },
+  { q: '🎚️ Volume: no talo ou no ponto?', options: ['No talo 🔊', 'No ponto', 'Quero mais grave', 'Tá bom assim'] },
+  { q: '💧 Água check: quem hidratou hoje?', options: ['Eu 💪', 'Vou agora', 'Esqueci kk', 'Suco conta?'] },
+  { q: '😈 Maior fria da noite até agora?', options: ['Tropecei na pista', 'Chorei no drop', 'Perdi o grupo', 'Nenhuma, tá perfeito'] },
+  { q: '🌙 Plano pro depois ou só sobrevivência?', options: ['After já', 'Casa amanhã cedo', 'Depende do ânimo', 'Mais uma!'] },
+  { q: '🏆 Melhor momento da noite até agora?', options: ['O drop do DJ', 'A galera inteira', 'Meu crush', 'Ainda vai vir o melhor'] },
+];
+setInterval(() => {
+  const live = db.prepare(`SELECT id FROM parties WHERE status='LIVE'`).all();
+  for (const p of live) {
+    const people = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(p.id).n;
+    if (people < 2) continue;
+    const lastPoll = db.prepare(`SELECT created_at FROM messages WHERE party_id=? AND kind='poll' ORDER BY id DESC LIMIT 1`).get(p.id);
+    if (lastPoll && (Date.now() - new Date(lastPoll.created_at + 'Z').getTime()) < 15 * 60000) continue;
+    const q = AUTO_POLLS[Math.floor(Math.random() * AUTO_POLLS.length)];
+    const body = JSON.stringify({ q: q.q, options: q.options.map(t => ({ t, votes: [] })) });
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'poll')`).run(p.id, body);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + p.id).emit('message', msg);
+    console.log(`🗳️ enquete automática na festa ${p.id}`);
+  }
+}, 5 * 60000);
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`🎉 Agita rodando em http://localhost:${PORT}`);
+  startEngine(io, (t) => {
+    if (t.to === 'LIVE' && !t.party.is_private) {
+      sendPushToAll('🎉 Festa rolando!', `${t.party.name} — ${t.people} pessoas agitando`, `/festa/${t.party.id}`);
+    }
+  });
+});

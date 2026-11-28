@@ -1,0 +1,157 @@
+import Database from 'better-sqlite3';
+import { fileURLToPath } from 'url';
+import path from 'path';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const db = new Database(process.env.DB_PATH || path.join(__dirname, 'agita.db'));
+
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT UNIQUE,
+  pass_hash TEXT,
+  display_name TEXT NOT NULL,
+  is_anon INTEGER NOT NULL DEFAULT 1,
+  device_id TEXT,
+  google_id TEXT UNIQUE,
+  is_premium INTEGER NOT NULL DEFAULT 0,
+  color TEXT,
+  avatar TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS saved_chats (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  saved_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, party_id)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS parties (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  radius_m INTEGER NOT NULL DEFAULT 300,
+  status TEXT NOT NULL DEFAULT 'CANDIDATE',
+  confidence INTEGER NOT NULL DEFAULT 0,
+  genre_tags TEXT NOT NULL DEFAULT '[]',
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  live_since TEXT,
+  ended_at TEXT,
+  peak_users INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, party_id)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_messages_party ON messages(party_id, id);
+
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS confirm_requests (
+  id TEXT PRIMARY KEY,
+  party_id TEXT NOT NULL,
+  requester_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  requester_name TEXT,
+  chat_posted INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS confirmations (
+  id TEXT PRIMARY KEY,
+  party_id TEXT NOT NULL,
+  requester_id TEXT NOT NULL,
+  confirmer_id TEXT NOT NULL,
+  requester_name TEXT,
+  confirmer_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  duration_min INTEGER,
+  peak_users INTEGER,
+  total_messages INTEGER,
+  total_photos INTEGER,
+  summary TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(party_id)
+);
+`);
+
+// ---------- migrações leves ----------
+const msgCols = db.prepare('PRAGMA table_info(messages)').all().map(c => c.name);
+if (!msgCols.includes('ref_id')) db.exec('ALTER TABLE messages ADD COLUMN ref_id INTEGER');
+
+const partyCols = db.prepare('PRAGMA table_info(parties)').all().map(c => c.name);
+if (!partyCols.includes('flag_count')) db.exec('ALTER TABLE parties ADD COLUMN flag_count INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('cover')) db.exec('ALTER TABLE parties ADD COLUMN cover TEXT');
+if (!partyCols.includes('style_votes')) db.exec("ALTER TABLE parties ADD COLUMN style_votes TEXT NOT NULL DEFAULT '{}'");
+if (!partyCols.includes('now_playing')) db.exec('ALTER TABLE parties ADD COLUMN now_playing TEXT');
+if (!partyCols.includes('is_private')) db.exec('ALTER TABLE parties ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('pinned_message_id')) db.exec('ALTER TABLE parties ADD COLUMN pinned_message_id INTEGER');
+if (!partyCols.includes('mediator_id')) db.exec('ALTER TABLE parties ADD COLUMN mediator_id TEXT');
+if (!partyCols.includes('chat_locked')) db.exec('ALTER TABLE parties ADD COLUMN chat_locked INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('live_by')) db.exec('ALTER TABLE parties ADD COLUMN live_by TEXT');
+if (!partyCols.includes('live_started')) db.exec('ALTER TABLE parties ADD COLUMN live_started TEXT');
+if (!partyCols.includes('live_frame')) db.exec('ALTER TABLE parties ADD COLUMN live_frame TEXT');
+if (!partyCols.includes('party_type')) db.exec("ALTER TABLE parties ADD COLUMN party_type TEXT NOT NULL DEFAULT 'festinha'");
+
+const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+if (!userCols.includes('google_id')) db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
+if (!userCols.includes('apple_sub')) db.exec('ALTER TABLE users ADD COLUMN apple_sub TEXT');
+if (!userCols.includes('is_premium')) db.exec('ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0');
+if (!userCols.includes('color')) db.exec('ALTER TABLE users ADD COLUMN color TEXT');
+if (!userCols.includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+if (!userCols.includes('photo_url')) db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');
+
+// um aparelho = um anon: impede contas anônimas duplicadas por corrida de requests
+// duplicatas antigas perdem o device_id (viram órfãs inertes) pra liberar o índice único
+db.exec(`UPDATE users SET device_id=NULL WHERE is_anon = 1 AND device_id IS NOT NULL AND rowid NOT IN (
+  SELECT MIN(rowid) FROM users WHERE is_anon = 1 AND device_id IS NOT NULL GROUP BY device_id
+)`);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_device_anon ON users(device_id) WHERE is_anon = 1 AND device_id IS NOT NULL');
+
+export default db;

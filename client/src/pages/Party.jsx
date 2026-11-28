@@ -1,0 +1,1638 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { api, getToken } from '../api.js';
+import { useAuth } from '../App.jsx';
+import { io } from 'socket.io-client';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { registerPlugin } from '@capacitor/core';
+import Icon from '../components/Icons.jsx';
+
+const MicPermission = registerPlugin('MicPermission');
+
+// pede permissão de microfone: no app nativo vai pro Android, no navegador pro getUserMedia
+async function ensureMic() {
+  if (Capacitor.isNativePlatform()) {
+    try { await MicPermission.request(); }
+    catch (e) { throw new Error('mic_denied'); }
+  }
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('mic_unsupported');
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+}
+function micErrorMsg(e) {
+  const n = e?.name || '';
+  if (n === 'NotAllowedError' || n === 'SecurityError' || e?.message === 'mic_denied')
+    return '🎤 Microfone bloqueado — libera a permissão de áudio do app/navegador';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return '🎤 Nenhum microfone encontrado';
+  if (e?.message === 'mic_unsupported') return '🎤 Esse navegador não libera microfone';
+  return '🎤 Não consegui acessar o microfone — tenta de novo';
+}
+
+// no app (WebView) target=_blank não abre nada — usa o navegador/app do sistema
+function openExternal(url) {
+  if (Capacitor.isNativePlatform()) {
+    CapApp.openUrl({ url }).catch(() => window.open(url, '_blank'));
+  } else {
+    window.open(url, '_blank');
+  }
+}
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371, t = d => d * Math.PI / 180;
+  const a = Math.sin(t(lat2 - lat1) / 2) ** 2 +
+    Math.cos(t(lat1)) * Math.cos(t(lat2)) * Math.sin(t(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function distLabel(km) {
+  if (km < 1) return `a ${Math.round(km * 1000)} m de você`;
+  return `a ${km.toFixed(1)} km de você`;
+}
+
+const STATUS_LABEL = {
+  CANDIDATE: 'Começando',
+  LIVE: 'AO VIVO',
+  COOLING: 'Esfriando',
+  ENDED: 'Acabou',
+  ARCHIVED: 'Arquivada',
+};
+const REACTIONS = ['👍', '🔥', '❤️', '😂', '😮', '🥶', '😘', '🥵', '👀'];
+const QUICK_REACTIONS = ['❤️', '😂', '🔥', '👏', '🙌', '😮'];
+const FLIRT_LINES = [
+  'bora ver o que o grave promete hoje? 😉', 'esse look combinou demais com a pista — quero te conhecer melhor',
+  'tô sentindo uma conexão dançante entre a gente', 'bora sair dessa pista e tomar um drink?',
+  'seu sorriso vale mais que o drop', 'bora dançar até o grave parar?',
+  'tô afim de te tirar pra dançar agora', 'e aí, bora dividir o mesmo groove?',
+  'sua energia tá contagiante — bora curtir junto?', 'tô imaginando a gente no after, sem pressa',
+  'bora trocar uma ideia depois do set? ☕', 'fica comigo nesse drop — depois a gente conversa',
+  'tô afim de algo mais que só dançar com você', 'bora aproveitar a noite inteira juntos?',
+  'sua companhia já animou minha noite — bora mais?', 'topa um depois da festa? tô afim de você',
+];
+
+// guia rápido por tipo de rolê — pra explicar o app e usar o que cada um tem de essencial
+const TYPE_TIPS = {
+  festinha: ['Rolê íntimo: quem chega depois entra por quem já tá dentro', '📍 marca onde tá rolando pra galera se achar', '🛡️ confirmação de encontro: prova de que você avisou alguém'],
+  after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática — saiu do rolê, some do chat', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
+  openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
+  rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎵 mediador marca o set atual — ninguém perde palco', '🛡️ em multidão, confirmação de encontro salva'],
+  estudio: ['Sessão colaborativa: qualquer um marca o que tá tocando 🎵', '🎲 prompts falam de sample, BPM e reference track', '🛡️ confirmação de encontro: quem saiu da sessão avisa alguém'],
+};
+
+const NAME_COLORS = ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'];
+const nameColor = (id) => NAME_COLORS[[...(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % NAME_COLORS.length];
+const msgAvatar = (m) => m.photo_url
+  ? <img className="msg-avatar" src={m.photo_url} alt="" referrerPolicy="no-referrer" />
+  : <>{m.avatar || (m.is_anon ? '🎭 ' : '')}</>;
+
+let audioCtx = null;
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = 880; o.type = 'sine';
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.25);
+  } catch {}
+}
+
+function liveAge(liveSince) {
+  if (!liveSince) return '';
+  const min = Math.max(0, (Date.now() - new Date(liveSince + 'Z').getTime()) / 60000);
+  if (min < 60) return `há ${Math.floor(min)}min`;
+  const h = Math.floor(min / 60);
+  return `há ${h}h${min % 60 >= 30 ? '30' : ''}`;
+}
+
+function parsePoll(m) {
+  try { return JSON.parse(m.body); } catch { return null; }
+}
+
+// pin de localização: fica fixado no topo por 30s com barra de progresso,
+// depois some sozinho (a mensagem continua no chat). A contagem usa o
+// created_at da mensagem — todos veem a mesma janela de tempo.
+const MEETUP_PIN_SECONDS = 30;
+function MeetupBanner({ lm, pos }) {
+  const [left, setLeft] = useState(MEETUP_PIN_SECONDS);
+  useEffect(() => {
+    const created = new Date(lm.created_at + 'Z').getTime();
+    const tick = () => setLeft(Math.max(0, MEETUP_PIN_SECONDS - (Date.now() - created) / 1000));
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [lm.id, lm.created_at]);
+  if (left <= 0) return null;
+  let mp = null;
+  try { mp = JSON.parse(lm.body); } catch {}
+  if (!mp) return null;
+  const d = pos ? distLabel(haversineKm(pos.lat, pos.lng, mp.lat, mp.lng)) : '';
+  const url = `https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`;
+  const pct = Math.round((left / MEETUP_PIN_SECONDS) * 100);
+  return (
+    <a className="meetup-banner" href={url} target="_blank" rel="noreferrer"
+      onClick={ev => { ev.preventDefault(); openExternal(url); }}>
+      <span className="meetup-pin">📍</span>
+      <span className="meetup-banner-text">
+        <b>{mp.label || 'Ponto de encontro'}</b>
+        <small>{[lm.display_name ? `por ${lm.display_name}` : null, d || null].filter(Boolean).join(' · ')}</small>
+        <span className="meetup-timer"><i style={{ width: pct + '%' }} /></span>
+      </span>
+      <span className="meetup-go">Ir ›</span>
+    </a>
+  );
+}
+
+export default function Party() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, openAuth } = useAuth();
+  const [party, setParty] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [people, setPeople] = useState(0);
+  const [peopleList, setPeopleList] = useState([]);
+  const [youHere, setYouHere] = useState(false);
+
+
+  const [typingName, setTypingName] = useState(null);
+  const [text, setText] = useState('');
+  const [reactTo, setReactTo] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [view, setView] = useState('chat'); // chat | photos
+  const [showPoll, setShowPoll] = useState(false);
+  const [pollQ, setPollQ] = useState('');
+  const [pollOpts, setPollOpts] = useState(['', '']);
+  const [toast, setToast] = useState(null);
+  const [mediator, setMediator] = useState(null);
+  const [isMediator, setIsMediator] = useState(false);
+  const [pinnedMsg, setPinnedMsg] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [live, setLive] = useState(null); // {by, started, frame, is_me}
+  const [liveFrame, setLiveFrame] = useState(null);
+  const [confirmReqs, setConfirmReqs] = useState([]);
+  const [confirmFor, setConfirmFor] = useState(null);
+  const [personMenu, setPersonMenu] = useState(null);
+  const [partyTypes, setPartyTypes] = useState({});
+  const [showTypeInfo, setShowTypeInfo] = useState(false);
+  const [incomingConfirm, setIncomingConfirm] = useState(null);
+  const liveStream = useRef(null);
+  const liveTimer = useRef(null);
+  const videoRef = useRef(null);
+  const [pos, setPos] = useState(null);
+  const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
+  const [distance, setDistance] = useState(null);
+  const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa — visível na tela de loading
+  const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
+  const autoJoined = useRef(false);
+  const lastCheckinTry = useRef(0);
+  const usedPrompts = useRef(new Set()); // frases do 🎲 já usadas nesta sessão — nunca repete
+  const bottomRef = useRef(null);
+  const fileRef = useRef(null);
+  const selfieRef = useRef(null);
+  const coverRef = useRef(null);
+  const socketRef = useRef(null);
+  const seenIds = useRef(new Set());
+  const lastMsgId = useRef(0);
+
+  // ---------- live: transmissor único, frames ~1.5s ----------
+  async function startLive() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      liveStream.current = stream;
+      const v = document.createElement('video');
+      v.srcObject = stream; v.muted = true; v.playsInline = true;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
+      videoRef.current = v;
+      await v.play();
+      const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: '{}' });
+      if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo'); return; }
+      setLive(l => ({ ...(l || {}), is_me: true }));
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 480;
+      const ctx = canvas.getContext('2d');
+      liveTimer.current = setInterval(() => {
+        if (!v.videoWidth) return;
+        const vw = v.videoWidth, vh = v.videoHeight;
+        const scale = Math.min(canvas.width / vw, canvas.height / vh);
+        const dw = vw * scale, dh = vh * scale;
+        ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        api('/parties/' + id + '/live/frame', {
+          method: 'POST',
+          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
+        }).catch(() => {});
+      }, 1300);
+    } catch (e) {
+      flash('Câmera negada — libera a permissão e tenta de novo');
+    }
+  }
+  function stopLiveLocal() {
+    if (liveTimer.current) { clearInterval(liveTimer.current); liveTimer.current = null; }
+    liveStream.current?.getTracks().forEach(t => t.stop());
+    liveStream.current = null;
+  }
+  async function stopLive() {
+    stopLiveLocal();
+    await api('/parties/' + id + '/live/stop', { method: 'POST', body: '{}' }).catch(() => {});
+    setLive(null); setLiveFrame(null);
+    loadParty(pos?.lat, pos?.lng);
+  }
+  useEffect(() => () => stopLiveLocal(), []);
+
+  function postPrompt(p) {
+    api('/parties/' + id + '/messages', { method: 'POST', body: JSON.stringify({ body: p, kind: 'prompt' }) })
+      .then(r => {
+        if (r.ok && r.data?.message) {
+          usedPrompts.current.add(p);
+          setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
+        } else flash(r.data?.error || 'Erro');
+      });
+  }
+
+  // gerador local: combina contexto real (estilo, música, tipo, horário, nº de pessoas)
+  // com templates — milhares de combinações possíveis, sempre filtrando as já usadas
+  function localPrompt() {
+    const style = party?.top_styles?.[0] || 'techno';
+    const track = party?.now_playing;
+    const tlabel = (partyTypes?.[party?.party_type]?.label || 'festa').toLowerCase();
+    const h = new Date().getHours();
+    const late = h >= 1 && h < 6;
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const ctx = [
+      track ? `com "${track}" tocando` : null,
+      `nessa pista de ${style}`,
+      `nesse ${tlabel}`,
+      late ? 'de madrugada' : null,
+      people > 3 ? `com ${people} pessoas` : null,
+      party?.top_styles?.length > 1 ? `misturando ${party.top_styles.slice(0, 2).join(' com ')}` : null,
+    ].filter(Boolean);
+    const c = pick(ctx);
+    const templates = [
+      x => `🎧 ${x} — o set tá carregado ou já tá no piloto automático?`,
+      x => `🎶 ${x} — qual transição do set pegou vocês de surpresa hoje?`,
+      x => `💿 ${x} — o som que tá salvando a noite`,
+      x => `🥁 ${x} — quem sente o grave no peito agora? Levanta a mão`,
+      x => `🎵 ${x} — se essa noite fosse uma faixa, qual seria o nome?`,
+      x => `🌙 ${x} — closing time: o que não pode faltar no final do set?`,
+      x => `💜 ${x} — quem aqui já se entregou completamente num drop?`,
+      x => `🫂 ${x} — quem veio sozinho e já fez companhia pra alguém?`,
+      x => `😎 ${x} — o look mais memorável da galera até agora`,
+      x => `🎚️ ${x} — a pista pede mais grave ou mais melodia?`,
+      x => `⚡ ${x} — a energia tá alta ou já entrou no automático?`,
+      x => `🎲 ${x} — a maior fria (ou maior brisa) dessa noite`,
+      x => `🕺 ${x} — quem tá vivendo o momento sem celular na mão?`,
+      x => `🌅 ${x} — o plano é aguentar até o fim ou já pensar no after?`,
+      x => `🎧 ${x} — set que vai ficar na memória daqui uns anos`,
+      x => `🏆 ${x} — o momento mais forte da noite até agora`,
+      x => `🎤 ${x} — se você pilotasse o som, o que abriria o set?`,
+      x => `💧 ${x} — água, pausa e sobrevivência: quem tá cuidando de si?`,
+      x => `🔥 ${x} — a pista tá vibrando ou só balançando?`,
+      x => `🎧 ${x} — b2b do momento: quem tá dividindo o comando?`,
+      x => `🎶 ${x} — a próxima faixa que a pista precisa ouvir`,
+      x => `😏 ${x} — quem tá afim de algo mais que música hoje? Sinceridade`,
+      x => `💋 ${x} — o crush da pista: quem chamou atenção primeiro?`,
+      x => `🥂 ${x} — o drink que tá definindo o clima da noite`,
+      x => `🚽 ${x} — real talk: como tá a situação do banheiro?`,
+      x => `🎚️ ${x} — o DJ tá no controle ou a pista que manda?`,
+      x => `🌡️ ${x} — a temperatura da pista: quente, morna ou fria?`,
+      x => `🕺 ${x} — quem já dançou com um desconhecido hoje? Como foi?`,
+      x => `🍾 ${x} — sua escolha da noite: o que te deixa mais à vontade?`,
+      x => `🤫 ${x} — a confissão mais ousada que essa pista já ouviu`,
+      x => `🎧 ${x} — a faixa que tá na cabeça de todo mundo agora`,
+      x => `👀 ${x} — quem já trocou um olhar que durou mais que o drop?`,
+    ];
+    const candidates = templates.map(t => t(c))
+      .concat(partyTypes?.[party?.party_type]?.prompts || []);
+    let p = candidates[Math.floor(Math.random() * candidates.length)];
+    for (let tries = 0; tries < 60 && usedPrompts.current.has(p); tries++)
+      p = candidates[Math.floor(Math.random() * candidates.length)];
+    postPrompt(p);
+  }
+
+  async function sendPrompt() {
+    // IA primeiro (frase única pro contexto da festa); sem chave/erro → gerador local
+    try {
+      const r = await api('/parties/' + id + '/ai-prompt', {
+        method: 'POST', body: '{}', signal: AbortSignal.timeout(10000)
+      });
+      if (r.ok && r.data?.prompt && !usedPrompts.current.has(r.data.prompt))
+        return postPrompt(r.data.prompt);
+    } catch {}
+    localPrompt();
+  }
+
+  // ---------- "shazam" da festa: grava ~7s do mic e a IA identifica a música ----------
+  function wavEncode(pcm, sampleRate) {
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const v = new DataView(buf);
+    const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    ws(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); ws(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, 'data');
+    v.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) {
+      const s = Math.max(-1, Math.min(1, pcm[i]));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return buf;
+  }
+  function b64encode(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(s);
+  }
+  async function listenTrack() {
+    flash('🎧 Microfone... aponta o celular pra caixa de som');
+    let stream;
+    try {
+      stream = await ensureMic();
+    } catch (e) {
+      flash(micErrorMsg(e));
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const rate = ctx.sampleRate;
+      const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const chunks = [];
+      proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      src.connect(proc); proc.connect(ctx.destination);
+      await new Promise(r => setTimeout(r, 7000));
+      proc.disconnect(); src.disconnect();
+      stream.getTracks().forEach(t => t.stop());
+      ctx.close();
+      let len = 0; chunks.forEach(c => len += c.length);
+      const all = new Float32Array(len); let o = 0;
+      chunks.forEach(c => { all.set(c, o); o += c.length; });
+      // reamostra pra 16kHz
+      const step = rate / 16000;
+      const outLen = Math.floor(all.length / step);
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) out[i] = all[Math.floor(i * step)];
+      const wav = wavEncode(out.buffer, 16000);
+      const res = await api('/parties/' + id + '/recognize', {
+        method: 'POST', body: JSON.stringify({ audio: b64encode(wav) }),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (res.status === 403 && res.data?.login) { openAuth(); return; }
+      if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);
+      else flash(res.data?.error || 'Não consegui identificar — tenta de novo');
+    } catch (e) {
+      stream?.getTracks().forEach(t => t.stop());
+      flash(e?.name === 'TimeoutError' || e?.name === 'AbortError'
+        ? '🎧 A IA demorou demais — tenta de novo'
+        : '🎧 Erro ao identificar — tenta de novo');
+    }
+  }
+
+  // ---------- mensagem de voz ----------
+  const [voice, setVoice] = useState(null); // { secs }
+  const [playingVoice, setPlayingVoice] = useState(null);
+  const voiceRec = useRef(null), voiceStream = useRef(null), voiceChunks = useRef([]);
+  const voiceStart = useRef(0), voiceTimer = useRef(null), voiceAudio = useRef(null);
+  const fmtDur = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  async function startVoice() {
+    if (voiceRec.current) return;
+    let stream;
+    try {
+      stream = await ensureMic();
+    } catch (e) {
+      flash(micErrorMsg(e));
+      return;
+    }
+    try {
+      if (typeof MediaRecorder === 'undefined') throw new Error('no_mr');
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      voiceChunks.current = [];
+      rec.ondataavailable = e => { if (e.data?.size) voiceChunks.current.push(e.data); };
+      voiceStream.current = stream;
+      voiceStart.current = Date.now();
+      rec.start(250);
+      voiceRec.current = rec;
+      setVoice({ secs: 0 });
+      voiceTimer.current = setInterval(() => {
+        const s = Math.floor((Date.now() - voiceStart.current) / 1000);
+        setVoice(v => (v ? { secs: s } : v));
+        if (s >= 60) stopVoice(true);
+      }, 500);
+    } catch (e) {
+      stream?.getTracks().forEach(t => t.stop());
+      flash(e?.message === 'no_mr' ? '🎤 Esse navegador não grava áudio' : '🎤 Não consegui iniciar a gravação');
+    }
+  }
+
+  function stopVoice(send) {
+    const rec = voiceRec.current;
+    if (!rec) return;
+    if (voiceTimer.current) { clearInterval(voiceTimer.current); voiceTimer.current = null; }
+    const secs = Math.max(1, Math.round((Date.now() - voiceStart.current) / 1000));
+    const mime = rec.mimeType || 'audio/webm';
+    rec.onstop = async () => {
+      voiceStream.current?.getTracks().forEach(t => t.stop());
+      voiceStream.current = null;
+      voiceRec.current = null;
+      setVoice(null);
+      const blob = new Blob(voiceChunks.current, { type: mime });
+      voiceChunks.current = [];
+      if (!send || blob.size < 400) return;
+      try {
+        const dataUrl = 'data:' + mime + ';base64,' + b64encode(await blob.arrayBuffer());
+        const res = await api('/parties/' + id + '/messages', {
+          method: 'POST',
+          body: JSON.stringify({ kind: 'voice', body: JSON.stringify({ a: dataUrl, d: Math.min(secs, 60) }) })
+        });
+        if (res.ok && res.data?.message) {
+          setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+          seenIds.current.add(res.data.message.id);
+        } else flash(res.data?.error || 'Erro ao enviar áudio');
+      } catch { flash('Erro ao enviar áudio'); }
+    };
+    try { rec.stop(); } catch { rec.onstop?.(); }
+  }
+
+  function playVoice(src, mid) {
+    if (voiceAudio.current) {
+      const wasSame = playingVoice === mid;
+      voiceAudio.current.pause();
+      voiceAudio.current = null;
+      setPlayingVoice(null);
+      if (wasSame) return;
+    }
+    const a = new Audio(src);
+    voiceAudio.current = a;
+    setPlayingVoice(mid);
+    a.onended = a.onerror = () => { if (voiceAudio.current === a) { voiceAudio.current = null; setPlayingVoice(null); } };
+    a.play().catch(() => { voiceAudio.current = null; setPlayingVoice(null); });
+  }
+
+  useEffect(() => () => {
+    if (voiceTimer.current) clearInterval(voiceTimer.current);
+    voiceAudio.current?.pause();
+    voiceStream.current?.getTracks().forEach(t => t.stop());
+    try { voiceRec.current?.stop(); } catch {}
+  }, []);
+
+  // ---------- confirmação de encontro (segurança) ----------
+  function openPerson(m, ev) {
+    ev?.stopPropagation();
+    if (!m.user_id || m.user_id === user?.id || m.kind === 'system') {
+      if (m.user_id === user?.id) flash('😉 Esse é você — toca em outra pessoa');
+      return;
+    }
+    setPersonMenu({
+      id: m.user_id, display_name: m.display_name, photo_url: m.photo_url,
+      avatar: m.avatar, is_anon: m.is_anon,
+    });
+  }
+  function sendMeetup() {
+    if (!pos) return flash('📍 Ativa a localização pra marcar o ponto de encontro');
+    const label = prompt('Nome do lugar + referência (ex: portão azul, perto do palco, camping 3)', 'Ponto de encontro');
+    if (label === null) return;
+    api('/parties/' + id + '/messages', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label: label || '' }) })
+    }).then(r => {
+      if (r.ok && r.data?.message) {
+        setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
+      } else flash(r.data?.error || 'Erro');
+    });
+  }
+
+  async function toggleSave() {
+    const res = await api(`/parties/${id}/save`, { method: 'POST', body: '{}' });
+    if (res.ok) {
+      setParty(p => ({ ...p, saved: res.data.saved }));
+      flash(res.data.saved ? '💾 Chat salvo — tá em Arquivo → Meus salvos' : 'Chat tirado dos salvos');
+    } else flash(res.data.error || 'Erro');
+  }
+
+  function sendFlirt(p) {
+    const line = FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)];
+    api('/parties/' + id + '/messages', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'flirt', body: JSON.stringify({ t: p.id, n: p.display_name, line }) })
+    }).then(r => {
+      if (r.ok && r.data?.message) {
+        seenIds.current.add(r.data.message.id);
+        setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
+      } else flash(r.data?.error || 'Erro');
+    });
+    setPersonMenu(null);
+  }
+
+  async function askConfirm(target, chat) {
+    const res = await api('/parties/' + id + '/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ target_id: target.id, chat })
+    });
+    setConfirmFor(null);
+    flash(res.ok ? `🛡️ Pedido enviado pra ${target.display_name}` : (res.data?.error || 'Erro'));
+  }
+  async function answerConfirm(accept) {
+    const res = await api('/parties/' + id + '/confirm/' + incomingConfirm.request_id, {
+      method: 'POST', body: JSON.stringify({ accept })
+    });
+    setIncomingConfirm(null);
+    if (res.ok && accept) flash('✅ Confirmação registrada!');
+  }
+
+  const flash = (m) => { setToast(m); setTimeout(() => setToast(null), 3000); };
+
+  function loadParty(lat, lng) {
+    const q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
+    api('/parties/' + id + q).then(r => {
+      if (r.ok) {
+        partyReady.current = true;
+        setLoadErr('');
+        setParty(r.data.party);
+        setPeople(r.data.people_here);
+        setYouHere(r.data.you_are_here);
+        setPeopleList(r.data.people_list || []);
+        setMediator(r.data.mediator || null);
+        setIsMediator(!!r.data.is_mediator);
+        setPinnedMsg(r.data.pinned_message || null);
+        setLive(r.data.live || null);
+        if (r.data.live?.frame) setLiveFrame(r.data.live.frame);
+        setConfirmReqs(r.data.confirm_reqs || []);
+        setDistance(r.data.distance_m);
+        // auto check-in: dentro do raio e festa ativa → presença confirmada sozinha
+        // se falhar (GPS ainda carregando, leitura torta), tenta de novo a cada 15s
+        const active = !['ENDED', 'ARCHIVED'].includes(r.data.party.status);
+        if (active && r.data.within_radius === true && !r.data.you_are_here && !autoJoined.current
+            && Date.now() - lastCheckinTry.current > 15000) {
+          autoJoined.current = true;
+          lastCheckinTry.current = Date.now();
+          api('/checkin', {
+            method: 'POST',
+            body: JSON.stringify({ party_id: id, lat, lng })
+          }).then(cr => {
+            if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
+            else autoJoined.current = false; // libera nova tentativa no próximo load
+          }).catch(() => { autoJoined.current = false; });
+        }
+      } else if (r.status === 404) navigate('/'); // festa não existe mais → volta pra tela de criação
+      else {
+        // 401/rede/outros erros: mostra na tela e tenta de novo no próximo load/poll
+        setLoadErr('HTTP ' + r.status + (r.data?.error ? ' — ' + r.data.error : ''));
+        partyReady.current = false;
+        console.warn('loadParty falhou:', r.status, r.data);
+      }
+    }).catch(e => { partyReady.current = false; setLoadErr('rede: ' + (e?.message || e)); console.warn('loadParty erro', e); });
+  }
+
+  // depois do login Google/Apple: check-in imediato na nova conta → mediador vale na hora
+  const lastUserId = useRef(user?.id);
+  useEffect(() => {
+    if (user?.id && user.id !== lastUserId.current && pos) {
+      lastUserId.current = user.id;
+      autoJoined.current = false;
+      api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng }) })
+        .then(cr => {
+          if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
+          loadParty(pos.lat, pos.lng);
+        })
+        .catch(() => loadParty(pos.lat, pos.lng));
+    } else if (user?.id && user.id !== lastUserId.current) {
+      lastUserId.current = user.id;
+    }
+  }, [user?.id]);
+
+  // pede localização — no clique do usuário o browser libera a permissão na hora
+  function requestGeo() {
+    if (!navigator.geolocation) { setGeoState('denied'); return; }
+    navigator.geolocation.getCurrentPosition(
+      p => {
+        setPos({ lat: p.coords.latitude, lng: p.coords.longitude });
+        setGeoState('ok');
+        loadParty(p.coords.latitude, p.coords.longitude);
+      },
+      () => setGeoState('denied'),
+      { enableHighAccuracy: true, timeout: 15000 }
+    );
+  }
+
+  useEffect(() => {
+    api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
+    loadParty();
+    requestGeo();
+    // se a festa não carregar (token ainda processando, rede), tenta de novo a cada 10s
+    const lpRetry = setInterval(() => { if (!partyReady.current) loadParty(); }, 10000);
+    api('/parties/' + id + '/messages').then(r => {
+      if (r.ok) {
+        setMessages(r.data.messages);
+        r.data.messages.forEach(m => { seenIds.current.add(m.id); if (m.id > lastMsgId.current) lastMsgId.current = m.id; });
+      }
+    });
+    return () => clearInterval(lpRetry);
+  }, [id]);
+
+  // notificação persistente: lembra que o usuário ainda está no chat
+  const stayNotif = useRef(null);
+  useEffect(() => {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') Notification.requestPermission();
+    const onVis = () => {
+      if (document.hidden) {
+        if (Notification.permission === 'granted' && !stayNotif.current) {
+          stayNotif.current = new Notification('📍 Você ainda está no chat', {
+            body: `${party?.name || 'Festa'} — pra sair de vez, arrasta o app pra fora da memória`,
+            tag: 'agita-stay-' + id,
+            requireInteraction: true,
+          });
+        }
+      } else if (stayNotif.current) {
+        try { stayNotif.current.close(); } catch {}
+        stayNotif.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      try { stayNotif.current?.close(); } catch {}
+    };
+  }, [id, party?.name]);
+
+  // polling de mensagens: garante entrega mesmo se o socket cair (app em background, troca de rede)
+  function pollMessages() {
+    api(`/parties/${id}/messages?after=${lastMsgId.current}`).then(r => {
+      if (!r.ok || !r.data?.messages?.length) return;
+      r.data.messages.forEach(msg => {
+        if (msg.id <= lastMsgId.current) return;
+        lastMsgId.current = msg.id;
+        seenIds.current.add(msg.id);
+        setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
+      });
+    }).catch(() => {});
+  }
+
+  useEffect(() => {
+    const socket = io({ auth: { token: getToken() } });
+    socketRef.current = socket;
+    const joinRoom = () => { socket.emit('join', id); loadParty(pos?.lat, pos?.lng); pollMessages(); };
+    socket.on('connect', joinRoom);
+    joinRoom();
+    socket.on('message', msg => {
+      if (msg.id > lastMsgId.current) lastMsgId.current = msg.id;
+      if (!seenIds.current.has(msg.id)) {
+        seenIds.current.add(msg.id);
+        if (document.hidden) beep();
+      }
+      setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
+    });
+    socket.on('message:update', msg =>
+      setMessages(m => m.map(x => x.id === msg.id ? msg : x))
+    );
+    socket.on('party:pin', d => { if (d.party_id === id) setPinnedMsg(d.message); });
+    socket.on('party:live_state', d => {
+      if (d.party_id !== id) return;
+      setLive(prev => d.live_by ? { ...(prev || {}), by: { id: d.live_by }, is_me: d.live_by === user?.id } : null);
+      if (!d.live_by) setLiveFrame(null);
+      loadParty(pos?.lat, pos?.lng);
+    });
+    socket.on('party:live_frame', d => {
+      if (d.party_id === id) setLiveFrame(d.data);
+    });
+    socket.on('party:confirm_req', d => {
+      if (d.party_id === id && d.target_id === user?.id) setIncomingConfirm(d);
+    });
+    socket.on('party:confirm_done', d => {
+      setConfirmReqs(r => r.filter(x => x.id !== d.request_id));
+    });
+    socket.on('message:deleted', ({ id }) => {
+      setMessages(m => m.filter(x => x.id !== id));
+      setPinnedMsg(p => p?.id === id ? null : p);
+    });
+    socket.on('party:people_changed', () => {
+      setTimeout(() => loadParty(pos?.lat, pos?.lng), 300);
+    });
+    socket.on('party:update', d => {
+      if (d.id !== id) return;
+      setParty(p => {
+        if (!p) return p;
+        const next = { ...p, top_styles: d.top_styles ?? p.top_styles, now_playing: d.now_playing ?? p.now_playing, status: d.status || p.status, mediator_id: d.mediator_id ?? p.mediator_id, chat_locked: d.chat_locked ?? p.chat_locked };
+        if ((d.mediator_id !== undefined && d.mediator_id !== p.mediator_id) ||
+            (d.chat_locked !== undefined && !!d.chat_locked !== !!p.chat_locked)) {
+          setTimeout(() => pos ? loadParty(pos.lat, pos.lng) : loadParty(), 300);
+        }
+        return next;
+      });
+    });
+    socket.on('typing', d => {
+      setTypingName(d.name);
+      clearTimeout(socket._typingT);
+      socket._typingT = setTimeout(() => setTypingName(null), 2500);
+    });
+    const hb = setInterval(() => {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(p => {
+          socket.emit('heartbeat', { party_id: id, lat: p.coords.latitude, lng: p.coords.longitude });
+        }, () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
+      }
+    }, 60000);
+    // rede de segurança: puxa mensagens novas a cada 6s mesmo com socket vivo
+    const poll = setInterval(pollMessages, 6000);
+    const onVis = () => { if (!document.hidden) { pollMessages(); loadParty(pos?.lat, pos?.lng); } };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { socket.emit('leave', id); socket.disconnect(); clearInterval(hb); clearInterval(poll); document.removeEventListener('visibilitychange', onVis); };
+  }, [id, user?.id]); // reconecta com o token novo depois de login/logout
+
+  // quando a posição chega, recarrega a festa com distância real
+  useEffect(() => {
+    if (pos) loadParty(pos.lat, pos.lng);
+  }, [pos]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, view]);
+
+  async function send(e) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    const payload = replyTo
+      ? { body: text.trim(), kind: 'reply', ref_id: replyTo.id }
+      : { body: text.trim(), kind: 'text' };
+    const res = await api(`/parties/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      // dedup: o socket pode entregar a msg antes da resposta do POST
+      setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      seenIds.current.add(res.data.message.id);
+      setText(''); setReplyTo(null);
+    }
+    else if (res.status === 401) openAuth();
+    else flash(res.data.error || 'Erro');
+  }
+
+  async function sendEta(e) {
+    e.preventDefault();
+    const body = text.trim() || 'Tô a caminho — já já chego 💨';
+    const res = await api(`/parties/${id}/messages`, {
+      method: 'POST', body: JSON.stringify({ body, kind: 'eta' })
+    });
+    if (res.ok) {
+      setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      seenIds.current.add(res.data.message.id);
+      setText('');
+    } else flash(res.data.error || 'Erro');
+  }
+
+  async function react(emoji, refId) {
+    setReactTo(null);
+    const res = await api(`/parties/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body: emoji, kind: 'reaction', ref_id: refId })
+    });
+    if (res.ok) {
+      setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      seenIds.current.add(res.data.message.id);
+    }
+  }
+
+  async function votePoll(msg, optIdx) {
+    const res = await api(`/parties/${id}/messages/${msg.id}/poll-vote`, {
+      method: 'POST', body: JSON.stringify({ option: optIdx })
+    });
+    if (res.ok) setMessages(m => m.map(x => x.id === msg.id ? res.data.message : x));
+  }
+
+  function fileToDataUrl(file, maxSize, cb) {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      cb(canvas.toDataURL('image/jpeg', 0.75));
+    };
+    img.src = url;
+  }
+
+  function pickCover(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    fileToDataUrl(file, 1200, async (dataUrl) => {
+      const res = await api(`/parties/${id}/cover`, {
+        method: 'POST',
+        body: JSON.stringify({ cover: dataUrl })
+      });
+      if (res.ok) setParty(p => ({ ...p, cover: dataUrl }));
+      else flash(res.data.error || 'Erro ao definir capa');
+    });
+    e.target.value = '';
+  }
+
+  async function del(msg) {
+    if (!confirm('Apagar essa mensagem?')) return;
+    const res = await api(`/parties/${id}/messages/${msg.id}`, { method: 'DELETE' });
+    if (res.ok) setMessages(m => m.filter(x => x.id !== msg.id));
+  }
+
+  function pickPhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = async () => {
+      const canvas = document.createElement('canvas');
+      const max = 1000;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+      const res = await api(`/parties/${id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ body: dataUrl, kind: 'photo' })
+      });
+      if (res.ok) {
+        setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+        seenIds.current.add(res.data.message.id);
+      }
+      else if (res.status === 401) openAuth();
+    };
+    img.src = url;
+    e.target.value = '';
+  }
+
+  async function endParty() {
+    if (!confirm('Encerrar a festa? Ela vira arquivo com o resumo da noite.')) return;
+    const res = await api(`/parties/${id}/end`, { method: 'POST', body: '{}' });
+    if (res.ok) setParty(p => ({ ...p, status: 'ENDED' }));
+    else flash(res.data.error || 'Erro');
+  }
+
+  async function renameParty() {
+    const name = prompt('Nome da festa:', party.name);
+    if (!name || name === party.name) return;
+    const res = await api(`/parties/${id}/name`, { method: 'POST', body: JSON.stringify({ name }) });
+    if (res.ok) setParty(p => ({ ...p, name: res.data.name }));
+    else flash(res.data.error || 'Erro');
+  }
+
+  async function togglePin(msg) {
+    const mid = pinnedMsg?.id === msg.id ? null : msg.id;
+    const res = await api(`/parties/${id}/pin`, { method: 'POST', body: JSON.stringify({ message_id: mid }) });
+    if (res.ok && mid === null) setPinnedMsg(null);
+  }
+
+  async function unpin() {
+    await api(`/parties/${id}/pin`, { method: 'POST', body: JSON.stringify({ message_id: null }) });
+    setPinnedMsg(null);
+  }
+
+  async function toggleLock() {
+    const res = await api(`/parties/${id}/lock`, {
+      method: 'POST', body: JSON.stringify({ locked: !party.chat_locked })
+    });
+    if (res.ok) setParty(p => ({ ...p, chat_locked: res.data.chat_locked }));
+    else flash(res.data.error || 'Erro');
+  }
+
+  async function flag() {
+    await api(`/parties/${id}/flag`, { method: 'POST', body: '{}' });
+    flash('Valeu pelo toque — o Agita vai reavaliar essa festa');
+  }
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareText = () => `Bora agitar? ${party?.name || 'Festa no Agita'} — ${window.location.origin}/festa/${id}`;
+  const shareUrl = () => window.location.origin + '/festa/' + id;
+
+  async function shareTo(app) {
+    const url = shareUrl();
+    const text = shareText();
+    const enc = encodeURIComponent;
+    if (app === 'copy') {
+      try { await navigator.clipboard.writeText(text); } catch { await navigator.clipboard.writeText(url); }
+      setShareOpen(false); return flash('Link copiado! Manda pra galera');
+    }
+    const targets = {
+      whatsapp: 'https://wa.me/?text=' + enc(text),
+      telegram: 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(party?.name || 'Bora agitar no Agita'),
+      x: 'https://twitter.com/intent/tweet?text=' + enc(text),
+      facebook: 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url),
+    };
+    openExternal(targets[app]);
+    setShareOpen(false);
+  }
+
+  async function shareNative() {
+    const url = shareUrl();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: party?.name || 'Agita', text: 'Bora agitar? ', url });
+        setShareOpen(false);
+      }
+    } catch {}
+  }
+
+  const lastTyping = useRef(0);
+  function onType() {
+    const now = Date.now();
+    if (now - lastTyping.current > 2000) {
+      lastTyping.current = now;
+      const socket = socketRef?.current;
+      socket?.emit('typing', id);
+    }
+  }
+
+  async function createPoll(e) {
+    e.preventDefault();
+    const options = pollOpts.map(o => o.trim()).filter(Boolean);
+    if (!pollQ.trim() || options.length < 2) { flash('Enquete precisa de pergunta e 2 opções'); return; }
+    const res = await api(`/parties/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body: JSON.stringify({ q: pollQ.trim(), options }), kind: 'poll' })
+    });
+    if (res.ok) {
+      setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      seenIds.current.add(res.data.message.id);
+      setShowPoll(false); setPollQ(''); setPollOpts(['', '']);
+    } else flash(res.data.error || 'Erro');
+  }
+
+  if (!party) return (
+    <div className="loading">
+      <p>Entrando na festa...</p>
+      {loadErr && <p style={{ color: '#f97316', fontSize: 13, maxWidth: 320, wordBreak: 'break-word' }}>{loadErr}</p>}
+    </div>
+  );
+  const st = STATUS_LABEL[party.status] || party.status;
+  const active = party.status !== 'ENDED' && party.status !== 'ARCHIVED';
+  const chatLocked = !!party.chat_locked;
+  const tooFar = pos && distance !== null && distance > (party.radius_m + 200) && !youHere;
+  const canPost = active && !chatLocked && youHere && !tooFar;
+
+  const reactionsByTarget = {};
+  messages.filter(m => m.kind === 'reaction').forEach(m => {
+    (reactionsByTarget[m.ref_id] ||= []).push(m);
+  });
+  const visibleMessages = messages.filter(m => m.kind !== 'reaction');
+
+  // fileira de reações rápidas em toda mensagem — um toque e pronto
+  function quickReacts(m) {
+    const rs = reactionsByTarget[m.id] || [];
+    return (
+      <div className="quick-reacts">
+        {QUICK_REACTIONS.map(e => {
+          const mine = rs.some(r => r.user_id === user?.id && r.body === e);
+          return (
+            <button key={e} className={'qr-btn' + (mine ? ' mine' : '')}
+              onClick={ev => { ev.stopPropagation(); if (!mine) react(e, m.id); }}
+              title={mine ? 'Você já reagiu' : 'Reagir'}>{e}</button>
+          );
+        })}
+      </div>
+    );
+  }
+  const photos = visibleMessages.filter(m => m.kind === 'photo');
+
+  function renderPoll(m) {
+    const poll = parsePoll(m);
+    if (!poll) return <div className="msg-body">📊 enquete</div>;
+    const total = poll.options.reduce((a, o) => a + (o.votes?.length || 0), 0);
+    return (
+      <div className="poll">
+        <div className="poll-q">📊 {poll.q}</div>
+        {poll.options.map((o, i) => {
+          const n = o.votes?.length || 0;
+          const pct = total ? Math.round((n / total) * 100) : 0;
+          const mine = o.votes?.includes(user?.id);
+          return (
+            <button key={i} className={`poll-opt ${mine ? 'mine' : ''}`} onClick={ev => { ev.stopPropagation(); votePoll(m, i); }}>
+              <span className="poll-bar" style={{ width: pct + '%' }} />
+              <span className="poll-label">{o.t} · {n}</span>
+            </button>
+          );
+        })}
+        <div className="poll-total">{total} voto{total === 1 ? '' : 's'}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="party-page">
+      {toast && <div className="toast">{toast}</div>}
+      {party.cover && <img className="party-cover" src={party.cover} alt="capa da festa" />}
+      <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickCover} />
+      <div className="party-header">
+        <button className="back" onClick={() => navigate(-1)}>‹</button>
+        <div className="party-header-info">
+          <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
+          <p className="party-status">
+            {party.status === 'LIVE' ? '● ' : ''}{st}
+            {party.status === 'LIVE' && party.live_since ? ` · ${liveAge(party.live_since)}` : ''}
+            {' '}· {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui agora
+            {party.party_type && partyTypes[party.party_type] ? ` · ${partyTypes[party.party_type].label}` : ''}
+          </p>
+          {party.now_playing && <p className="now-playing">🎵 {party.now_playing}</p>}
+          {mediator && (
+            <p className="party-styles-line">
+              👑 {mediator.avatar ? mediator.avatar + ' ' : ''}{mediator.display_name}
+            </p>
+          )}
+        </div>
+        <div className="party-actions">
+          {active && (
+            <>
+              {/* presença é automática por GPS — sem botão manual */}
+              <span className={`presence-pill ${youHere ? 'here' : 'away'}`} title={youHere ? 'Você está na festa agora' : 'Chegue mais perto da festa pra entrar no chat'}>
+                {youHere ? '📍 aqui' : pos ? '📍 chegando' : '📍 …'}
+              </span>
+              {active && (
+                live?.is_me
+                  ? <button className="btn-mini live-on" onClick={stopLive} title="Sair do ao vivo">⏹ AO VIVO</button>
+                  : !live && <button className="btn-mini ghost" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)">📡</button>
+              )}
+            </>
+          )}
+          <div className="menu-wrap">
+            <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)}>⋯</button>
+            {menuOpen && (
+              <>
+                <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+                <div className="party-menu">
+                  {active && user?.is_anon && (
+                    <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
+                  )}
+                  {active && !user?.is_anon && (isMediator || party.party_type === 'estudio') && (
+                    <button onClick={() => { setMenuOpen(false); listenTrack(); }}>🎧 Identificar música tocando</button>
+                  )}
+                  {active && isMediator && (
+                    <button onClick={() => { setMenuOpen(false); coverRef.current?.click(); }}>
+                      {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
+                    </button>
+                  )}
+                  <button onClick={() => { setMenuOpen(false); setShareOpen(true); }}>↗ Compartilhar</button>
+                  <button onClick={() => { setMenuOpen(false); toggleSave(); }}>
+                    {party.saved ? '💾 Chat salvo ✓' : '💾 Salvar chat'}
+                  </button>
+                  <button onClick={() => { setMenuOpen(false); setShowTypeInfo(true); }}>ℹ️ Sobre esse rolê</button>
+                  {(party.status === 'CANDIDATE' || party.status === 'LIVE') && (
+                    <button onClick={() => { setMenuOpen(false); flag(); }}>✋ Não tá rolando</button>
+                  )}
+                  {isMediator && active && <div className="menu-sep" />}
+                  {isMediator && active && (
+                    <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear festa</button>
+                  )}
+                  {isMediator && active && (
+                    <button onClick={() => { setMenuOpen(false); toggleLock(); }}>
+                      {party.chat_locked ? '🔓 Abrir chat' : '🔒 Trancar chat'}
+                    </button>
+                  )}
+                  {isMediator && active && (
+                    <button className="menu-danger" onClick={() => { setMenuOpen(false); endParty(); }}>⏹ Encerrar festa</button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {active && geoState !== 'ok' && (
+        <button className="geo-banner" onClick={requestGeo}>
+          📍 {geoState === 'denied'
+            ? 'Localização bloqueada — toca pra liberar e entrar no chat'
+            : 'Ativar localização pra entrar no chat'}
+        </button>
+      )}
+
+      {peopleList.length > 0 && (
+        <div className="people-panel">
+          {peopleList.map(p => {
+            const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
+            return (
+              <span key={p.id} className={`people-chip clickable ${p.id === user?.id ? 'me' : ''}`}
+                style={p.color && p.id !== user?.id ? { borderColor: p.color } : {}}
+                title={p.id === user?.id ? 'Esse é você' : 'Toca pra opções'}
+                onClick={() => {
+                  if (p.id === user?.id) return flash('😉 Esse é você');
+                  if (!active) return flash('A festa já encerrou');
+                  if (!youHere) return flash('📍 Só entra no chat quem tá na festa — chega mais perto da localização');
+                  setPersonMenu(p);
+                }}>
+                <span className="chip-face">
+                  {fresh && <i className="presence-dot" />}
+                  {p.photo_url
+                    ? <img className="chip-photo" src={p.photo_url} alt="" referrerPolicy="no-referrer" />
+                    : <span className="chip-emoji">{p.avatar || (p.is_anon ? '🎭' : '😎')}</span>}
+                </span>
+                <span className="chip-name">
+                  {p.display_name}
+                  {p.id === user?.id && <em className="you-tag">você</em>}
+                  {p.is_mediator && ' 👑'}
+                  {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
+                </span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {(() => {
+        const lm = [...messages].reverse().find(m => m.kind === 'meetup');
+        return lm ? <MeetupBanner lm={lm} pos={pos} /> : null;
+      })()}
+
+      {pinnedMsg && (
+        <div className="pin-banner">
+          <span className="pin-icon">📌</span>
+          <span className="pin-body">
+            <b>{pinnedMsg.display_name || 'Alguém'}:</b>{' '}
+            {pinnedMsg.kind === 'poll' ? '📊 enquete' : (pinnedMsg.body || '').slice(0, 90)}
+          </span>
+          {isMediator && <button className="pin-x" onClick={unpin}>✕</button>}
+        </div>
+      )}
+
+      {live && (
+        <div className="live-card">
+          <div className="live-head">
+            <span className="live-dot" /> AO VIVO
+            <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
+            {live.is_me && <button className="pin-x" onClick={stopLive}>✕ sair</button>}
+          </div>
+          {liveFrame
+            ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
+            : <div className="live-waiting">📡 aguardando imagem...</div>}
+        </div>
+      )}
+
+      {confirmReqs.length > 0 && !incomingConfirm && (
+        <button className="confirm-banner"
+          onClick={() => setIncomingConfirm({
+            request_id: confirmReqs[0].id,
+            from: { id: confirmReqs[0].requester_id, display_name: confirmReqs[0].display_name, avatar: confirmReqs[0].avatar }
+          })}>
+          🛡️ {confirmReqs[0].display_name} pediu confirmação de encontro — tocar pra responder
+        </button>
+      )}
+
+      <div className="chat-tabs">
+        <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
+        <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
+      </div>
+
+      {view === 'photos' ? (
+        <div className="photos-grid">
+          {photos.length === 0 && <p className="empty">Nenhuma foto ainda — seja o primeiro a postar 📸</p>}
+          {photos.map(m => (
+            <a key={m.id} href={m.body} target="_blank" rel="noreferrer"
+              onClick={ev => { ev.preventDefault(); openExternal(m.body); }}>
+              <img src={m.body} alt="foto da festa" loading="lazy" />
+            </a>
+          ))}
+        </div>
+      ) : (
+      <div className="chat">
+        {visibleMessages.length === 0 && (
+          <div className="chat-empty">
+            <p>Chat quieto ainda...</p>
+            <p className="hint">Manda um "cheguei", fala do som, da galera...</p>
+          </div>
+        )}
+        {visibleMessages.map(m => {
+          if (m.kind === 'system') {
+            return <div key={m.id} className="msg-system">{m.body}</div>;
+          }
+          if (m.kind === 'poll') {
+            const reacts = reactionsByTarget[m.id] || [];
+            const grouped = {};
+            reacts.forEach(r => { grouped[r.body] = (grouped[r.body] || 0) + 1; });
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  {renderPoll(m)}
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+                {m.user_id === user?.id && (
+                  <button className="msg-del" onClick={ev => { ev.stopPropagation(); del(m); }}>✕</button>
+                )}
+              </div>
+            );
+          }
+          if (m.kind === 'prompt') {
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className="msg prompt-msg">
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  <span className="msg-body">{m.body}</span>
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+              </div>
+            );
+          }
+          if (m.kind === 'meetup') {
+            let mp = null;
+            try { mp = JSON.parse(m.body); } catch {}
+            if (!mp) return null;
+            const distKm = pos ? haversineKm(pos.lat, pos.lng, mp.lat, mp.lng) : null;
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className="msg meetup-msg">
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  <a className="meetup-card" href={`https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`} target="_blank" rel="noreferrer"
+                    onClick={ev => { ev.stopPropagation(); ev.preventDefault(); openExternal(ev.currentTarget.href); }}>
+                    <span className="meetup-pin">📍</span>
+                    <span className="meetup-info">
+                      <b>{mp.label || 'Ponto de encontro'}</b>
+                      <small>
+                        {[distKm !== null ? distLabel(distKm) : 'toque pra abrir no Maps', m.display_name ? `por ${m.display_name}` : null].filter(Boolean).join(' · ')}
+                      </small>
+                    </span>
+                    <span className="meetup-go">Ir ›</span>
+                  </a>
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+              </div>
+            );
+          }
+          if (m.kind === 'eta') {
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  <span className="msg-body">🚗 {m.body}</span>
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+              </div>
+            );
+          }
+          if (m.kind === 'flirt') {
+            let f = null;
+            try { f = JSON.parse(m.body); } catch {}
+            if (!f) return null;
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  <span className="flirt-body">
+                    😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
+                  </span>
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+              </div>
+            );
+          }
+          if (m.kind === 'voice') {
+            let v = null;
+            try { v = JSON.parse(m.body); } catch {}
+            const src = v?.a;
+            return (
+              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
+                  <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  </span>
+                  {src ? (
+                    <span className="voice-body">
+                      <button
+                        className={`voice-play${playingVoice === m.id ? ' on' : ''}`}
+                        onClick={ev => { ev.stopPropagation(); playVoice(src, m.id); }}
+                      >{playingVoice === m.id ? '⏸' : '▶'}</button>
+                      <span className="voice-bars"><i /><i /><i /><i /></span>
+                      <span className="voice-dur">{fmtDur(v?.d || 0)}</span>
+                    </span>
+                  ) : <span className="msg-body">🎤 áudio indisponível</span>}
+                  <span className="msg-time">
+                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {quickReacts(m)}
+              </div>
+            );
+          }
+          const isPhoto = m.kind === 'photo';
+          const reacts = reactionsByTarget[m.id] || [];
+          const grouped = {};
+          reacts.forEach(r => { grouped[r.body] = (grouped[r.body] || 0) + 1; });
+          return (
+            <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isPhoto ? 'photo' : ''}`}>
+                {!isPhoto && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+                  {msgAvatar(m)}{m.display_name || 'Alguém'}
+                </span>}
+                {isPhoto
+                  ? <img className="msg-img" src={m.body} alt="foto da festa" loading="lazy" />
+                  : <>
+                      {m.kind === 'reply' && m.ref_id && (() => {
+                        const target = messages.find(x => x.id === m.ref_id);
+                        return target ? (
+                          <div className="reply-quote">
+                            <b>{target.display_name || 'Alguém'}:</b>{' '}
+                            {target.kind === 'poll' ? '📊 enquete' : (target.body || '').slice(0, 80)}
+                          </div>
+                        ) : null;
+                      })()}
+                      <span className="msg-body">{m.body}</span>
+                    </>}
+                <span className="msg-time">
+                  {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              </div>
+              {Object.keys(grouped).length > 0 && (
+                <div className="reactions">
+                  {Object.entries(grouped).map(([emoji, count]) => (
+                    <button key={emoji} className="reaction-chip" onClick={e => { e.stopPropagation(); react(emoji, m.id); }}>
+                      {emoji} {count > 1 && count}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {quickReacts(m)}
+              {reactTo === m.id && (
+                <div className="react-picker">
+                  {REACTIONS.map(e => (
+                    <button key={e} onClick={ev => { ev.stopPropagation(); react(e, m.id); }}>{e}</button>
+                  ))}
+                  <button className="react-reply" onClick={ev => {
+                    ev.stopPropagation();
+                    const snippet = m.kind === 'poll' ? '📊 enquete' : (m.body || '').slice(0, 60);
+                    setReplyTo({ id: m.id, snippet });
+                    setReactTo(null);
+                  }}>↩ responder</button>
+                  {isMediator && m.kind !== 'system' && (
+                    <button className="react-reply" onClick={ev => {
+                      ev.stopPropagation();
+                      togglePin(m);
+                      setReactTo(null);
+                    }}>{pinnedMsg?.id === m.id ? '📌 desafixar' : '📌 fixar'}</button>
+                  )}
+                </div>
+              )}
+              {m.user_id === user?.id && m.kind !== 'system' && (
+                <button className="msg-del" onClick={ev => { ev.stopPropagation(); del(m); }}>✕</button>
+              )}
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+      )}
+
+      {tooFar && (
+        <div className="chat-notice geo">
+          📍 Você tá a {(distance / 1000).toFixed(1)} km dessa festa — chegue mais perto pra participar do chat
+        </div>
+      )}
+      {chatLocked && (
+        <div className="chat-notice">🔒 Chat trancado pelo mediador — só leitura e reações</div>
+      )}
+
+      {typingName && <div className="typing-bar">{typingName} tá digitando...</div>}
+
+      {replyTo && (
+        <div className="reply-bar">
+          <span>Respondendo a: {replyTo.snippet}…</span>
+          <button onClick={() => setReplyTo(null)}>✕</button>
+        </div>
+      )}
+
+      {!canPost && tooFar && active && !chatLocked && (
+        <form className="chat-input geo-off" onSubmit={sendEta}>
+          <input
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder={`📍 Tô a caminho — avisa quando chega (ex: chego em 20min)`}
+            maxLength={140}
+          />
+          <button type="submit" className="btn-send" disabled={!text.trim()}>🚗</button>
+        </form>
+      )}
+      {!canPost && !tooFar && (
+        <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}>
+          <input disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no chat'} />
+          <button type="submit" className="btn-send" disabled>➤</button>
+        </form>
+      )}
+
+      {canPost && showPoll && (
+        <form className="poll-form" onSubmit={createPoll}>
+          <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pergunta da enquete..." maxLength={140} />
+          {pollOpts.map((o, i) => (
+            <input key={i} value={o} onChange={e => {
+              const next = [...pollOpts]; next[i] = e.target.value; setPollOpts(next);
+            }} placeholder={`Opção ${i + 1}`} maxLength={60} />
+          ))}
+          <div className="poll-form-actions">
+            {pollOpts.length < 5 && (
+              <button type="button" className="btn-mini ghost" onClick={() => setPollOpts([...pollOpts, ''])}>+ opção</button>
+            )}
+            <button type="submit" className="btn-mini">Criar enquete</button>
+            <button type="button" className="btn-mini ghost" onClick={() => setShowPoll(false)}>✕</button>
+          </div>
+        </form>
+      )}
+
+      {canPost && (
+      <form className="chat-input" onSubmit={send}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={pickPhoto}
+        />
+        <input
+          ref={selfieRef}
+          type="file"
+          accept="image/*"
+          capture="user"
+          style={{ display: 'none' }}
+          onChange={pickPhoto}
+        />
+        <div className="attach-row">
+          {user?.is_anon ? (
+            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra mandar fotos"><Icon name="photo" />🔒</button>
+          ) : (
+            <>
+              <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
+              <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
+              <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
+            </>
+          )}
+          <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="question" /></button>
+          {user?.is_anon ? (
+            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra identificar música"><Icon name="music" />🔒</button>
+          ) : (
+            <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
+          )}
+          {user?.is_anon ? (
+            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>
+          ) : (
+            <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
+          )}
+          {user?.is_anon ? (
+            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra marcar ponto de encontro"><Icon name="pin" />🔒</button>
+          ) : (
+            <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
+          )}
+        </div>
+        <div className="input-row">
+          <input
+            value={text}
+            onChange={e => { setText(e.target.value); onType(); }}
+            onFocus={onType}
+            placeholder="Manda energia no chat..."
+            maxLength={500}
+          />
+          <button type="submit" className="btn-send" disabled={!text.trim()}>➤</button>
+        </div>
+        {voice && (
+          <div className="voice-bar">
+            <span className="voice-dot" />
+            <span className="voice-rec-label">gravando {fmtDur(voice.secs)}</span>
+            <button type="button" className="btn-mini ghost" onClick={() => stopVoice(false)}>✕</button>
+            <button type="button" className="btn-send" onClick={() => stopVoice(true)}>➤</button>
+          </div>
+        )}
+      </form>
+      )}
+
+      {showTypeInfo && party && (
+        <div className="modal-backdrop" onClick={() => setShowTypeInfo(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowTypeInfo(false)}>✕</button>
+            <h2>{partyTypes[party.party_type]?.icon || '🎉'} {partyTypes[party.party_type]?.label || 'Rolê'}</h2>
+            <p className="hint">{partyTypes[party.party_type]?.desc || ''}</p>
+            <div className="type-tips">
+              {(TYPE_TIPS[party.party_type] || []).map((t, i) => (
+                <p key={i} className="type-tip">{t}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shareOpen && (
+        <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
+          <div className="modal share-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShareOpen(false)}>✕</button>
+            <h2>↗ Compartilhar festa</h2>
+            <p className="hint">Manda o link pra galera entrar junto</p>
+            <div className="share-grid">
+              <button className="share-app wa" onClick={() => shareTo('whatsapp')}>
+                <span className="share-ico">💬</span>WhatsApp
+              </button>
+              <button className="share-app tg" onClick={() => shareTo('telegram')}>
+                <span className="share-ico">✈️</span>Telegram
+              </button>
+              <button className="share-app ig" onClick={async () => {
+                try { await navigator.clipboard.writeText(shareText()); } catch {}
+                setShareOpen(false); flash('Texto copiado — cola no direct do Instagram');
+              }}>
+                <span className="share-ico">📸</span>Instagram
+              </button>
+              <button className="share-app x" onClick={() => shareTo('x')}>
+                <span className="share-ico">𝕏</span>X
+              </button>
+              <button className="share-app fb" onClick={() => shareTo('facebook')}>
+                <span className="share-ico">f</span>Facebook
+              </button>
+              <button className="share-app cp" onClick={() => shareTo('copy')}>
+                <span className="share-ico">🔗</span>Copiar link
+              </button>
+            </div>
+            {navigator.share && (
+              <button className="btn-secondary share-more" onClick={shareNative}>
+                ⋯ Mais apps…
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {personMenu && (
+        <div className="modal-backdrop" onClick={() => setPersonMenu(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setPersonMenu(null)}>✕</button>
+            <div className="person-card-head">
+              {personMenu.photo_url && !user?.is_anon
+                ? <img className="person-photo" src={personMenu.photo_url} alt="" referrerPolicy="no-referrer" />
+                : <span className="person-emoji">{personMenu.photo_url && user?.is_anon ? '🔒' : (personMenu.avatar || (personMenu.is_anon ? '🎭' : '😎'))}</span>}
+              <h2>{personMenu.display_name || 'Alguém'}</h2>
+            </div>
+            <p className="hint">
+              {personMenu.photo_url && user?.is_anon
+                ? '📸 Essa pessoa tem foto — cria uma conta pra ver'
+                : 'Participante da festa'}
+            </p>
+            <div className="confirm-actions">
+              <button className="btn-secondary" onClick={() => sendFlirt(personMenu)}>
+                😘 Paquerar
+              </button>
+              <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
+                🛡️ Pedir confirmação de encontro
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmFor && (
+        <div className="modal-backdrop" onClick={() => setConfirmFor(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmFor(null)}>✕</button>
+            <h2>🛡️ Confirmação de encontro</h2>
+            <p>Pede pra <b>{confirmFor.display_name}</b> confirmar que vocês tão juntos.
+              {' '}O pedido e a resposta <b>aparecem no chat</b> — nada fica secreto.</p>
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={() => askConfirm(confirmFor, true)}>🛡️ Enviar pedido de confirmação</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {incomingConfirm && (
+        <div className="modal-backdrop" onClick={() => setIncomingConfirm(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => answerConfirm(false)}>✕</button>
+            <h2>🛡️ Confirmação de encontro</h2>
+            <p><b>{incomingConfirm.from?.display_name || 'Alguém'}</b> pediu confirmação
+              {' '}de que vocês estão juntos agora.</p>
+            <p className="hint">Só confirme se for verdade — o registro fica salvo.</p>
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={() => answerConfirm(true)}>✅ Tô com essa pessoa</button>
+              <button className="btn-secondary" onClick={() => answerConfirm(false)}>Não confirmo</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

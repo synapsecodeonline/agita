@@ -1,0 +1,26 @@
+services:
+  agita:
+    build: .
+    ports:
+      - "3100:3000"
+    environment:
+      DB_PATH: /app/server/data/agita.db
+      PORT: 3000
+      # ajuste pra teste local (ex: MIN_USERS_LIVE=1 MIN_AGE_MIN=1 no arquivo .env)
+      MIN_USERS_LIVE: ${MIN_USERS_LIVE:-4}
+      MIN_AGE_MIN: ${MIN_AGE_MIN:-20}
+      ACTIVITY_WINDOW_MIN: ${ACTIVITY_WINDOW_MIN:-45}
+      COOLING_MIN: ${COOLING_MIN:-45}
+      ENDED_MIN: ${ENDED_MIN:-120}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    volumes:
+      - agita-data:/app/server/data
+    restart: unless-stopped
+
+volumes:
+  agita-data:

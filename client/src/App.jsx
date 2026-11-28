@@ -1,0 +1,196 @@
+import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
+import { Routes, Route, NavLink, useNavigate } from 'react-router-dom';
+import { ensureAuth, setToken, api, claimDevice } from './api.js';
+import Home from './pages/Home.jsx';
+import Party from './pages/Party.jsx';
+import Archive from './pages/Archive.jsx';
+import Premium from './pages/Premium.jsx';
+import AuthModal from './components/AuthModal.jsx';
+
+const AuthCtx = createContext(null);
+export const useAuth = () => useContext(AuthCtx);
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showAuth, setShowAuth] = useState(false);
+  const [loginToast, setLoginToast] = useState('');
+  const navigate = useNavigate();
+  const isNative = !!window.Capacitor?.isNativePlatform?.();
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const [showAppBanner, setShowAppBanner] = useState(
+    !isNative && !isStandalone && !sessionStorage.getItem('agita_noapk')
+  );
+  // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
+  // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
+  const loginGrace = useRef(0);
+  // promessa do processamento de ?g_token= — segura o loading até o login terminar,
+  // senão a página da festa monta com token morto e chuta pra home
+  const socialPending = useRef(null);
+  const openAuth = () => {
+    if (Date.now() < loginGrace.current) return;
+    setShowAuth(true);
+  };
+
+  useEffect(() => {
+    // app nativo: pede permissão de localização na abertura
+    if (window.Capacitor?.isNativePlatform?.()) {
+      import('@capacitor/geolocation').then(({ Geolocation }) =>
+        Geolocation.requestPermissions().catch(() => {})
+      );
+    }
+    const attempt = (first) => {
+      ensureAuth().then(u => {
+        if (u) setUser(u);
+        if (first) {
+          const p = socialPending.current;
+          if (p) p.finally(() => setLoading(false));
+          else setLoading(false);
+        }
+      });
+    };
+    attempt(true);
+    const t = setInterval(() => attempt(false), 5000); // tenta pra sempre até conectar
+    return () => clearInterval(t);
+  }, []);
+
+  // login social: remove o participante anônimo que era eu antes de logar
+  useEffect(() => {
+    if (user && !user.is_anon) claimDevice();
+  }, [user?.id, user?.is_anon]);
+
+  // processa um token de login social (popup web, deep link do app ou ?g_token=)
+  const handleSocialToken = async (token, errMsg) => {
+    if (errMsg || token === '__error__') { alert('Login Google: ' + (errMsg || 'erro')); return; }
+    if (!token) return;
+    setToken(token);
+    const me = await api('/me');
+    if (me.ok) {
+      setUser(me.data.user);
+      setShowAuth(false);
+      loginGrace.current = Date.now() + 10000;
+      setLoginToast('✅ Login feito — curtindo a festa!');
+      setTimeout(() => setLoginToast(''), 4000);
+    }
+  };
+
+  // popup de login (navegador): a aba do Google grava o token no localStorage e se fecha —
+  // TODAS as abas do app processam uma vez cada (evento 'storage' + checagem a cada 2.5s).
+  // O token não é apagado ao ler: ele vale por 2min e cada aba marca o que já viu,
+  // assim a aba do chat E a aba que fez login atualizam juntas — sem corrida.
+  useEffect(() => {
+    const handlePayload = (d) => {
+      try {
+        const { token, error, ts } = d || {};
+        if (!ts || Date.now() - ts >= 120000) return;
+        // sessionStorage = por aba: cada aba processa o login uma vez só
+        const seen = +sessionStorage.getItem('agita_social_seen') || 0;
+        if (ts <= seen) return;
+        sessionStorage.setItem('agita_social_seen', String(ts));
+        if (error) { alert('Login Google: ' + error); return; }
+        if (token) handleSocialToken(token, null);
+      } catch {}
+    };
+    const consume = () => {
+      try {
+        const raw = localStorage.getItem('agita_social_token');
+        if (raw) handlePayload(JSON.parse(raw));
+      } catch {}
+    };
+    window.addEventListener('storage', consume);
+    // BroadcastChannel: aviso instantâneo da aba/janela que fez o login
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('agita-auth');
+      bc.onmessage = (e) => handlePayload(e.data);
+    } catch {}
+    const t = setInterval(consume, 2500);
+    consume(); // pega token que chegou antes desta aba abrir
+    return () => {
+      window.removeEventListener('storage', consume);
+      clearInterval(t);
+      try { bc?.close(); } catch {}
+    };
+  }, []);
+
+  // login Google: deep link do app (agita://auth?token=) ou redirect web (?g_token=)
+  useEffect(() => {
+    const handleToken = handleSocialToken;
+    // app nativo: agita://auth?token=...
+    if (window.Capacitor?.isNativePlatform?.()) {
+      let listener;
+      import('@capacitor/app').then(({ App }) => {
+        listener = App.addListener('appUrlOpen', ({ url }) => {
+          try {
+            const u = new URL(url);
+            handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
+          } catch {}
+        });
+        App.getLaunchUrl().then(({ url }) => {
+          if (url?.startsWith('agita://')) {
+            try {
+              const u = new URL(url);
+              handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
+            } catch {}
+          }
+        });
+      });
+      return () => { listener?.then(l => l.remove()); };
+    }
+    // web: ?g_token= ou ?g_error=
+    const p = new URLSearchParams(window.location.search);
+    const gt = p.get('g_token'), ge = p.get('g_error');
+    if (gt || ge) {
+      window.history.replaceState({}, '', window.location.pathname);
+      socialPending.current = handleToken(gt, ge);
+    }
+  }, []);
+
+  if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando a festa...</p></div>;
+
+  return (
+    <AuthCtx.Provider value={{ user, setUser, openAuth }}>
+      <div className="app">
+        {!user && (
+          <div className="conn-error" onClick={() => window.location.reload()}>
+            ⚠️ Sem conexão com o servidor — tá no mesmo Wi-Fi que o PC? Toca pra tentar de novo
+          </div>
+        )}
+        <header className="topbar">
+          <NavLink to="/" className="brand">Agita<span className="brand-dot">.</span></NavLink>
+          <nav>
+            <NavLink to="/" end>Mapa</NavLink>
+            <NavLink to="/arquivo">Arquivo</NavLink>
+            <NavLink to="/premium">💎</NavLink>
+          </nav>
+          <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
+            {user?.photo_url
+              ? <img src={user.photo_url} alt="" referrerPolicy="no-referrer" />
+              : user?.avatar || (user && !user.is_anon ? (user.display_name || 'eu')[0].toUpperCase() : user?.is_anon ? '🎭' : '👤')}
+          </button>
+        </header>
+        {loginToast && <div className="login-toast">{loginToast}</div>}
+        {showAppBanner && (
+          <div className="app-banner">
+            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-text">
+              <b>Baixar o app Agita</b>
+              <small>Notificações e localização funcionam melhor no app</small>
+            </span>
+            <a className="app-banner-btn" href="/Agita.apk" download="Agita.apk">Baixar</a>
+            <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
+          </div>
+        )}
+        <main>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/festa/:id" element={<Party />} />
+            <Route path="/arquivo" element={<Archive />} />
+            <Route path="/premium" element={<Premium />} />
+          </Routes>
+        </main>
+        {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+      </div>
+    </AuthCtx.Provider>
+  );
+}
