@@ -16,15 +16,26 @@ async function ensureMic() {
     try { await MicPermission.request(); }
     catch (e) { throw new Error('mic_denied'); }
   }
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('mic_unsupported');
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (window.isSecureContext === false) throw new Error('mic_insecure');
+    throw new Error('mic_unsupported');
+  }
+  // se o usuário já negou uma vez, o Chrome NÃO pergunta de novo — detecta e orienta
+  try {
+    const st = await navigator.permissions?.query({ name: 'microphone' });
+    if (st?.state === 'denied') throw new Error('mic_denied');
+  } catch (e) { if (e?.message === 'mic_denied') throw e; }
   return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 }
 function micErrorMsg(e) {
   const n = e?.name || '';
   if (n === 'NotAllowedError' || n === 'SecurityError' || e?.message === 'mic_denied')
-    return '🎤 Microfone bloqueado — libera a permissão de áudio do app/navegador';
+    return '🎤 Microfone bloqueado — no Chrome clica no ícone de ajustes/cadeado na barra de endereço → Permissões → Microfone → Permitir, e tenta de novo';
+  if (e?.message === 'mic_insecure')
+    return '🎤 Microfone só funciona em site seguro — abre pelo link https:// (ngrok) ou localhost';
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return '🎤 Nenhum microfone encontrado';
   if (e?.message === 'mic_unsupported') return '🎤 Esse navegador não libera microfone';
+  if (n === 'NotReadableError') return '🎤 Microfone ocupado por outro app — fecha o que estiver usando';
   return '🎤 Não consegui acessar o microfone — tenta de novo';
 }
 
@@ -223,7 +234,10 @@ export default function Party() {
         }).catch(() => {});
       }, 1300);
     } catch (e) {
-      flash('Câmera negada — libera a permissão e tenta de novo');
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
+      flash(denied
+        ? 'Câmera bloqueada — no Chrome clica no ícone de ajustes/cadeado na barra de endereço → Permissões → Câmera → Permitir, e tenta de novo'
+        : 'Câmera negada — libera a permissão e tenta de novo');
     }
   }
   function stopLiveLocal() {
