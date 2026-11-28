@@ -219,8 +219,9 @@ export default function Party() {
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: '{}' });
       if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo'); return; }
       setLive(l => ({ ...(l || {}), is_me: true }));
+      // 960x540 q0.8 a cada ~500ms (~2fps) — bem mais fluido que o antigo 640x480@1.3s
       const canvas = document.createElement('canvas');
-      canvas.width = 640; canvas.height = 480;
+      canvas.width = 960; canvas.height = 540;
       const ctx = canvas.getContext('2d');
       liveTimer.current = setInterval(() => {
         if (!v.videoWidth) return;
@@ -230,9 +231,9 @@ export default function Party() {
         ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
         api('/parties/' + id + '/live/frame', {
           method: 'POST',
-          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
+          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.8) })
         }).catch(() => {});
-      }, 1300);
+      }, 500);
     } catch (e) {
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       flash(denied

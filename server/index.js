@@ -1047,11 +1047,11 @@ app.post('/api/parties/:id/live/frame', auth, (req, res) => {
   const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
-  if (typeof data !== 'string' || data.length > 400_000 || !data.startsWith('data:image'))
+  if (typeof data !== 'string' || data.length > 800_000 || !data.startsWith('data:image'))
     return res.status(400).json({ error: 'frame inválido' });
   const now = Date.now();
-  if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 1200)
-    return res.status(429).json({ error: 'calma, 1 frame a cada ~1.2s' });
+  if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 400)
+    return res.status(429).json({ error: 'calma, 1 frame a cada ~0.4s' });
   lastFrameAt.set(party.id + req.user.id, now);
   // frame renova live_started — sem isso o live morre sozinho após 90s
   db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
