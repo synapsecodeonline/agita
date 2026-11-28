@@ -1074,11 +1074,6 @@ export default function Party() {
               <span className={`presence-pill ${youHere ? 'here' : 'away'}`} title={youHere ? 'Você está na festa agora' : 'Chegue mais perto da festa pra entrar no chat'}>
                 {youHere ? '📍 aqui' : pos ? '📍 chegando' : '📍 …'}
               </span>
-              {active && (
-                live?.is_me
-                  ? <button className="btn-mini live-on" onClick={stopLive} title="Sair do ao vivo">⏹ AO VIVO</button>
-                  : !live && <button className="btn-mini ghost" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)">📡</button>
-              )}
             </>
           )}
           <div className="menu-wrap">
@@ -1529,6 +1524,11 @@ export default function Party() {
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
+          )}
+          {active && (
+            live?.is_me
+              ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
+              : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)">📡</button>
           )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {user?.is_anon ? (
