@@ -284,9 +284,9 @@ export default function Party() {
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: '{}' });
       if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo'); return; }
       setLive(l => ({ ...(l || {}), is_me: true }));
-      // 960x540 q0.8 a cada ~500ms (~2fps) — bem mais fluido que o antigo 640x480@1.3s
+      // JPEG fallback barato: 640x360 q0.72 — CPU do transmissor agradece
       const canvas = document.createElement('canvas');
-      canvas.width = 960; canvas.height = 540;
+      canvas.width = 640; canvas.height = 360;
       const ctx = canvas.getContext('2d');
       let jpegTick = 0;
       liveTimer.current = setInterval(() => {
@@ -300,7 +300,7 @@ export default function Party() {
         ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
         api('/parties/' + id + '/live/frame', {
           method: 'POST',
-          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.8) })
+          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
         }).catch(() => {});
       }, 500);
     } catch (e) {
@@ -1450,7 +1450,12 @@ export default function Party() {
           </button>
           {liveOpen && (
             rtcStream
-              ? <video ref={rtcVideoRef} autoPlay playsInline className="live-frame" muted={rtcMuted}
+              ? <video ref={el => {
+                  rtcVideoRef.current = el;
+                  // monta ao expandir o card — srcObject precisa ser setado aqui também,
+                  // senão o efeito de rtcStream já rodou com ref nulo e o vídeo fica preto/play
+                  if (el && rtcStream) { el.srcObject = rtcStream; el.muted = rtcMuted; el.play().catch(() => {}); }
+                }} autoPlay playsInline className="live-frame" muted={rtcMuted}
                   onClick={e => { e.target.muted = !e.target.muted; setRtcMuted(e.target.muted); }} />
               : liveFrame
                 ? <img ref={el => { liveImgRef.current = el; if (el && liveFrameRef.current) el.src = liveFrameRef.current; }} src={liveFrame} alt="ao vivo" className="live-frame" />
