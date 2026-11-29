@@ -866,30 +866,38 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   } catch (e) {
     console.log('[recognize] ffmpeg falhou, manda original:', e.message);
   }
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  // fallback de modelos: tenta o configurado, depois 3.5-flash (provado) e 2.5-flash
+  const models = [...new Set([process.env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'])];
+  let text = '', usedModel = '';
+  for (const model of models) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { inline_data: { mime_type: sendMime, data: audioB64 } },
+            { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
+          ]}],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
+        }),
+        signal: AbortSignal.timeout(40000)
+      });
+      const j = await r.json();
+      const cand = j?.candidates?.[0];
+      // modelos novos podem devolver partes de "thought" — pega só o texto final
+      const t = (cand?.content?.parts || [])
+        .filter(p => typeof p.text === 'string' && !p.thought)
+        .map(p => p.text).join(' ').trim().replace(/^['"“”]+|['"“”]+$/g, '');
+      console.log(`[recognize] ${model} http=${r.status} disse:`, JSON.stringify(t.slice(0, 120)) || '(vazio)');
+      if (t && !/unknown|não sei|nao sei/i.test(t)) { text = t; usedModel = model; break; }
+      // UNKNOWN/erro/vazio → tenta o próximo modelo
+    } catch (e) {
+      console.log(`[recognize] ${model} falhou:`, e.message);
+    }
+  }
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [
-          { inline_data: { mime_type: sendMime, data: audioB64 } },
-          { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
-        ]}],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
-      }),
-      signal: AbortSignal.timeout(90000)
-    });
-    const j = await r.json();
-    const cand = j?.candidates?.[0];
-    // modelos novos podem devolver partes de "thought" — pega só o texto final
-    const text = (cand?.content?.parts || [])
-      .filter(p => typeof p.text === 'string' && !p.thought)
-      .map(p => p.text).join(' ').trim().replace(/^['"“”]+|['"“”]+$/g, '');
-    console.log('[recognize] gemini disse:', JSON.stringify(text.slice(0, 120)),
-      '| finish=' + (cand?.finishReason || '-'), 'http=' + r.status,
-      text ? '' : '| raw=' + JSON.stringify(j).slice(0, 300));
-    if (!text || /unknown|não sei|nao sei/i.test(text)) return res.json({ track: null });
+    if (!text) return res.json({ track: null });
     const track = text.split('\n')[0].slice(0, 120);
     db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track, party.id);
     postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} identificou: ${track}`);

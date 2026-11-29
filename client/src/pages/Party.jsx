@@ -673,7 +673,7 @@ export default function Party() {
       flash(micErrorMsg(e));
       return;
     }
-    setListenUI({ phase: 'rec', left: 10 });
+    setListenUI({ phase: 'rec', left: 7 });
     const countdown = setInterval(() => {
       setListenUI(u => (u?.phase === 'rec' ? { ...u, left: Math.max(0, u.left - 1) } : u));
     }, 1000);
@@ -690,7 +690,7 @@ export default function Party() {
       rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
       const stopped = new Promise(res => { rec.onstop = res; });
       rec.start(250);
-      await new Promise(r => setTimeout(r, 10000));
+      await new Promise(r => setTimeout(r, 7000));
       rec.stop();
       stream.getTracks().forEach(t => t.stop());
       await stopped;
@@ -701,7 +701,7 @@ export default function Party() {
       if (!buf.byteLength) throw new Error('sem_audio');
       const res = await api('/parties/' + id + '/recognize', {
         method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type }),
-        signal: timeoutSignal(100000)
+        signal: timeoutSignal(130000)
       });
       if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }
       if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);
