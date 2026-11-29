@@ -18,9 +18,12 @@ export default function App() {
   const navigate = useNavigate();
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /android/i.test(navigator.userAgent);
   const [showAppBanner, setShowAppBanner] = useState(() => {
-    try { return !isNative && !isStandalone && !sessionStorage.getItem('agita_noapk'); }
-    catch { return !isNative && !isStandalone; }
+    try { return !isNative && !isStandalone && (isIOS || isAndroid) && !sessionStorage.getItem('agita_noapk'); }
+    catch { return !isNative && !isStandalone && (isIOS || isAndroid); }
   });
   // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
   // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
@@ -176,7 +179,17 @@ export default function App() {
           </button>
         </header>
         {loginToast && <div className="login-toast">{loginToast}</div>}
-        {showAppBanner && (
+        {showAppBanner && isIOS && (
+          <div className="app-banner">
+            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-text">
+              <b>Agita na Tela de Início</b>
+              <small>No Safari: <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> — vira app com ícone próprio</small>
+            </span>
+            <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
+          </div>
+        )}
+        {showAppBanner && !isIOS && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">

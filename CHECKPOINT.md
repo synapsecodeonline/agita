@@ -179,3 +179,21 @@ ADMIN_TOKEN · PUBLIC_URL
   inline reseta o `<video>` a cada render (usar useCallback estável);
   autoplay com som é bloqueado no mobile (começar mudo)
 - Push iPhone: só funciona com PWA instalado na Tela de Início (iOS 16.4+)
+
+### 🚀 Play Store (preparado)
+- **AAB release assinado**:  →  →
+   (cópia em
+  ). Assinado com upload key
+   (senha em
+   — GITIGNORED, fazer backup!)
+- **versionCode 1 / versionName 1.0.0** — subir +1 a cada release
+- **Política de privacidade**:  (pública, usar como URL
+  no Data Safety da Play Console)
+- **Assets da loja** em :  (hi-res icon),
+  
+- **iOS**: sem app nativo — banner no app instrui "Safari → Compartilhar →
+  Adicionar à Tela de Início" (só iOS/Android mobile; desktop não vê mais)
+- **Pagamento**: Stripe Checkout desabilitado DENTRO do APK (Play proíbe
+  pagamento de bem digital fora do Play Billing) — botão fica "em breve";
+  web/PWA continua com Stripe normal. Assinantes existentes ainda gerenciam
+  pelo portal. Play Billing = pendente (precisa app criado no Play Console)

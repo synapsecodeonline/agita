@@ -13,6 +13,7 @@ const FEATURES = [
 export default function Premium() {
   const { user, setUser } = useAuth();
   const isPremium = !!user?.is_premium;
+  const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState('');
 
@@ -85,6 +86,15 @@ export default function Premium() {
               {loading ? 'Abrindo…' : '💳 Gerenciar assinatura'}
             </button>
             <p className="hint">Cancelar, trocar cartão ou ver faturas — tudo no portal seguro do Stripe.</p>
+          </>
+        ) : isNative ? (
+          // Play Store proíbe pagamento de bem digital fora do Google Play Billing
+          // dentro do app — a assinatura pelo APK volta quando o Billing estiver integrado
+          <>
+            <button className="btn-primary big premium-cta" disabled>
+              Assinatura no app em breve
+            </button>
+            <p className="hint">Por enquanto, o Premium pode ser assinado pelo site no navegador — o app está se adequando às regras da Play Store.</p>
           </>
         ) : (
           <button className="btn-primary big premium-cta" onClick={subscribe} disabled={loading}>
