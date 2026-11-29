@@ -231,6 +231,21 @@ export default function Party() {
   const [isMediator, setIsMediator] = useState(false);
   const [pinnedMsg, setPinnedMsg] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState(null);
+  const menuBtnRef = useRef(null);
+  function toggleMenu() {
+    if (menuOpen) { setMenuOpen(false); return; }
+    const r = menuBtnRef.current?.getBoundingClientRect();
+    if (!r) { setMenuOpen(true); return; }
+    const GAP = 8, EDGE = 12, EST_H = 340;
+    const spaceBelow = window.innerHeight - r.bottom - EDGE;
+    const spaceAbove = r.top - EDGE;
+    const openUp = spaceBelow < Math.min(EST_H, 300) && spaceAbove > spaceBelow;
+    setMenuPos(openUp
+      ? { bottom: window.innerHeight - r.top + GAP, right: window.innerWidth - r.right, maxHeight: spaceAbove - GAP, top: undefined }
+      : { top: r.bottom + GAP, right: window.innerWidth - r.right, maxHeight: spaceBelow - GAP, bottom: undefined });
+    setMenuOpen(true);
+  }
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
   const [liveFrame, setLiveFrame] = useState(null); // só p/ saber se tem frame (condicional)
   const liveFrameRef = useRef(null);  // frame mais recente — atualiza o <img> direto, sem re-render do chat
@@ -1433,11 +1448,14 @@ export default function Party() {
         </div>
         <div className="party-actions">
           <div className="menu-wrap">
-            <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)} title="Opções"><Icon name="gear" size={20} /></button>
-            {menuOpen && (
+            <button className="btn-mini ghost" ref={menuBtnRef} onClick={toggleMenu} title="Opções"><Icon name="gear" size={20} /></button>
+            {menuOpen && menuPos && (
               <>
                 <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
-                <div className="party-menu">
+                <div className="party-menu" style={{
+                  top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right,
+                  maxHeight: menuPos.maxHeight
+                }}>
                   {active && !!user?.is_anon && (
                     <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
                   )}
