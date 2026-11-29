@@ -9,6 +9,15 @@ import { registerPlugin } from '@capacitor/core';
 import Icon from '../components/Icons.jsx';
 
 const MicPermission = registerPlugin('MicPermission');
+const CamPermission = registerPlugin('CameraPermission');
+
+// no APK, pede as permissões nativas do Android antes do getUserMedia —
+// é isso que faz a tela de permissão aparecer (WebView não mostra dialog própria)
+async function requestNativeMediaPerms() {
+  if (!Capacitor.isNativePlatform()) return;
+  await MicPermission.request().catch(() => {});
+  await CamPermission.request().catch(() => {});
+}
 
 // pede permissão de microfone: no app nativo vai pro Android, no navegador pro getUserMedia
 async function ensureMic() {
@@ -269,6 +278,8 @@ export default function Party() {
   async function startLive() {
     try {
       const videoCfg = { facingMode: camFacingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      // no APK, abre a tela de permissão do Android pra câmera E microfone
+      await requestNativeMediaPerms();
       // vídeo e áudio em pedidos separados: mic negado não derruba o vídeo
       // e vice-versa (o getUserMedia conjunto falhava inteiro por causa de um só)
       let vStream;
@@ -329,6 +340,7 @@ export default function Party() {
     const old = liveStream.current;
     const oldVideo = old?.getVideoTracks?.()[0];
     try {
+      if (Capacitor.isNativePlatform()) await CamPermission.request().catch(() => {});
       const ns = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: false,
@@ -636,6 +648,7 @@ export default function Party() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();
+      ctx.resume?.().catch(() => {}); // WebView pode nascer suspenso (política de autoplay)
       const rate = ctx.sampleRate;
       const src = ctx.createMediaStreamSource(stream);
       const proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -1020,6 +1033,12 @@ export default function Party() {
       const other = d.a_id === user?.id ? d.name_b : d.name_a;
       chime();
       flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
+      // no APK, também vira notificação da barra (aparece com app em 2º plano)
+      if (Capacitor.isNativePlatform()) {
+        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+          LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: '📍 Gente pertinho!', body: `${other} tá a ${d.dist}m de você`, channelId: 'agita' }] })
+        ).catch(() => {});
+      }
     });
     socket.on('party:update', d => {
       if (d.id !== id) return;

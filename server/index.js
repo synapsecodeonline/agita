@@ -837,7 +837,6 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
   if (!here) return res.status(403).json({ error: 'presença necessária' });
-  if (req.user.is_anon) return res.status(403).json({ error: 'Cria uma conta pra identificar música', login: true });
   if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
   const now = Date.now();
   if (now - (recognizeLast.get(req.user.id) || 0) < 90_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
@@ -1336,15 +1335,18 @@ const nearPinged = new Map(); // pairKey -> ts (cooldown de 10min por dupla)
 const nearPending = new Map(); // user_id -> [evt] — avisos que chegaram antes do socket entrar na sala
 function notifyNearby(party_id, user_id, lat, lng, io) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return;
-  const me = db.prepare('SELECT display_name, device_id FROM users WHERE id=?').get(user_id);
+  const me = db.prepare('SELECT display_name, device_id, avatar, color FROM users WHERE id=?').get(user_id);
   const others = db.prepare(`
-    SELECT c.user_id, c.lat, c.lng, u.display_name
+    SELECT c.user_id, c.lat, c.lng, u.display_name, u.avatar, u.color
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id=? AND c.user_id != ? AND c.lat IS NOT NULL AND c.lng IS NOT NULL
       AND c.last_seen > datetime('now','-45 minutes')
       AND (u.device_id IS NULL OR ? IS NULL OR u.device_id != ?)
   `).all(party_id, user_id, me?.device_id || null, me?.device_id || null);
   for (const o of others) {
+    // mesmo aparelho pode ter 2 contas (anon+google, PWA+browser, device_id rotacionado
+    // no logout) → se nome+avatar+cor são idênticos, é a mesma pessoa: não avisa
+    if (o.display_name === me?.display_name && o.avatar === me?.avatar && o.color === me?.color) continue;
     const d = haversineM(lat, lng, o.lat, o.lng);
     if (d > 100) continue;
     const key = party_id + '|' + [user_id, o.user_id].sort().join('|');

@@ -152,7 +152,14 @@ export async function subscribePush() {
       const { LocalNotifications } = await import('@capacitor/local-notifications');
       let p = (await LocalNotifications.checkPermissions()).display;
       if (p !== 'granted') p = (await LocalNotifications.requestPermissions()).display;
-      if (p === 'granted') return 'ok';
+      if (p === 'granted') {
+        // canal de alta importância: sem isso o Android mostra a notificação quieta, sem som nem heads-up
+        await LocalNotifications.createChannel({
+          id: 'agita', name: 'Agita', description: 'Festas rolando e gente pertinho',
+          importance: 5, visibility: 1
+        }).catch(() => {});
+        return 'ok';
+      }
       if (p === 'denied') return 'denied';
       return 'error:permissão retornou ' + p;
     } catch (e) {
