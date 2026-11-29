@@ -182,6 +182,7 @@ export default function Party() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
   const [liveFrame, setLiveFrame] = useState(null);
+  const [liveOpen, setLiveOpen] = useState(false);
   const [confirmReqs, setConfirmReqs] = useState([]);
   const [confirmFor, setConfirmFor] = useState(null);
   const [personMenu, setPersonMenu] = useState(null);
@@ -1195,14 +1196,17 @@ export default function Party() {
 
       {live && (
         <div className="live-card">
-          <div className="live-head">
+          <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            {live.is_me && <button className="pin-x" onClick={stopLive}>✕ sair</button>}
-          </div>
-          {liveFrame
-            ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
-            : <div className="live-waiting">📡 aguardando imagem...</div>}
+            <span className="live-toggle">{liveOpen ? '▾' : '▸'}</span>
+            {live.is_me && <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>}
+          </button>
+          {liveOpen && (
+            liveFrame
+              ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
+              : <div className="live-waiting">📡 aguardando imagem...</div>
+          )}
         </div>
       )}
 

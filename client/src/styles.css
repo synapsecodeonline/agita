@@ -736,6 +736,14 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   background: linear-gradient(90deg, rgba(239,68,68,.25), transparent);
   font-size: .82rem; font-weight: 800; color: #fca5a5;
 }
+.live-head-btn {
+  width: 100%; border: none; cursor: pointer; text-align: left;
+  font-family: inherit;
+}
+.live-head-btn:hover { filter: brightness(1.15); }
+.live-toggle { margin-left: auto; color: #fca5a5; font-weight: 700; }
+.live-head-btn .pin-x { margin-left: auto; }
+.live-head-btn .live-toggle + .pin-x { margin-left: 0; }
 .live-dot {
   width: 9px; height: 9px; border-radius: 50%; background: #ef4444;
   animation: liveblink 1s infinite;
