@@ -659,7 +659,7 @@ export default function Party() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();
-      ctx.resume?.().catch(() => {}); // WebView pode nascer suspenso (política de autoplay)
+      await ctx.resume?.().catch(() => {}); // WebView pode nascer suspenso — espera rodar de verdade
       const rate = ctx.sampleRate;
       const src = ctx.createMediaStreamSource(stream);
       const proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -673,6 +673,7 @@ export default function Party() {
       clearInterval(countdown);
       setListenUI({ phase: 'ai', left: 0 });
       let len = 0; chunks.forEach(c => len += c.length);
+      if (len === 0) throw new Error('sem_audio'); // contexto suspenso/captação falhou — não manda WAV vazio
       const all = new Float32Array(len); let o = 0;
       chunks.forEach(c => { all.set(c, o); o += c.length; });
       // reamostra pra 16kHz
@@ -695,7 +696,9 @@ export default function Party() {
       stream?.getTracks().forEach(t => t.stop());
       flash(e?.name === 'TimeoutError' || e?.name === 'AbortError'
         ? '🎧 A IA demorou demais — tenta de novo'
-        : '🎧 Erro ao identificar — tenta de novo');
+        : e?.message === 'sem_audio'
+          ? '🎧 Não captei áudio — confere se o microfone tá liberado'
+          : '🎧 Erro ao identificar — tenta de novo');
     }
   }
 

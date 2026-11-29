@@ -843,6 +843,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   recognizeLast.set(req.user.id, now);
   const audio = String(req.body?.audio || '');
   if (!audio || audio.length > 9_000_000) return res.status(400).json({ error: 'áudio inválido' });
+  console.log('[recognize]', req.user.id.slice(0, 8), 'audio_b64_len=' + audio.length);
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
@@ -859,6 +860,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
     });
     const j = await r.json();
     const text = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^['"“”]+|['"“”]+$/g, '');
+    console.log('[recognize] gemini disse:', JSON.stringify(text.slice(0, 120)));
     if (!text || /unknown|não sei|nao sei/i.test(text)) return res.json({ track: null });
     const track = text.split('\n')[0].slice(0, 120);
     db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track, party.id);
