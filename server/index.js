@@ -1273,6 +1273,24 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
   }
 });
 
+// ---------- billing: portal do cliente (cancelar/trocar cartão/faturas) ----------
+app.post('/api/billing/portal', auth, async (req, res) => {
+  if (!stripe) return res.status(503).json({ error: 'pagamento indisponível' });
+  const customer = req.user.stripe_customer_id;
+  if (!customer) return res.status(400).json({ error: 'você não tem assinatura' });
+  const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer,
+      return_url: base + '/premium',
+    });
+    res.json({ url: session.url });
+  } catch (e) {
+    console.error('[stripe] portal erro:', e.message);
+    res.status(500).json({ error: 'não consegui abrir o portal' });
+  }
+});
+
 // ---------- admin (premium manual) ----------
 app.post('/api/admin/premium', (req, res) => {
   const token = req.headers['x-admin-token'];

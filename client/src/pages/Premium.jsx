@@ -45,6 +45,14 @@ export default function Premium() {
     setNote(res.data?.error || 'Não consegui abrir o pagamento — tenta de novo');
   }
 
+  async function manage() {
+    setLoading(true); setNote('');
+    const res = await api('/billing/portal', { method: 'POST', body: '{}' });
+    setLoading(false);
+    if (res.ok && res.data.url) { location.href = res.data.url; return; }
+    setNote(res.data?.error || 'Não consegui abrir o portal de assinatura');
+  }
+
   return (
     <div className="premium-page">
       <div className="premium-card">
@@ -71,7 +79,13 @@ export default function Premium() {
         </ul>
 
         {isPremium ? (
-          <div className="premium-active">✅ Você já é Premium — valeu por agitar!</div>
+          <>
+            <div className="premium-active">✅ Você já é Premium — valeu por agitar!</div>
+            <button className="btn-secondary big" onClick={manage} disabled={loading}>
+              {loading ? 'Abrindo…' : '💳 Gerenciar assinatura'}
+            </button>
+            <p className="hint">Cancelar, trocar cartão ou ver faturas — tudo no portal seguro do Stripe.</p>
+          </>
         ) : (
           <button className="btn-primary big premium-cta" onClick={subscribe} disabled={loading}>
             {loading ? 'Abrindo pagamento…' : 'Assinar por R$ 9,90/mês'}
