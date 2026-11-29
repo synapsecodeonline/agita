@@ -198,7 +198,7 @@ function initFcmPush() {
             title: n.title || 'Agita',
             body: n.body || '',
             channelId: 'agita',
-            smallIcon: 'ic_launcher',
+            smallIcon: 'ic_notification',
             sound: 'default'
           }]
         });

@@ -202,7 +202,7 @@ export default function Home() {
     try {
       const { LocalNotifications } = await import('@capacitor/local-notifications');
       await LocalNotifications.schedule({
-        notifications: [{ id: Date.now() % 2147483647, title, body, channelId: 'agita' }]
+        notifications: [{ id: Date.now() % 2147483647, title, body, channelId: 'agita', smallIcon: 'ic_notification' }]
       });
     } catch {}
   }
