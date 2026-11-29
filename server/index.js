@@ -662,6 +662,10 @@ app.post('/api/checkin', auth, async (req, res) => {
       return res.status(400).json({ error: 'longe demais da festa' });
   } else {
     // acha festa próxima ou cria uma nova
+    // auto-join só em ponto praticamente igual (<=200m) — antes era
+    // radius+200 (~700m numa festinha) e sugava quem tava em outro
+    // endereço da mesma região. Entrar em festa existente é pelo botão
+    // "confirmar presença" (party_id), não pelo check-in.
     const nearby = db.prepare(`
       SELECT * FROM parties
       WHERE status IN ('CANDIDATE','LIVE','COOLING')
@@ -669,7 +673,7 @@ app.post('/api/checkin', auth, async (req, res) => {
         AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.01
     `).all(lat, lat, lng, lng)
       .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
-      .filter(p => p.dist <= p.radius_m + 200)
+      .filter(p => p.dist <= 200)
       .sort((a, b) => a.dist - b.dist)[0];
 
     if (nearby && !isPrivate) {
@@ -683,7 +687,18 @@ app.post('/api/checkin', auth, async (req, res) => {
       const autoName = isPrivate
         ? partyName(ptype, true)
         : (place ? `${partyType(ptype).label} — Próximo ao ${place}` : partyName(ptype, false));
-      const partyName_ = name || autoName;
+      let partyName_ = name || autoName;
+      // nome único entre festas ativas — colisão ganha sufixo romano
+      const taken = new Set(
+        db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all()
+          .map(r => r.name)
+      );
+      if (taken.has(partyName_)) {
+        const ROMAN = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+        let i = 0;
+        while (taken.has(`${partyName_} ${ROMAN[i] || (i + 2)}`)) i++;
+        partyName_ = `${partyName_} ${ROMAN[i] || (i + 2)}`;
+      }
       db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
         .run(id, partyName_, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
       party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
