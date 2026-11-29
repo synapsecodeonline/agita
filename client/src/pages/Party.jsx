@@ -109,6 +109,26 @@ function beep() {
   } catch {}
 }
 
+// chime de proximidade: dois tons ascendentes — som exclusivo de "tem alguém perto"
+function chime() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const t = audioCtx.currentTime;
+    [660, 990].forEach((freq, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.frequency.value = freq; o.type = 'sine';
+      const start = t + i * 0.18;
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.12, start + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(start); o.stop(start + 0.4);
+    });
+  } catch {}
+}
+
 function liveAge(liveSince) {
   if (!liveSince) return '';
   const min = Math.max(0, (Date.now() - new Date(liveSince + 'Z').getTime()) / 60000);
@@ -737,6 +757,7 @@ export default function Party() {
       if (d.party_id !== id) return;
       if (d.a_id !== user?.id && d.b_id !== user?.id) return;
       const other = d.a_id === user?.id ? d.name_b : d.name_a;
+      chime();
       flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
     });
     socket.on('party:update', d => {
