@@ -341,10 +341,16 @@ export default function Party() {
     const oldVideo = old?.getVideoTracks?.()[0];
     try {
       if (Capacitor.isNativePlatform()) await CamPermission.request().catch(() => {});
-      const ns = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: false,
-      });
+      // enumerar câmeras reais é mais confiável que facingMode (que vários
+      // aparelhos ignoram ou rejeitam): pega qualquer camera que não seja a atual
+      const curId = oldVideo?.getSettings?.().deviceId;
+      const cams = (await navigator.mediaDevices.enumerateDevices())
+        .filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== curId);
+      const pick = cams[0]?.deviceId;
+      const videoConstraints = pick
+        ? { deviceId: { exact: pick }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+        : { facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      const ns = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
       const nv = ns.getVideoTracks()[0];
       if (!nv) throw new Error('no video track');
       if (old) {
@@ -357,7 +363,8 @@ export default function Party() {
         if (s.track?.kind === 'video') s.replaceTrack(nv).catch(() => {});
       }));
       oldVideo?.stop();
-      camFacingRef.current = next;
+      // o deviceId pode não bater com facingMode — lê de volta o que a câmera reporta
+      camFacingRef.current = nv.getSettings?.().facingMode || next;
     } catch {
       flash('Não achei a outra câmera nesse aparelho');
     }

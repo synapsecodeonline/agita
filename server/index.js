@@ -1349,8 +1349,6 @@ function notifyNearby(party_id, user_id, lat, lng, io) {
     // mesmo APARELHO nunca se alerta: install_id idêntico = mesma instalação do app
     // (device_id rotaciona no logout e difere entre PWA/browser — install_id não)
     if (myInstall && o.install_id === myInstall) continue;
-    // fallback: nome+avatar+cor idênticos = provavelmente a mesma pessoa em outra conta
-    if (o.display_name === me?.display_name && o.avatar === me?.avatar && o.color === me?.color) continue;
     const d = haversineM(lat, lng, o.lat, o.lng);
     if (d > 100) continue;
     const key = party_id + '|' + [user_id, o.user_id].sort().join('|');
