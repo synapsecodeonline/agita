@@ -757,6 +757,29 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .live-waiting { padding: 30px; text-align: center; color: var(--muted); font-size: .85rem; }
 .live-on { background: #ef4444 !important; color: #fff !important; animation: liveblink 1.4s infinite; }
 
+/* ---------- 🎧 overlay "ouvindo música" ---------- */
+.listen-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10,6,20,.72); backdrop-filter: blur(4px);
+}
+.listen-card {
+  background: var(--card, #1c1430); border: 1px solid rgba(167,139,250,.4);
+  border-radius: 20px; padding: 28px 32px; text-align: center;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5); min-width: 240px;
+}
+.listen-eq { display: flex; gap: 5px; justify-content: center; align-items: flex-end; height: 34px; margin-bottom: 14px; }
+.listen-eq i {
+  width: 7px; border-radius: 4px; background: linear-gradient(180deg, #a78bfa, #f472b6);
+  height: 8px; animation: eqbounce .9s ease-in-out infinite;
+}
+@keyframes eqbounce {
+  0%, 100% { height: 8px; }
+  50% { height: 30px; }
+}
+.listen-title { font-size: 1rem; font-weight: 800; color: #fff; margin-bottom: 4px; }
+.listen-sub { font-size: .82rem; color: var(--muted, #9d8fb8); }
+
 /* ---------- misc social ---------- */
 .tribe-badge { color: #f97316; font-size: .8rem; margin-left: 2px; }
 .prompt-msg {

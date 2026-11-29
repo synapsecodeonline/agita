@@ -643,8 +643,8 @@ export default function Party() {
     for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(s);
   }
+  const [listenUI, setListenUI] = useState(null); // { phase: 'rec'|'ai', left } — overlay do 🎧
   async function listenTrack() {
-    flash('🎧 Microfone... aponta o celular pra caixa de som');
     let stream;
     try {
       stream = await ensureMic();
@@ -652,6 +652,10 @@ export default function Party() {
       flash(micErrorMsg(e));
       return;
     }
+    setListenUI({ phase: 'rec', left: 7 });
+    const countdown = setInterval(() => {
+      setListenUI(u => (u?.phase === 'rec' ? { ...u, left: Math.max(0, u.left - 1) } : u));
+    }, 1000);
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();
@@ -666,6 +670,8 @@ export default function Party() {
       proc.disconnect(); src.disconnect();
       stream.getTracks().forEach(t => t.stop());
       ctx.close();
+      clearInterval(countdown);
+      setListenUI({ phase: 'ai', left: 0 });
       let len = 0; chunks.forEach(c => len += c.length);
       const all = new Float32Array(len); let o = 0;
       chunks.forEach(c => { all.set(c, o); o += c.length; });
@@ -679,10 +685,13 @@ export default function Party() {
         method: 'POST', body: JSON.stringify({ audio: b64encode(wav) }),
         signal: timeoutSignal(30000)
       });
-      if (res.status === 403 && res.data?.login) { openAuth(); return; }
+      if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }
       if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);
       else flash(res.data?.error || 'Não consegui identificar — tenta de novo');
+      setListenUI(null);
     } catch (e) {
+      clearInterval(countdown);
+      setListenUI(null);
       stream?.getTracks().forEach(t => t.stop());
       flash(e?.name === 'TimeoutError' || e?.name === 'AbortError'
         ? '🎧 A IA demorou demais — tenta de novo'
@@ -1541,6 +1550,18 @@ export default function Party() {
                 ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>
           )}
+        </div>
+      )}
+
+      {listenUI && (
+        <div className="listen-overlay">
+          <div className="listen-card">
+            <div className="listen-eq">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ animationDelay: (i * 0.13) + 's' }} />)}</div>
+            <div className="listen-title">{listenUI.phase === 'rec' ? '🎧 Ouvindo a música…' : '✨ A IA tão analisando…'}</div>
+            <div className="listen-sub">{listenUI.phase === 'rec'
+              ? `Aponta o celular pra caixa de som — ${listenUI.left}s`
+              : 'Só um instante…'}</div>
+          </div>
         </div>
       )}
 
