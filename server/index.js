@@ -1320,13 +1320,14 @@ const nearPinged = new Map(); // pairKey -> ts (cooldown de 10min por dupla)
 const nearPending = new Map(); // user_id -> [evt] — avisos que chegaram antes do socket entrar na sala
 function notifyNearby(party_id, user_id, lat, lng, io) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return;
-  const me = db.prepare('SELECT display_name FROM users WHERE id=?').get(user_id);
+  const me = db.prepare('SELECT display_name, device_id FROM users WHERE id=?').get(user_id);
   const others = db.prepare(`
     SELECT c.user_id, c.lat, c.lng, u.display_name
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id=? AND c.user_id != ? AND c.lat IS NOT NULL AND c.lng IS NOT NULL
       AND c.last_seen > datetime('now','-45 minutes')
-  `).all(party_id, user_id);
+      AND (u.device_id IS NULL OR ? IS NULL OR u.device_id != ?)
+  `).all(party_id, user_id, me?.device_id || null, me?.device_id || null);
   for (const o of others) {
     const d = haversineM(lat, lng, o.lat, o.lng);
     if (d > 100) continue;
