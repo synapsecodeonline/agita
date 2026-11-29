@@ -139,8 +139,9 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ### v2 — parcialmente implementado
 
-- [x] "Agora tocando": botão 🎧 grava ~7s do mic → **Gemini** reconhece → posta
-  no chat e atualiza "Tocando agora" (cooldown 90s/usuário)
+- [x] "Agora tocando": botão 🎧 grava 10s do mic (MediaRecorder) → servidor
+  normaliza via ffmpeg (WAV 16k + loudnorm) → **Gemini** reconhece → posta
+  no chat e atualiza "Tocando agora" (cooldown 30s/usuário, anônimo liberado)
 - [x] "Cheguei" / ETA coordination: mensagem `eta` ("🚗 Tô a caminho", borda azul)
   liberada até pra quem tá fora do raio; bloqueio de chat longe do raio
 - [x] Enquetes: criação + votação + **enquetes automáticas** a cada ~15min em

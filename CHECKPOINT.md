@@ -39,14 +39,18 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   sinalização `live:rtc` via socket (relay no server), STUN Google/Cloudflare
   + TURN openrelay.metered.ca, VP8→H264, 30fps, ~2.5Mbps/viewer, áudio junto.
   Fallback JPEG 640×360@~1fps só pra quem não consegue P2P. Card recolhível,
-  preview local pro transmissor, botão 🔄 virar câmera (só touch), 🔊 desmutar
+  preview local pro transmissor, botão 🔄 virar câmera (só touch — valida que
+  a câmera realmente trocou: facingMode primeiro, fallback enumerateDevices
+  por deviceId; WebView pode devolver a mesma cam sem erro), 🔊 desmutar
   (autoplay começa mudo). Limite do mesh: cada viewer = 1 encode+upload do
   transmissor — acima de ~4-5 viewers em 4G degrada (próximo nível seria SFU)
 - **Alerta de proximidade**: 2 participantes a ≤100m → toast só pros dois
-  ("Fulano tá pertinho de você — a 80m"), cooldown 10min por dupla, aviso
-  pendente entregue quando o socket entra na festa. Compara `device_id`
-  (mesmo aparelho nunca se alerta). Som exclusivo: chime 2 tons (660→990Hz)
-  ≠ beep de mensagem — toca até com app em background
+  ("Fulano tá pertinho de você — a 80m") + notificação local no APK, cooldown
+  10min por dupla, aviso pendente entregue quando o socket entra na festa.
+  Anti-auto-alerta: compara `install_id` (ID de instalação estável, nunca
+  rotaciona — mesmo aparelho com contas diferentes não se alerta). Som
+  exclusivo: chime 2 tons (660→990Hz) ≠ beep de mensagem — toca até com app
+  em background
 - **Presença por participante**: GET /party devolve `presence`+`dist_m` por
   pessoa (checkins lat/lng). Chip dos OUTROS: borda verde=na festa,
   amarela=perto (~3× raio), vermelha=longe + distância em m/km embaixo do
@@ -67,8 +71,12 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   expande no toque, avatares maiores); ordenação: você primeiro, resto A-Z
 - **🎲 Dado**: mensagens adultas + perguntas de set/DJ/estrutura (IA Gemini ou
   33 templates locais, tom sério com estilo)
-- **🎧 Identificar música**: grava 7s do microfone → Gemini reconhece → posta
-  `🎧 Fulano identificou: Artista - Título` + atualiza "Tocando agora" (90s/user)
+- **🎧 Identificar música**: MediaRecorder grava 10s do microfone → servidor
+  transcodifica p/ WAV 16k mono via **ffmpeg + loudnorm** (normaliza volume de
+  festa) → Gemini → posta `🎧 Fulano identificou: Artista - Título` + atualiza
+  "Tocando agora". Overlay "Ouvindo… Ns" → "IA analisando…". Cooldown 30s/user.
+  Prompt aceita palpite mesmo com pouca confiança (UNKNOWN só se não houver
+  música). Anônimo liberado (rate limit mantido)
 - **Enquetes automáticas**: a cada ~15min, festa LIVE com 2+ pessoas recebe uma
 
 ### Notificações / PWA
@@ -80,8 +88,10 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - **AuthModal**: abas **Entrar** (padrão) | **Apelido**; "Sair da conta" só na
   aba Entrar; header da festa: ⚙️ engrenagem (menu) + 🚪 logout SVG à direita;
   pill "📍 aqui" removido do topo (presença vive nos chips)
-- **APK nativo**: `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` no manifest +
-  plugin `MicPermission` (Capacitor 7) → microfone funciona de verdade
+- **APK nativo**: `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` + `CAMERA` no
+  manifest + plugins `MicPermission` e `CameraPermission` (Capacitor 7) →
+  microfone e câmera pedem permissão na tela nativa do Android de verdade
+  (`requestNativeMediaPerms()` antes de live/mic)
 - **Service worker**: `skipWaiting`+`clientsClaim` (deploys se propagam sozinhos),
   auto-reload em chunk velho, registro em todo load
 - **Instalação**: banner "Baixar o app" fixo NO TOPO + `/Agita.apk` direto
