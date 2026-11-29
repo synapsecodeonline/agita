@@ -1146,7 +1146,7 @@ export default function Party() {
           </button>
           {peopleOpen && (
         <div className="people-panel">
-          {peopleList.map(p => {
+          {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).map(p => {
             const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
             const presColor = p.presence === 'here' ? '#22c55e'
               : p.presence === 'near' ? '#facc15'
