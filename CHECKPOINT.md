@@ -1,7 +1,7 @@
 # 🏷️ CHECKPOINT — Agita v1.0-estavel
 
 > **Este é o "nosso Snapchat".** Tudo abaixo está testado e funcionando.
-> Tag git: `v1.0-estavel` · Commit: `dfe7c0e`
+> Tag git: `v1.0-estavel` · Último commit: `9901e55`
 > **Regra de ouro a partir daqui: não mexer em nada que já funciona.**
 > Qualquer mudança nova = commit separado, fácil de reverter com `git revert`/`git checkout v1.0-estavel`.
 
@@ -35,7 +35,22 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - Check-in automático dentro do raio · "🙋 você chegou" no chat
 - **Fora do raio**: só envia "🚗 Tô a caminho" (msg `eta`, borda azul); resto é leitura
 - Status: CANDIDATE → LIVE → ENDED/ARCHIVED · mediador com poderes
-- Live da festa (transmissão de câmera ~1.5s/frame, único transmissor)
+- **Live da festa = WebRTC P2P real** (não mais JPEG): mesh por espectador,
+  sinalização `live:rtc` via socket (relay no server), STUN Google/Cloudflare
+  + TURN openrelay.metered.ca, VP8→H264, 30fps, ~2.5Mbps/viewer, áudio junto.
+  Fallback JPEG 640×360@~1fps só pra quem não consegue P2P. Card recolhível,
+  preview local pro transmissor, botão 🔄 virar câmera (só touch), 🔊 desmutar
+  (autoplay começa mudo). Limite do mesh: cada viewer = 1 encode+upload do
+  transmissor — acima de ~4-5 viewers em 4G degrada (próximo nível seria SFU)
+- **Alerta de proximidade**: 2 participantes a ≤100m → toast só pros dois
+  ("Fulano tá pertinho de você — a 80m"), cooldown 10min por dupla, aviso
+  pendente entregue quando o socket entra na festa. Compara `device_id`
+  (mesmo aparelho nunca se alerta). Som exclusivo: chime 2 tons (660→990Hz)
+  ≠ beep de mensagem — toca até com app em background
+- **Presença por participante**: GET /party devolve `presence`+`dist_m` por
+  pessoa (checkins lat/lng). Chip dos OUTROS: borda verde=na festa,
+  amarela=perto (~3× raio), vermelha=longe + distância em m/km embaixo do
+  nome. Chip próprio: primeiro da lista, sem borda/distância, tag "você"
 
 ### Chat
 - Texto, **fotos** (galeria/selfie), **mensagem de voz** (🎤, até 60s, Opus/MP4,
@@ -48,7 +63,8 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 ### Social
 - **Paquera**: card do participante → frase adulta aleatória; foto de perfil só
   pra logado; "confirmar encontro" (request/accept)
-- **Barra de participantes** sempre visível: chips foto+nome, borda laranja no "você"
+- **Barra de participantes** recolhida por padrão (avatars+contador,
+  expande no toque, avatares maiores); ordenação: você primeiro, resto A-Z
 - **🎲 Dado**: mensagens adultas + perguntas de set/DJ/estrutura (IA Gemini ou
   33 templates locais, tom sério com estilo)
 - **🎧 Identificar música**: grava 7s do microfone → Gemini reconhece → posta
@@ -57,7 +73,13 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 
 ### Notificações / PWA
 - **Push web**: VAPID + SW, subscribe com timeouts por etapa + erro detalhado;
-  `ensurePushSubscription` reenvia inscrição silenciosa a cada abertura
+  `ensurePushSubscription` reenvia inscrição silenciosa a cada abertura.
+  **vapid.json em `/app/server/data/` (volume persistente)** — antes regenerava
+  a cada rebuild e matava todas as inscrições (era a causa do push morto).
+  Cliente compara chave VAPID atual vs. usada na inscrição e reinscreve se mudou
+- **AuthModal**: abas **Entrar** (padrão) | **Apelido**; "Sair da conta" só na
+  aba Entrar; header da festa: ⚙️ engrenagem (menu) + 🚪 logout SVG à direita;
+  pill "📍 aqui" removido do topo (presença vive nos chips)
 - **APK nativo**: `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` no manifest +
   plugin `MicPermission` (Capacitor 7) → microfone funciona de verdade
 - **Service worker**: `skipWaiting`+`clientsClaim` (deploys se propagam sozinhos),
@@ -73,9 +95,9 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 ## 🗄️ Banco (server/db.js)
 users (google_id, apple_sub, device_id, is_anon, photo_url) · sessions (30d) ·
 parties (lat/lng/radius, status, mediator_id, chat_locked, now_playing,
-live_started, pinned_message_id) · checkins (last_seen heartbeat 45min) ·
-messages (kind: text/photo/voice/poll/eta/reaction/system/pin/confirm…) ·
-push_subs · oauth_states (memória, 10min)
+live_by/live_started/live_frame, pinned_message_id) · checkins (last_seen
+heartbeat 45min, lat/lng) · messages (kind: text/photo/voice/poll/eta/
+reaction/system/pin/confirm/nearby…) · push_subs · oauth_states (memória, 10min)
 
 ## 🔑 Variáveis (.env)
 GOOGLE_CLIENT_ID/SECRET · APPLE_CLIENT_ID · VAPID_PUBLIC/PRIVATE · PORT
@@ -92,3 +114,13 @@ GOOGLE_CLIENT_ID/SECRET · APPLE_CLIENT_ID · VAPID_PUBLIC/PRIVATE · PORT
 - `oauth_states` é em memória → restart do server entre /start e callback
   invalida o login (raro, só em deploy no meio do login)
 - Músicas eletrônicas são difíceis pro reconhecimento — fallback manual existe
+- **Cache**: `index.html` e não-assets vão com `Cache-Control: no-cache`;
+  `/assets/*` (hash) com immutable — sem isso o app rodava bundle velho pra
+  sempre (foi a causa de "live lenta" parecer não melhorar)
+- **WebRTC gotchas já resolvidos**: `transceiver.kind` pode ser `undefined`
+  em WebView Android antigo (usar `receiver.track.kind`); `replaceTrack` não
+  preenche `e.streams` no ontrack (montar MediaStream por track); React não
+  aplica `muted` de forma confiável (setar propriedade direto); callback ref
+  inline reseta o `<video>` a cada render (usar useCallback estável);
+  autoplay com som é bloqueado no mobile (começar mudo)
+- Push iPhone: só funciona com PWA instalado na Tela de Início (iOS 16.4+)
