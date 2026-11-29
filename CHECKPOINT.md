@@ -32,11 +32,22 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 
 ### Festa / presença
 - Criar/entrar em festa, mapa, raio de presença por GPS
+- **Mapa global**: Home busca `/api/parties` sem lat/lng → servidor devolve
+  TODAS as festas ativas do mundo (antes filtrava ±30km). `FitAll` enquadra
+  todos os marcadores; mapa sem arrastar/pinch — só zoom +/- dos botões
 - Check-in automático dentro do raio · "🙋 você chegou" no chat
+- **Presença verificada** (`isHere()` server): check-in fresco (<45min) E
+  posição conhecida dentro de `radius+200m`. O client manda lat/lng em toda
+  chamada (msgs, recognize, live); sem coordenada → conta como "fora".
+  Check-in sem GPS grava NULL no banco (antes caía nas coords da festa =
+  distância zero fake — era a brecha do modo longe)
 - **Fora do raio**: modo "longe" — conversa no chat (texto/reply/dado/ETA/
   reação), vê a live e reage; foto/voz/enquete/ponto/paquera/live/transmitir
-  ficam bloqueados (servidor + botões escondidos). Toda msg de quem tá fora
-  ganha selo `fora` (coluna `from_far` no banco)
+  ficam bloqueados (servidor + botões escondidos — inclusive os botões 🔒 de
+  anônimo, que antes apareciam sempre). Toda msg de quem tá fora ganha selo
+  `fora` (coluna `from_far` no banco)
+- **Live**: `live/start` exige `isHere`; `live/frame` revalida a cada ~30s e
+  derruba a transmissão se o cara se afastou
 - Status: CANDIDATE → LIVE → ENDED/ARCHIVED · mediador com poderes
 - **Live da festa = WebRTC P2P real** (não mais JPEG): mesh por espectador,
   sinalização `live:rtc` via socket (relay no server), STUN Google/Cloudflare

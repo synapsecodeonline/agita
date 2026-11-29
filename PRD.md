@@ -145,7 +145,9 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
   normaliza via ffmpeg (WAV 16k + loudnorm) → **Gemini** reconhece → posta
   no chat e atualiza "Tocando agora" (cooldown 30s/usuário, anônimo liberado)
 - [x] "Cheguei" / ETA coordination: mensagem `eta` ("🚗 Tô a caminho", borda azul)
-  liberada até pra quem tá fora do raio; bloqueio de chat longe do raio
+  liberada até pra quem tá fora do raio; bloqueio de chat longe do raio —
+  presença verificada por GPS (`isHere`: check-in fresco + posição no raio),
+  vale pra anônimo e logado; mapa mostra todas as festas ativas do mundo
 - [x] Enquetes: criação + votação + **enquetes automáticas** a cada ~15min em
   festa LIVE com 2+ pessoas
 - [x] 🎲 Dado: mensagens adultas + perguntas sobre set/DJ/estrutura

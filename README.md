@@ -34,10 +34,10 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 
 ## Como funciona o MVP
 
-1. **Check-in**: automático por GPS — dentro do raio da festa o app se registra sozinho (heartbeat a cada 60s; fora do raio só dá pra mandar "🚗 Tô a caminho")
+1. **Check-in**: automático por GPS — dentro do raio da festa o app se registra sozinho (heartbeat a cada 60s; fora do raio só dá pra mandar texto/🚗/🎲 — foto, voz, enquete, ponto, paquera, 🎧 e transmitir live ficam bloqueados, vale pra anônimo também)
 2. **Detecção**: o motor conta pessoas com sinal nos últimos 45min. Massa crítica em horário noturno → festa vira **LIVE**
 3. **Push**: festa LIVE dispara Web Push pra todos inscritos + notificação quando alguém chega a 100m de você
-4. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre
+4. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre — o mapa mostra **todas** as festas ativas do mundo, não só as num raio fixo
 5. **Live de vídeo**: um participante transmite a câmera; viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback
 6. **Presença**: cada chip do painel mostra distância real e borda por proximidade (verde=na festa, amarela=perto, vermelha=longe)
 7. **Snapshot**: festa encerrada gera resumo automático e vai pro **Arquivo**
