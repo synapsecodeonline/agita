@@ -129,8 +129,16 @@ function chime() {
   } catch {}
 }
 
-// WebRTC da live: STUN público grátis — TURN só se NAT simétrico bloquear
-const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+// WebRTC da live: STUN + TURN público de último recurso — NAT simétrico de
+// operadora (comum em 4G) só conecta via TURN
+const RTC_CFG = {
+  iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  ]
+};
 
 // enfileira candidatos ICE que chegam antes do remoteDescription estar pronto
 function addIce(pc, cand) {
@@ -223,6 +231,7 @@ export default function Party() {
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
   const [rtcStream, setRtcStream] = useState(null);
   const [rtcMuted, setRtcMuted] = useState(false);
+  const [rtcState, setRtcState] = useState('');
   const rtcVideoRef = useRef(null);
   const liveRef = useRef(null);
   useEffect(() => { liveRef.current = live; }, [live]);
@@ -329,7 +338,8 @@ export default function Party() {
       rtcPeers.current.set(d.from, pc);
       pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: d.from, type: 'ice', candidate: e.candidate.toJSON() }); };
       pc.onconnectionstatechange = () => {
-        if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+        // 'disconnected' é transitório (ICE pode se recuperar) — só fecha em failed/closed
+        if (['failed', 'closed'].includes(pc.connectionState)) {
           pc.close(); rtcPeers.current.delete(d.from);
         }
       };
@@ -366,6 +376,7 @@ export default function Party() {
         pc.ontrack = e => { const s = e.streams[0]; if (s) setRtcStream(s); };
         pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
         pc.onconnectionstatechange = () => {
+          setRtcState(pc.connectionState);
           if (['failed', 'closed'].includes(pc.connectionState)) {
             setRtcStream(null);
             if (myRtc.current === pc) myRtc.current = null;
@@ -390,6 +401,7 @@ export default function Party() {
     myRtc.current?.close();
     myRtc.current = null;
     setRtcStream(null);
+    setRtcState('');
   }
   useEffect(() => {
     const l = liveRef.current;
@@ -1376,7 +1388,7 @@ export default function Party() {
           <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle">{rtcStream ? '⚡' : '📡'} {liveOpen ? '▾' : '▸'}</span>
+            <span className="live-toggle" title={rtcState || ''}>{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
                 e.stopPropagation();
