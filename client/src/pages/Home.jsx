@@ -87,10 +87,20 @@ export default function Home() {
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
     let id = null;
     let alive = true;
+    let retryTimer = null;
     const startWatch = () => {
       id = navigator.geolocation.watchPosition(
         p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
-        () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
+        () => {
+          setGeoErr('📍 Ativa a localização do celular pra usar o Agita');
+          // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
+          if (alive && !retryTimer) retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (!alive) return;
+            if (id != null) navigator.geolocation.clearWatch(id);
+            startWatch();
+          }, 5000);
+        },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
       );
     };
@@ -102,7 +112,7 @@ export default function Home() {
         new Promise(r => setTimeout(r, 12000))
       ]).then(() => { if (alive) startWatch(); });
     } else startWatch();
-    return () => { alive = false; if (id != null) navigator.geolocation.clearWatch(id); };
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (id != null) navigator.geolocation.clearWatch(id); };
   }, [geoRetry]);
 
   // socket + polling de festas
