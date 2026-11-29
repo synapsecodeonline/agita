@@ -35,7 +35,15 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - **Mapa global**: Home busca `/api/parties` sem lat/lng → servidor devolve
   TODAS as festas ativas do mundo (antes filtrava ±30km). `FitAll` enquadra
   todos os marcadores; mapa sem arrastar/pinch — só zoom +/- dos botões
-- Check-in automático dentro do raio · "🙋 você chegou" no chat
+- Check-in automático: só junta em festa existente se a ≤**200m fixos** do
+  centro (antes era radius+200 → festinha grudava em qualquer festa da
+  região). Ponto diferente → cria festa nova. Quem quer entrar em festa
+  existente usa "confirmar presença"
+- **Nome da festa = lugar específico** (`nearbyPlaceName()` no server):
+  reverse-geocode Nominatim zoom=18 monta `Tipo — número, rua, bairro`
+  (house_number + road/pedestrian/footway + neighbourhood/suburb/city…),
+  dedup de partes, fallback cidade/estado. Colisão de nome ativo → sufixo
+  romano (II, III…). ID único (UUID) é o que diferencia o chat de verdade
 - **Presença verificada** (`isHere()` server): check-in fresco (<45min) E
   posição conhecida dentro de `radius+200m`. O client manda lat/lng em toda
   chamada (msgs, recognize, live); sem coordenada → conta como "fora".
@@ -116,7 +124,11 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   Cliente compara chave VAPID atual vs. usada na inscrição e reinscreve se mudou
 - **AuthModal**: abas **Entrar** (padrão) | **Apelido**; "Sair da conta" só na
   aba Entrar; header da festa: ⚙️ engrenagem (menu) + 🚪 logout SVG à direita;
-  pill "📍 aqui" removido do topo (presença vive nos chips)
+  pill "📍 aqui" removido do topo (presença vive nos chips).
+  **Menu da engrenagem**: `position:fixed` + posição calculada em
+  `useLayoutEffect` MEDINDO o tamanho real renderizado — abre pra cima se
+  não couber embaixo, clamp de 8px em todos os lados, scroll se exceder
+  (versões anteriores cortavam opções no mobile)
 - **APK nativo**: `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` + `CAMERA` no
   manifest + plugins `MicPermission` e `CameraPermission` (Capacitor 7) →
   microfone e câmera pedem permissão na tela nativa do Android de verdade
@@ -217,6 +229,15 @@ ADMIN_TOKEN · PUBLIC_URL
   - Credenciais: FIREBASE_SERVICE_ACCOUNT_JSON no .env; google-services.json em client/android/app/.
   - Canal 'agita' é criado no boot (initFcmPush) — sem ele o Android descarta o push.
   - App em foreground: pushNotificationReceived → converte em LocalNotification (FCM não mostra sozinho).
-  - Permissão de notificação é pedida DEPOIS da de localização (dois diálogos juntos = Android mostra só um).
+  - Permissão de notificação é pedida DEPOIS da de localização, em sequência
+    rígida: App.jsx dispara SÓ localização → Home.jsx confirma por polling
+    (a promessa do plugin pode nunca resolver no cold boot) → pede notificação
+    → liga GPS. Pedidos simultâneos = Android mostra só um diálogo.
+    GPS usa navigator.geolocation + retry a cada 6s (plugin nativo travava
+    no primeiro boot — foi revertido)
+  - **APK NÃO registra service worker** (main.jsx detecta
+    Capacitor.isNativePlatform e desregistra todos): o WebView servia o
+    precache velho do sw.js e o app abria sempre a versão antiga. Push no
+    APK vai por FCM, não precisa de SW. Browser/PWA continua com SW normal
   - Diagnóstico: POST /api/push/fcm-log grava eventos do app no log do container.
 - APK carrega UI do servidor (server.url) — mudanças de JS não exigem reinstalar; só plugin/nativo sim.
