@@ -662,12 +662,27 @@ export default function Party() {
       await ctx.resume?.().catch(() => {}); // WebView pode nascer suspenso — espera rodar de verdade
       const rate = ctx.sampleRate;
       const src = ctx.createMediaStreamSource(stream);
-      const proc = ctx.createScriptProcessor(4096, 1, 1);
       const chunks = [];
-      proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-      src.connect(proc); proc.connect(ctx.destination);
+      // AudioWorklet é o caminho moderno; ScriptProcessor é fallback pra WebView antigo
+      let node;
+      if (ctx.audioWorklet) {
+        try {
+          const code = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('agita-cap',P)`;
+          const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+          await ctx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+          node = new AudioWorkletNode(ctx, 'agita-cap');
+          node.port.onmessage = e => chunks.push(new Float32Array(e.data));
+        } catch { node = null; }
+      }
+      if (!node) {
+        if (typeof ctx.createScriptProcessor !== 'function') throw new Error('audio_api_missing');
+        node = ctx.createScriptProcessor(4096, 1, 1);
+        node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      }
+      src.connect(node); node.connect(ctx.destination);
       await new Promise(r => setTimeout(r, 7000));
-      proc.disconnect(); src.disconnect();
+      node.disconnect(); src.disconnect();
       stream.getTracks().forEach(t => t.stop());
       ctx.close();
       clearInterval(countdown);
@@ -698,7 +713,7 @@ export default function Party() {
         ? '🎧 A IA demorou demais — tenta de novo'
         : e?.message === 'sem_audio'
           ? '🎧 Não captei áudio — confere se o microfone tá liberado'
-          : '🎧 Erro ao identificar — tenta de novo');
+          : '🎧 Erro: ' + String(e?.message || e?.name || e).slice(0, 60));
     }
   }
 
