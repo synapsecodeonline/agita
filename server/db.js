@@ -94,6 +94,13 @@ CREATE TABLE IF NOT EXISTS push_subs (
   auth TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS fcm_tokens (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  platform TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS confirm_requests (
   id TEXT PRIMARY KEY,
   party_id TEXT NOT NULL,

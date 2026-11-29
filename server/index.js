@@ -10,6 +10,7 @@ import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import webpush from 'web-push';
 import Stripe from 'stripe';
+import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, partyName } from './utils.js';
@@ -145,6 +146,39 @@ function sendPushToAll(title, body, url) {
     webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload)
       .catch(() => db.prepare('DELETE FROM push_subs WHERE id=?').run(s.id));
   }
+  sendFcmToAll(title, body, url).catch(() => {});
+}
+
+// ---------- FCM (push nativo do APK → aparece como app "Agita", não Chrome) ----------
+// ativa quando FIREBASE_SERVICE_ACCOUNT_JSON (JSON da service account) ou
+// GOOGLE_APPLICATION_CREDENTIALS (caminho do JSON) está configurado
+let fcmMessaging = null;
+try {
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)) });
+    fcmMessaging = admin.messaging();
+  } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    admin.initializeApp();
+    fcmMessaging = admin.messaging();
+  }
+} catch (e) { console.warn('FCM init falhou:', e.message); }
+
+async function sendFcmToAll(title, body, url) {
+  if (!fcmMessaging) return;
+  const tokens = db.prepare('SELECT token FROM fcm_tokens').all().map(t => t.token);
+  if (!tokens.length) return;
+  const res = await fcmMessaging.sendEachForMulticast({
+    tokens,
+    notification: { title, body },
+    data: { url: url || '/' },
+    android: { priority: 'high', notification: { channelId: 'agita', sound: 'default' } }
+  }).catch(() => null);
+  if (!res) return;
+  res.responses.forEach((r, i) => {
+    const code = r.error?.code;
+    if (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code))
+      db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
+  });
 }
 
 // ---------- auth ----------
@@ -1360,6 +1394,17 @@ app.post('/api/push/subscribe', auth, (req, res) => {
     INSERT INTO push_subs (user_id, endpoint, p256dh, auth) VALUES (?,?,?,?)
     ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth
   `).run(req.user.id, endpoint, keys.p256dh, keys.auth);
+  res.json({ ok: true });
+});
+
+// token FCM do APK (push nativo → aparece como app "Agita")
+app.post('/api/push/fcm', auth, (req, res) => {
+  const { token, platform } = req.body || {};
+  if (!token || typeof token !== 'string' || token.length > 4096) return res.status(400).json({ error: 'token inválido' });
+  db.prepare(`
+    INSERT INTO fcm_tokens (token, user_id, platform, updated_at) VALUES (?,?,?,datetime('now'))
+    ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, platform=excluded.platform, updated_at=datetime('now')
+  `).run(token, req.user.id, platform || null);
   res.json({ ok: true });
 });
 

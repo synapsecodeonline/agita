@@ -154,9 +154,27 @@ async function trySubscribe() {
   return true;
 }
 
+// FCM: token nativo → servidor manda push que aparece como notificação do app "Agita"
+let fcmInit = false;
+function initFcmPush() {
+  if (fcmInit) return;
+  fcmInit = true;
+  import('@capacitor/push-notifications').then(({ PushNotifications }) => {
+    PushNotifications.addListener('registration', async t => {
+      const { Capacitor } = await import('@capacitor/core');
+      api('/push/fcm', { method: 'POST', body: JSON.stringify({ token: t.value, platform: Capacitor.getPlatform() }) }).catch(() => {});
+    });
+    PushNotifications.addListener('registrationError', e => console.warn('fcm registrationError', e));
+    PushNotifications.requestPermissions().then(res => {
+      if (res.receive === 'granted') PushNotifications.register().catch(e => console.warn('fcm register', e));
+    }).catch(() => {});
+  }).catch(() => {});
+}
+
 export async function subscribePush() {
-  // app nativo: usa notificação local do Android (push web não existe em webview)
+  // app nativo: LocalNotifications (avisos locais) + FCM (push do servidor como "Agita")
   if (window.Capacitor?.isNativePlatform?.()) {
+    initFcmPush();
     try {
       const { LocalNotifications } = await import('@capacitor/local-notifications');
       let p = (await LocalNotifications.checkPermissions()).display;
@@ -203,7 +221,7 @@ export async function subscribePush() {
 // silencioso: se a permissão já foi dada, garante que a inscrição está salva no servidor
 // (cobre quem ativou antes de o subscribe funcionar / troca de SW / reinstalação)
 export async function ensurePushSubscription() {
-  if (window.Capacitor?.isNativePlatform?.()) return;
+  if (window.Capacitor?.isNativePlatform?.()) { initFcmPush(); return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
   try { await trySubscribe(); } catch (e) { console.warn('push ensure failed', e); }
