@@ -46,17 +46,21 @@ function lastMsgPreview(m) {
   return prefix + (body.length > 60 ? body.slice(0, 60) + '…' : body);
 }
 
-function Recenter({ pos }) {
+// enquadra todas as festas no mapa; sem festas, centraliza na posição do usuário
+function FitAll({ parties, pos }) {
   const map = useMap();
-  const last = useRef(null);
+  const lastKey = useRef('');
   useEffect(() => {
-    if (!pos) return;
-    if (!last.current) { map.setView(pos, 15); last.current = pos; return; }
-    if (haversineKm(last.current[0], last.current[1], pos[0], pos[1]) > 0.03) {
-      map.panTo(pos, { animate: true });
-      last.current = pos;
+    if (!parties.length) {
+      if (pos) map.setView(pos, 15);
+      return;
     }
-  }, [pos]);
+    const pts = parties.map(p => [p.lat, p.lng]);
+    const key = pts.map(p => p.join(',')).sort().join('|');
+    if (key === lastKey.current) return;
+    lastKey.current = key;
+    map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+  }, [parties, pos]);
   return null;
 }
 
@@ -90,8 +94,8 @@ export default function Home() {
 
   // socket + polling de festas
   const load = () => {
-    const q = pos ? `?lat=${pos[0]}&lng=${pos[1]}` : '';
-    api('/parties' + q).then(r => {
+    // sem lat/lng → servidor devolve TODAS as festas ativas (mapa global)
+    api('/parties').then(r => {
       if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); }
     });
   };
@@ -225,7 +229,7 @@ export default function Home() {
 
       <div className="map-wrap">
         <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 15 : 4} className="map"
-          dragging={false} scrollWheelZoom={false} touchZoom={false} doubleClickZoom={false} boxZoom={false}
+          scrollWheelZoom={false} boxZoom={false}
           attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
@@ -248,7 +252,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {pos && <Recenter pos={pos} />}
+          <FitAll parties={parties} pos={pos} />
         </MapContainer>
       </div>
 
