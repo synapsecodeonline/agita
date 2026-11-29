@@ -621,15 +621,19 @@ function postSystem(party_id, user_id, body) {
   return msg;
 }
 
-// reverse geocode (OSM Nominatim, sem chave): lat/lng → nome do lugar mais próximo
+// reverse geocode (OSM Nominatim, sem chave): lat/lng → lugar mais ESPECÍFICO
+// rua + bairro primeiro (zoom=18 pega nível de via); cai pra bairro/cidade se não houver rua
 async function nearbyPlaceName(lat, lng) {
   try {
     const r = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&accept-language=pt-BR`,
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=pt-BR`,
       { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
     );
     const a = (await r.json())?.address || {};
-    return a.neighbourhood || a.suburb || a.quarter || a.village || a.town || a.city || a.county || null;
+    const road = a.road || a.pedestrian || a.footway || a.path;
+    const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
+    if (road && hood && road !== hood) return `${road}, ${hood}`;
+    return road || hood || a.city || null;
   } catch { return null; }
 }
 
@@ -686,7 +690,7 @@ app.post('/api/checkin', auth, async (req, res) => {
       const place = await nearbyPlaceName(lat, lng);
       const autoName = isPrivate
         ? partyName(ptype, true)
-        : (place ? `${partyType(ptype).label} — Próximo ao ${place}` : partyName(ptype, false));
+        : (place ? `${partyType(ptype).label} — ${place}` : partyName(ptype, false));
       let partyName_ = name || autoName;
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
