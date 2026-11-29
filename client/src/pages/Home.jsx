@@ -99,11 +99,23 @@ export default function Home() {
             return;
           }
           const w = await Geolocation.watchPosition(
-            { enableHighAccuracy: true, timeout: 15000 },
+            { enableHighAccuracy: true, timeout: 20000 },
             (pos, err) => {
               if (cancelled) return;
-              if (pos && !err) { setPos([pos.coords.latitude, pos.coords.longitude]); setGeoErr(''); }
-              else setGeoErr('📍 Ativa a localização do celular pra usar o Agita');
+              if (pos && !err) { setPos([pos.coords.latitude, pos.coords.longitude]); setGeoErr(''); return; }
+              const why = err?.message || 'sem detalhe';
+              console.warn('geo erro:', err);
+              setGeoErr(`📍 ${why} — confere se a localização do celular tá ligada`);
+              // também avisa na barra de notificações (uma vez por sessão)
+              if (isNative && !sessionStorage.getItem('agita_geo_notified')) {
+                sessionStorage.setItem('agita_geo_notified', '1');
+                import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+                  LocalNotifications.schedule({ notifications: [{
+                    id: 999001, title: 'Agita', body: 'Ativa a localização do celular pra usar o Agita',
+                    channelId: 'agita', smallIcon: 'ic_launcher', sound: 'default'
+                  }] }).catch(() => {})
+                ).catch(() => {});
+              }
             }
           );
           cleanup = () => Geolocation.clearWatch({ id: w }).catch(() => {});
