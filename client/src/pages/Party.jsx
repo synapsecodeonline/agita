@@ -215,7 +215,9 @@ export default function Party() {
   const [pinnedMsg, setPinnedMsg] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
-  const [liveFrame, setLiveFrame] = useState(null);
+  const [liveFrame, setLiveFrame] = useState(null); // só p/ saber se tem frame (condicional)
+  const liveFrameRef = useRef(null);  // frame mais recente — atualiza o <img> direto, sem re-render do chat
+  const liveImgRef = useRef(null);
   const [liveOpen, setLiveOpen] = useState(false);
   const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
@@ -334,26 +336,43 @@ export default function Party() {
       rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
     } catch {}
   }
-  // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor
+  // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor.
+  // retenta a cada 4s se a conexão não establishing (offer pode se perder
+  // se o socket ainda não tinha subido quando a live apareceu)
   function startRtcViewer() {
     const l = liveRef.current;
     if (myRtc.current || !l?.by?.id || !navigator.mediaDevices) return;
-    try {
-      const pc = new RTCPeerConnection(RTC_CFG);
-      myRtc.current = pc;
-      pc.addTransceiver('video', { direction: 'recvonly' });
-      pc.addTransceiver('audio', { direction: 'recvonly' });
-      pc.ontrack = e => { const s = e.streams[0]; if (s) setRtcStream(s); };
-      pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: l.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
-      pc.onconnectionstatechange = () => {
-        if (['failed', 'closed'].includes(pc.connectionState)) setRtcStream(null);
-      };
-      pc.createOffer().then(async o => {
-        await pc.setLocalDescription(o);
-        addIce(pc, null);
-        rtcEmit({ to: l.by.id, type: 'offer', sdp: pc.localDescription.sdp });
-      }).catch(() => {});
-    } catch {}
+    let tries = 0;
+    const attempt = () => {
+      const lv = liveRef.current;
+      if (myRtc.current || !lv || lv.is_me || !lv.by?.id) return;
+      try {
+        const pc = new RTCPeerConnection(RTC_CFG);
+        myRtc.current = pc;
+        pc.addTransceiver('video', { direction: 'recvonly' });
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+        pc.ontrack = e => { const s = e.streams[0]; if (s) setRtcStream(s); };
+        pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
+        pc.onconnectionstatechange = () => {
+          if (['failed', 'closed'].includes(pc.connectionState)) {
+            setRtcStream(null);
+            if (myRtc.current === pc) myRtc.current = null;
+          }
+        };
+        pc.createOffer().then(async o => {
+          await pc.setLocalDescription(o);
+          addIce(pc, null);
+          rtcEmit({ to: lv.by.id, type: 'offer', sdp: pc.localDescription.sdp });
+        }).catch(() => {});
+        setTimeout(() => {
+          if (myRtc.current === pc && ['new', 'connecting'].includes(pc.connectionState) && ++tries < 5) {
+            pc.close(); myRtc.current = null;
+            attempt();
+          }
+        }, 4000);
+      } catch {}
+    };
+    attempt();
   }
   function stopRtcViewer() {
     myRtc.current?.close();
@@ -373,7 +392,7 @@ export default function Party() {
   async function stopLive() {
     stopLiveLocal();
     await api('/parties/' + id + '/live/stop', { method: 'POST', body: '{}' }).catch(() => {});
-    setLive(null); setLiveFrame(null);
+    setLive(null); setLiveFrame(null); liveFrameRef.current = null;
     loadParty(pos?.lat, pos?.lng);
   }
   useEffect(() => () => stopLiveLocal(), []);
@@ -702,7 +721,7 @@ export default function Party() {
         setIsMediator(!!r.data.is_mediator);
         setPinnedMsg(r.data.pinned_message || null);
         setLive(r.data.live || null);
-        if (r.data.live?.frame) setLiveFrame(r.data.live.frame);
+        if (r.data.live?.frame) { liveFrameRef.current = r.data.live.frame; setLiveFrame(r.data.live.frame); }
         setConfirmReqs(r.data.confirm_reqs || []);
         setDistance(r.data.distance_m);
         // auto check-in: dentro do raio e festa ativa → presença confirmada sozinha
@@ -836,11 +855,14 @@ export default function Party() {
     socket.on('party:live_state', d => {
       if (d.party_id !== id) return;
       setLive(prev => d.live_by ? { ...(prev || {}), by: { id: d.live_by }, is_me: d.live_by === user?.id } : null);
-      if (!d.live_by) setLiveFrame(null);
+      if (!d.live_by) { setLiveFrame(null); liveFrameRef.current = null; }
       loadParty(pos?.lat, pos?.lng);
     });
     socket.on('party:live_frame', d => {
-      if (d.party_id === id) setLiveFrame(d.data);
+      if (d.party_id !== id) return;
+      liveFrameRef.current = d.data;
+      setLiveFrame(prev => prev ? prev : d.data); // 1 render só na transição null→frame
+      if (liveImgRef.current) liveImgRef.current.src = d.data; // resto vai direto pro DOM
     });
     socket.on('live:rtc', d => {
       if (d.party_id !== id || d.to !== user?.id) return;
@@ -1342,7 +1364,7 @@ export default function Party() {
           <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle">{liveOpen ? '▾' : '▸'}</span>
+            <span className="live-toggle">{rtcStream ? '⚡' : '📡'} {liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
                 e.stopPropagation();
@@ -1356,7 +1378,7 @@ export default function Party() {
               ? <video ref={rtcVideoRef} autoPlay playsInline className="live-frame" muted={rtcMuted}
                   onClick={e => { e.target.muted = !e.target.muted; setRtcMuted(e.target.muted); }} />
               : liveFrame
-                ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
+                ? <img ref={el => { liveImgRef.current = el; if (el && liveFrameRef.current) el.src = liveFrameRef.current; }} src={liveFrame} alt="ao vivo" className="live-frame" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>
           )}
         </div>
