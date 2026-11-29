@@ -1154,8 +1154,9 @@ export default function Party() {
                 : p.presence === 'far' ? '#f43f5e' : null)
               : null;
             return (
-              <span key={p.id} className={`people-chip clickable ${p.id === user?.id ? 'me' : ''}`}
-                style={presColor ? { borderColor: presColor, borderWidth: 2 } : {}}
+              <span key={p.id} className="people-chip clickable"
+                style={presColor ? { borderColor: presColor, borderWidth: 2 }
+                  : p.id === user?.id ? { borderColor: 'transparent' } : {}}
                 title={p.id === user?.id ? 'Esse é você' : 'Toca pra opções'}
                 onClick={() => {
                   if (p.id === user?.id) return flash('😉 Esse é você');
@@ -1175,7 +1176,7 @@ export default function Party() {
                   {!!p.is_mediator && ' 👑'}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
-                {p.dist_m != null && (
+                {p.id !== user?.id && p.dist_m != null && (
                   <span className="chip-dist">{p.dist_m < 1000 ? `${p.dist_m}m` : `${(p.dist_m / 1000).toFixed(1).replace('.', ',')}km`}</span>
                 )}
               </span>
