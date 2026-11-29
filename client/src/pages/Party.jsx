@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, getToken, timeoutSignal, getInstallId } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -231,21 +231,40 @@ export default function Party() {
   const [isMediator, setIsMediator] = useState(false);
   const [pinnedMsg, setPinnedMsg] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState(null);
+  const [menuAnchor, setMenuAnchor] = useState(null);
   const menuBtnRef = useRef(null);
+  const menuRef = useRef(null);
   function toggleMenu() {
     if (menuOpen) { setMenuOpen(false); return; }
     const r = menuBtnRef.current?.getBoundingClientRect();
-    if (!r) { setMenuOpen(true); return; }
-    const GAP = 8, EDGE = 12, EST_H = 340;
-    const spaceBelow = window.innerHeight - r.bottom - EDGE;
-    const spaceAbove = r.top - EDGE;
-    const openUp = spaceBelow < Math.min(EST_H, 300) && spaceAbove > spaceBelow;
-    setMenuPos(openUp
-      ? { bottom: window.innerHeight - r.top + GAP, right: window.innerWidth - r.right, maxHeight: spaceAbove - GAP, top: undefined }
-      : { top: r.bottom + GAP, right: window.innerWidth - r.right, maxHeight: spaceBelow - GAP, bottom: undefined });
+    setMenuAnchor(r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null);
     setMenuOpen(true);
   }
+  // posiciona o menu DEPOIS de renderizar, medindo o tamanho real —
+  // assim ele sempre fica inteiro dentro da tela, nunca corta
+  useLayoutEffect(() => {
+    if (!menuOpen || !menuAnchor || !menuRef.current) return;
+    const el = menuRef.current;
+    const GAP = 8, EDGE = 8;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    el.style.maxHeight = 'none'; // mede a altura total antes de limitar
+    const h = el.offsetHeight;
+    const spaceBelow = vh - menuAnchor.bottom - EDGE;
+    const spaceAbove = menuAnchor.top - EDGE;
+    const openUp = spaceBelow < h + GAP && spaceAbove > spaceBelow;
+    const availH = Math.max(140, (openUp ? spaceAbove : spaceBelow) - GAP);
+    const shownH = Math.min(h, availH);
+    el.style.maxHeight = availH + 'px';
+    let top = openUp ? menuAnchor.top - GAP - shownH : menuAnchor.bottom + GAP;
+    top = Math.max(EDGE, Math.min(top, vh - EDGE - shownH));
+    const w = el.offsetWidth;
+    let left = menuAnchor.right - w;
+    left = Math.max(EDGE, Math.min(left, vw - EDGE - w));
+    el.style.top = top + 'px';
+    el.style.left = left + 'px';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+  }, [menuOpen, menuAnchor]);
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
   const [liveFrame, setLiveFrame] = useState(null); // só p/ saber se tem frame (condicional)
   const liveFrameRef = useRef(null);  // frame mais recente — atualiza o <img> direto, sem re-render do chat
@@ -1449,13 +1468,10 @@ export default function Party() {
         <div className="party-actions">
           <div className="menu-wrap">
             <button className="btn-mini ghost" ref={menuBtnRef} onClick={toggleMenu} title="Opções"><Icon name="gear" size={20} /></button>
-            {menuOpen && menuPos && (
+            {menuOpen && (
               <>
                 <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
-                <div className="party-menu" style={{
-                  top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right,
-                  maxHeight: menuPos.maxHeight
-                }}>
+                <div className="party-menu" ref={menuRef}>
                   {active && !!user?.is_anon && (
                     <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
                   )}
