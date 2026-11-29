@@ -849,7 +849,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   if (!here) return res.status(403).json({ error: 'presença necessária' });
   if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
   const now = Date.now();
-  if (now - (recognizeLast.get(req.user.id) || 0) < 90_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
+  if (now - (recognizeLast.get(req.user.id) || 0) < 30_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
   recognizeLast.set(req.user.id, now);
   const audio = String(req.body?.audio || '');
   if (!audio || audio.length > 9_000_000) return res.status(400).json({ error: 'áudio inválido' });
