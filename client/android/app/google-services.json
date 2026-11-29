@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "467373428192",
+    "project_id": "agita-4f3f5",
+    "storage_bucket": "agita-4f3f5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:467373428192:android:8cf06d3edbcd293f1f6f85",
+        "android_client_info": {
+          "package_name": "com.agita.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6jN6xMZlaJJrNLgCEybaEYA46zCPC85o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

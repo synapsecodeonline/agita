@@ -3,3 +3,4 @@ dist/
 *.log
 .env
 prints/
+client/android/app/*firebase-adminsdk*.json
