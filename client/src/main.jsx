@@ -31,7 +31,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 // SW desatualizado servia o app VELHO do precache (deploys não apareciam).
 // Registra sempre e, quando um SW novo assume, recarrega 1x pra pegar a versão certa.
-if ('serviceWorker' in navigator) {
+// NO APP NATIVO (APK) não registra SW nenhum: o WebView servia o precache velho
+// e o app abria sempre a versão antiga. Push no APK vai por FCM, não por SW.
+const isNativeApp = !!window.Capacitor?.isNativePlatform?.();
+if (isNativeApp && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations()
+    .then((rs) => rs.forEach((r) => r.unregister()))
+    .catch(() => {});
+} else if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller; // update de SW ≠ primeira instalação
   navigator.serviceWorker.register('/sw.js').catch(() => {});
   let swReloaded = sessionStorage.getItem('agita_sw_reload');
