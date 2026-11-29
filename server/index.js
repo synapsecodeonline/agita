@@ -1347,11 +1347,10 @@ function notifyNearby(party_id, user_id, lat, lng, io) {
   `).all(party_id, user_id, me?.device_id || null, me?.device_id || null);
   for (const o of others) {
     // mesmo APARELHO nunca se alerta: install_id idêntico = mesma instalação do app
-    // (device_id rotaciona no logout e difere entre PWA/browser — install_id não)
+    // (device_id rotaciona no logout e difere entre PWA/browser — install_id não).
+    // Fora isso, QUALQUER conta diferente alerta — mesmo nome, mesma pessoa:
+    // pro sistema são participantes distintos e o usuário quer saber
     if (myInstall && o.install_id === myInstall) continue;
-    // mesma pessoa em OUTRO aparelho/conta: nome de exibição idêntico
-    // (a pessoa escolhe o próprio apelido — nomes iguais = quase sempre é ela mesma)
-    if (me?.display_name && o.display_name?.trim().toLowerCase() === me.display_name.trim().toLowerCase()) continue;
     const d = haversineM(lat, lng, o.lat, o.lng);
     if (d > 100) continue;
     const key = party_id + '|' + [user_id, o.user_id].sort().join('|');
