@@ -2,8 +2,10 @@
 
 > App de rede social para descobrir festas de música eletrônica **ao vivo**, sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, modo anônimo + login.
 >
-> **Status**: conceito validado em conversa, ainda não implementado.
-> **Última atualização**: 27/11/2026
+> **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, Docker + ngrok).
+> Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
+> Node/Express/SQLite/Socket.IO — detalhes e estado atual em `CHECKPOINT.md`.
+> **Última atualização**: 29/11/2026
 
 ---
 
@@ -117,28 +119,43 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ## 4. Funcionalidades
 
-### MVP (v1)
+### MVP (v1) — ✅ IMPLEMENTADO
 
-- [ ] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
-- [ ] Modo anônimo: **só lê e reage** (reage com emoji, vê mapa); postar exige login — mitiga spam/moderação
-- [ ] Check-in por geolocalização (botão "tô nessa festa" + confirmação de raio)
-- [ ] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
-- [ ] Push notification → deep link direto no chat da festa
-- [ ] Chat persistente por festa (texto + foto), salas de sistema automáticas
-- [ ] Mapa "semáforo": festas live num raio, com contagem de pessoas
-- [ ] Fim de festa → snapshot automático: duração, pico de pessoas, msgs, fotos top
-- [ ] Histórico: festa arquivada acessível pra sempre (busca por data/local)
+- [x] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
+- [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
+- [x] Check-in por geolocalização automático por GPS (raio da festa, heartbeat 60s, kick geo, expiração 45min)
+- [x] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
+- [x] Push notification → deep link direto no chat da festa (Web Push VAPID + APK nativo)
+- [x] Chat persistente por festa (texto + foto + voz + enquetes + ponto de encontro + reações + responder + fixar)
+- [x] Mapa "semáforo": festas live num raio, com contagem de pessoas
+- [x] Fim de festa → snapshot automático e vai pro **Arquivo**
+- [x] Histórico: festa arquivada acessível pra sempre
+- [x] **Live de câmera ao vivo** (além do PRD original): WebRTC P2P mesh,
+  ~30fps com áudio, fallback JPEG, preview local, virar câmera, card recolhível
+- [x] **Alerta de proximidade**: 2 participantes a ≤100m → aviso só pros dois
+  + chime sonoro exclusivo
+- [x] **Presença por participante**: borda verde/amarela/vermelha + distância
+  real em metros nos chips do painel de participantes
 
-### v2
+### v2 — parcialmente implementado
 
+- [x] "Agora tocando": botão 🎧 grava ~7s do mic → **Gemini** reconhece → posta
+  no chat e atualiza "Tocando agora" (cooldown 90s/usuário)
+- [x] "Cheguei" / ETA coordination: mensagem `eta` ("🚗 Tô a caminho", borda azul)
+  liberada até pra quem tá fora do raio; bloqueio de chat longe do raio
+- [x] Enquetes: criação + votação + **enquetes automáticas** a cada ~15min em
+  festa LIVE com 2+ pessoas
+- [x] 🎲 Dado: mensagens adultas + perguntas sobre set/DJ/estrutura
+  (Gemini ou 33 templates locais)
+- [x] Paquera: card do participante com frase adulta aleatória + confirmação
+  de encontro (request/accept)
 - [ ] Wi-Fi SSID detection (sinal forte)
-- [ ] "Agora tocando" por microfone/fingerprint
 - [ ] Sub-chats por tribo ("quem curte techno aqui?")
 - [ ] Modo undercover: festa só visível pra convidados/marcados
 - [ ] Tracklist colaborativa por voto
 - [ ] Lost & found dedicado por festa
 - [ ] Ride-share board (oferecer/pegar carona com ETA)
-- [ ] "Cheguei" / ETA coordination no chat
+- [ ] Live em grupo grande: mesh P2P degrada com muitos viewers — avaliar SFU
 
 ### v3 (monetização)
 
@@ -199,7 +216,19 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - [x] **Cidade**: Brasília (launch)
 - [x] **Nome**: **Agita** — ⚠️ CONFLITO POTENCIAL: existe "Agitaí" (app brasileiro de contratação de artistas/eventos, de Curitiba) e "Agita Palco". "Agita" exato parece livre, mas avaliar marca antes de publicar. Alternativas: Agitaê, Agitando
 - [ ] Conta de dev Apple ($99/ano) e Google Play ($25) — necessário só quando for pras lojas
-- [ ] Push real (Web Push) exige HTTPS — em teste local usar Tailscale serve ou aceitar notificação in-app
+- [x] **Deploy**: Docker local + **ngrok** (`slicer-rebel-catering.ngrok-free.dev`) porta 3100;
+  APK Android via **Capacitor** (não React Native — ver CHECKPOINT.md)
+- [x] **Push**: Web Push VAPID funcionando (chaves persistidas no volume);
+  APK usa plugin nativo de permissão de microfone
+
+## 9.2 O que foi implementado ALÉM do PRD original
+
+- **Live de vídeo ao vivo** dentro do chat da festa (WebRTC P2P — ver CHECKPOINT.md)
+- **Identificar música** 🎧: microfone → Gemini → posta no chat
+- **🎲 Dado**, **paquera** com frases adultas, **confirmação de encontro**
+- **Presença granular**: distância real e status (na festa/perto/longe) por participante
+- **Alerta de proximidade** a 100m entre participantes, com som exclusivo
+- **Enquetes automáticas** do sistema a cada ~15min
 
 ## 9.1 Direção de design
 

@@ -6,10 +6,12 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 
 ## Stack
 
-- **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável
+- **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável + **APK Android via Capacitor**
+- **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG
 - **Backend**: Node.js + Express + Socket.IO + SQLite (better-sqlite3)
-- **Push**: Web Push (VAPID) — requer HTTPS pra funcionar de verdade
-- **Deploy**: Docker (container único)
+- **IA**: Gemini (identificar música 🎧, dado 🎲, enquetes)
+- **Push**: Web Push (VAPID) + push nativo no APK — chaves persistidas no volume Docker
+- **Deploy**: Docker (container único) + ngrok → `https://slicer-rebel-catering.ngrok-free.dev` (porta 3100)
 
 ## Rodar com Docker (recomendado)
 
@@ -18,7 +20,7 @@ cd festa-app
 docker compose up --build
 ```
 
-Abre em `http://localhost:3000`. No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3000`.
+Abre em `http://localhost:3100` (em produção o ngrok aponta pra cá). No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3100`.
 
 ## Rodar em dev (sem Docker)
 
@@ -32,20 +34,21 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 
 ## Como funciona o MVP
 
-1. **Check-in**: usuário toca "Tô agitando aqui" → app pega GPS → cria/entra numa festa próxima (raio ~500m)
-2. **Detecção**: a cada 30s o motor conta pessoas com sinal nos últimos 45min. ≥4 pessoas em horário noturno → festa vira **LIVE**
-3. **Push**: festa LIVE dispara Web Push pra todos inscritos (precisa HTTPS — em teste local ver limitações abaixo)
+1. **Check-in**: automático por GPS — dentro do raio da festa o app se registra sozinho (heartbeat a cada 60s; fora do raio só dá pra mandar "🚗 Tô a caminho")
+2. **Detecção**: o motor conta pessoas com sinal nos últimos 45min. Massa crítica em horário noturno → festa vira **LIVE**
+3. **Push**: festa LIVE dispara Web Push pra todos inscritos + notificação quando alguém chega a 100m de você
 4. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre
-5. **Snapshot**: festa encerrada gera resumo automático (duração, pico, msgs) e vai pro **Arquivo**
+5. **Live de vídeo**: um participante transmite a câmera; viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback
+6. **Presença**: cada chip do painel mostra distância real e borda por proximidade (verde=na festa, amarela=perto, vermelha=longe)
+7. **Snapshot**: festa encerrada gera resumo automático e vai pro **Arquivo**
 
 ## Testar no celular
 
-- Mesmo Wi-Fi: `http://IP-DO-PC:3000` (descubra com `ipconfig`)
-- Permita geolocalização no navegador
-- Para **push real**: precisa de HTTPS. Opções:
-  - `tailscale serve` (você já tem Tailscale!) expõe com HTTPS válido
-  - Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:3000`)
-  - Em HTTP puro, o app funciona normal — só as notificações push não disparam (o toast in-app continua)
+- Mesmo Wi-Fi: `http://IP-DO-PC:3100` (descubra com `ipconfig`)
+- Permita geolocalização + câmera/microfone no navegador
+- Para **push real**: precisa de HTTPS. Em produção o ngrok já fornece —
+  em HTTP puro o app funciona normal, só as notificações push não disparam
+  (o toast in-app continua)
 
 ## Testar sozinho (festa vira LIVE com 1 pessoa)
 
@@ -74,8 +77,8 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 │   └── utils.js         # geo (haversine), janela noturna
 └── client/
     └── src/
-        ├── pages/       # Home (mapa), Party (chat), Archive
-        ├── components/  # AuthModal
+        ├── pages/       # Home (mapa), Party (chat + live WebRTC), Archive, Premium
+        ├── components/  # AuthModal, Icons
         └── api.js       # cliente HTTP + auth token
 ```
 
@@ -110,9 +113,9 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 | Recurso | 🎭 Anônimo | ✅ Com conta |
 |---|---|---|
 | Ler festas, mapa, arquivo | ✔ | ✔ |
-| Chat, fotos, reações, responder | ✔ (10 msgs/min) | ✔ (30/min) |
+| Chat texto, reações, responder, paquera, dado 🎲 | ✔ | ✔ |
+| Foto, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ |
 | Check-in, "tô aqui", embora, ETA, votar estilo, enquetes (votar) | ✔ | ✔ |
-| Criar enquete | ✖ | ✔ |
-| Definir capa | ✖ | ✔ |
-| Marcar "agora tocando" | ✖ | ✔ |
+| Criar enquete, definir capa, "agora tocando" 🎧 | ✖ | ✔ |
+| Live de vídeo (transmitir/assistir) | ✔ | ✔ |
 | Festa secreta | ✖ | premium |
