@@ -356,17 +356,18 @@ export default function Party() {
       await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
       const tracks = liveStream.current?.getTracks() || [];
       pc.getTransceivers().forEach(tr => {
-        const track = tracks.find(t => t.kind === tr.kind);
+        const kind = tr.receiver.track?.kind || tr.kind; // WebView antigo: kind do transceiver pode ser undefined
+        const track = tracks.find(t => t.kind === kind);
         tr.direction = track ? 'sendonly' : 'inactive';
         if (track) {
           tr.sender.replaceTrack(track).catch(() => {});
-          if (track.kind === 'video') preferH264(tr);
+          if (kind === 'video') preferH264(tr);
         }
       });
       await pc.setLocalDescription(await pc.createAnswer());
       addIce(pc, null); // flush de candidatos enfileirados
       rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
-      const dirs = pc.getTransceivers().map(t => `${t.kind}:${t.direction}/${t.currentDirection}`).join(' ');
+      const dirs = pc.getTransceivers().map(t => `${t.receiver.track?.kind || t.kind}:${t.direction}/${t.currentDirection}`).join(' ');
       socketRef.current?.emit('live:rtc_diag', { party_id: id, state: 'answer-sent dirs=' + dirs });
     } catch {}
   }
