@@ -1133,7 +1133,7 @@ export default function Party() {
         <>
           <button className="people-toggle" onClick={() => setPeopleOpen(o => !o)}>
             <span className="people-toggle-face">
-              {peopleList.slice(0, 4).map(p => (
+              {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).slice(0, 4).map(p => (
                 <span key={p.id} className="people-toggle-ava">
                   {p.photo_url
                     ? <img src={p.photo_url} alt="" referrerPolicy="no-referrer" />
