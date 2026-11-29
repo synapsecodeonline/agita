@@ -231,7 +231,7 @@ export default function Party() {
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
   const viewerStream = useRef(null);    // MediaStream montada track a track (replaceTrack não preenche e.streams)
   const [rtcStream, setRtcStream] = useState(null);
-  const [rtcMuted, setRtcMuted] = useState(false);
+  const [rtcMuted, setRtcMuted] = useState(true); // começa mudo: autoplay só é liberado sem som (WebView/iOS)
   const [rtcState, setRtcState] = useState('');
   const [rtcDiag, setRtcDiag] = useState(''); // diagnóstico visível quando RTC falha
   const rtcVideoRef = useRef(null);
@@ -443,7 +443,7 @@ export default function Party() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live?.by?.id, live?.is_me]);
   useEffect(() => {
-    if (rtcVideoRef.current && rtcStream) rtcVideoRef.current.srcObject = rtcStream;
+    if (rtcVideoRef.current && rtcStream) { rtcVideoRef.current.srcObject = rtcStream; rtcVideoRef.current.play().catch(() => {}); }
   }, [rtcStream]);
   useEffect(() => () => { stopRtcViewer(); rtcPeers.current.forEach(pc => pc.close()); rtcPeers.current.clear(); }, []);
   async function stopLive() {
