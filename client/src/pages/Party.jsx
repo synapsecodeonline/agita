@@ -1340,13 +1340,30 @@ export default function Party() {
   const active = party.status !== 'ENDED' && party.status !== 'ARCHIVED';
   const chatLocked = !!party.chat_locked;
   const tooFar = pos && distance !== null && distance > (party.radius_m + 200) && !youHere;
-  const canPost = active && !chatLocked && youHere && !tooFar;
+  const canPost = active && !chatLocked && (youHere || tooFar);
 
   const reactionsByTarget = {};
   messages.filter(m => m.kind === 'reaction').forEach(m => {
     (reactionsByTarget[m.ref_id] ||= []).push(m);
   });
   const visibleMessages = messages.filter(m => m.kind !== 'reaction');
+
+  // chips com contagem das reações — renderiza em TODO tipo de mensagem
+  function reactionChips(m) {
+    const reacts = reactionsByTarget[m.id] || [];
+    const grouped = {};
+    reacts.forEach(r => { grouped[r.body] = (grouped[r.body] || 0) + 1; });
+    if (!Object.keys(grouped).length) return null;
+    return (
+      <div className="reactions">
+        {Object.entries(grouped).map(([emoji, count]) => (
+          <button key={emoji} className="reaction-chip" onClick={e => { e.stopPropagation(); react(emoji, m.id); }}>
+            {emoji} {count > 1 && count}
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   // fileira de reações rápidas em toda mensagem — um toque e pronto
   function quickReacts(m) {
@@ -1496,7 +1513,7 @@ export default function Party() {
                 onClick={() => {
                   if (p.id === user?.id) return flash('😉 Esse é você');
                   if (!active) return flash('A festa já encerrou');
-                  if (!youHere) return flash('📍 Só entra no chat quem tá na festa — chega mais perto da localização');
+                  if (!youHere && !tooFar) return flash('📍 Ativa a localização pra entrar no chat');
                   setPersonMenu(p);
                 }}>
                 <span className="chip-face">
@@ -1623,9 +1640,6 @@ export default function Party() {
             return <div key={m.id} className="msg-system">{m.body}</div>;
           }
           if (m.kind === 'poll') {
-            const reacts = reactionsByTarget[m.id] || [];
-            const grouped = {};
-            reacts.forEach(r => { grouped[r.body] = (grouped[r.body] || 0) + 1; });
             return (
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
@@ -1637,7 +1651,7 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
                 {m.user_id === user?.id && (
                   <button className="msg-del" onClick={ev => { ev.stopPropagation(); del(m); }}>✕</button>
                 )}
@@ -1656,7 +1670,7 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
               </div>
             );
           }
@@ -1686,7 +1700,7 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
               </div>
             );
           }
@@ -1702,7 +1716,7 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
               </div>
             );
           }
@@ -1723,7 +1737,7 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
               </div>
             );
           }
@@ -1751,14 +1765,11 @@ export default function Party() {
                     {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                {quickReacts(m)}
+                {reactionChips(m)}{quickReacts(m)}
               </div>
             );
           }
           const isPhoto = m.kind === 'photo';
-          const reacts = reactionsByTarget[m.id] || [];
-          const grouped = {};
-          reacts.forEach(r => { grouped[r.body] = (grouped[r.body] || 0) + 1; });
           return (
             <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isPhoto ? 'photo' : ''}`}>
@@ -1783,16 +1794,7 @@ export default function Party() {
                   {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              {Object.keys(grouped).length > 0 && (
-                <div className="reactions">
-                  {Object.entries(grouped).map(([emoji, count]) => (
-                    <button key={emoji} className="reaction-chip" onClick={e => { e.stopPropagation(); react(emoji, m.id); }}>
-                      {emoji} {count > 1 && count}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {quickReacts(m)}
+              {reactionChips(m)}{quickReacts(m)}
               {reactTo === m.id && (
                 <div className="react-picker">
                   {REACTIONS.map(e => (
@@ -1825,7 +1827,7 @@ export default function Party() {
 
       {tooFar && (
         <div className="chat-notice geo">
-          📍 Você tá a {(distance / 1000).toFixed(1)} km dessa festa — chegue mais perto pra participar do chat
+          📍 Você tá a {(distance / 1000).toFixed(1)} km dessa festa — o chat tá liberado mesmo de longe
         </div>
       )}
       {chatLocked && (

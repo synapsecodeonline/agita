@@ -972,11 +972,8 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
-  // 'eta' ("tô a caminho") é o único tipo permitido pra quem tá longe da festa
-  if (['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'voice'].includes(kind)) {
-    const present = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
-    if (!present) return res.status(403).json({ error: 'Confirma presença na festa pra participar do chat', presence: true });
-  }
+  // chat liberado pra quem tá fora do raio também — a única mensagem especial
+  // continua sendo 'eta' ("tô a caminho"), mas texto/foto/voz/etc valem pra todos
   // modo anônimo: recursos limitados — sem foto nem ponto de encontro
   if (req.user.is_anon && ['photo', 'meetup', 'voice'].includes(kind))
     return res.status(403).json({ error: 'Modo anônimo: cria uma conta pra fotos, áudio e ponto de encontro', login: true });
