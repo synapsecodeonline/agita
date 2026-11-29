@@ -972,8 +972,13 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
-  // chat liberado pra quem tá fora do raio também — a única mensagem especial
-  // continua sendo 'eta' ("tô a caminho"), mas texto/foto/voz/etc valem pra todos
+  // chat de longe: sem check-in fresco só vale texto/reply/eta/prompt/reaction.
+  // foto, voz, enquete, ponto de encontro e paquera exigem presença física.
+  // from_far marca a mensagem pra UI mostrar o selo "fora".
+  const present = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+  const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
+  if (!present && !FAR_OK.includes(kind))
+    return res.status(403).json({ error: '📍 Isso só quem tá na festa pode mandar', presence: true });
   // modo anônimo: recursos limitados — sem foto nem ponto de encontro
   if (req.user.is_anon && ['photo', 'meetup', 'voice'].includes(kind))
     return res.status(403).json({ error: 'Modo anônimo: cria uma conta pra fotos, áudio e ponto de encontro', login: true });
@@ -1036,8 +1041,8 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     return res.status(403).json({ error: 'Cria uma conta pra fazer enquetes', login: true });
 
   const finalKind = kind;
-  const r = db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id) VALUES (?,?,?,?,?)')
-    .run(party.id, req.user.id, finalBody, finalKind, ref_id || null);
+  const r = db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far) VALUES (?,?,?,?,?,?)')
+    .run(party.id, req.user.id, finalBody, finalKind, ref_id || null, present ? 0 : 1);
   const msg = db.prepare(`
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?

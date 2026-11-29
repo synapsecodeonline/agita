@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS snapshots (
 // ---------- migrações leves ----------
 const msgCols = db.prepare('PRAGMA table_info(messages)').all().map(c => c.name);
 if (!msgCols.includes('ref_id')) db.exec('ALTER TABLE messages ADD COLUMN ref_id INTEGER');
+if (!msgCols.includes('from_far')) db.exec('ALTER TABLE messages ADD COLUMN from_far INTEGER NOT NULL DEFAULT 0');
 
 const partyCols = db.prepare('PRAGMA table_info(parties)').all().map(c => c.name);
 if (!partyCols.includes('flag_count')) db.exec('ALTER TABLE parties ADD COLUMN flag_count INTEGER NOT NULL DEFAULT 0');

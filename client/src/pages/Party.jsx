@@ -1135,7 +1135,7 @@ export default function Party() {
   }
 
   async function sendEta(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     const body = text.trim() || 'Tô a caminho — já já chego 💨';
     const res = await api(`/parties/${id}/messages`, {
       method: 'POST', body: JSON.stringify({ body, kind: 'eta' })
@@ -1644,7 +1644,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   {renderPoll(m)}
                   <span className="msg-time">
@@ -1663,7 +1663,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className="msg prompt-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="msg-body">{m.body}</span>
                   <span className="msg-time">
@@ -1683,7 +1683,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className="msg meetup-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <a className="meetup-card" href={`https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`} target="_blank" rel="noreferrer"
                     onClick={ev => { ev.stopPropagation(); ev.preventDefault(); openExternal(ev.currentTarget.href); }}>
@@ -1709,7 +1709,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="msg-body">🚗 {m.body}</span>
                   <span className="msg-time">
@@ -1728,7 +1728,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="flirt-body">
                     😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
@@ -1749,7 +1749,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   {src ? (
                     <span className="voice-body">
@@ -1774,7 +1774,7 @@ export default function Party() {
             <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isPhoto ? 'photo' : ''}`}>
                 {!isPhoto && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                  {msgAvatar(m)}{m.display_name || 'Alguém'}
+                  {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                 </span>}
                 {isPhoto
                   ? <img className="msg-img" src={m.body} alt="foto da festa" loading="lazy" />
@@ -1861,7 +1861,7 @@ export default function Party() {
         </form>
       )}
 
-      {canPost && showPoll && (
+      {canPost && youHere && showPoll && (
         <form className="poll-form" onSubmit={createPoll}>
           <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pergunta da enquete..." maxLength={140} />
           {pollOpts.map((o, i) => (
@@ -1899,30 +1899,35 @@ export default function Party() {
         <div className="attach-row">
           {user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra mandar fotos"><Icon name="photo" />🔒</button>
-          ) : (
+          ) : youHere ? (
             <>
               <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
-          )}
-          {active && (
+          ) : null}
+          {active && youHere && (
             live?.is_me
               ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
               : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
           )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
-          <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
+          {!youHere && (
+            <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
+          )}
+          {youHere && (
+            <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
+          )}
           {user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>
-          ) : (
+          ) : youHere ? (
             <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
-          )}
+          ) : null}
           {user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra marcar ponto de encontro"><Icon name="pin" />🔒</button>
-          ) : (
+          ) : youHere ? (
             <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
-          )}
+          ) : null}
         </div>
         <div className="input-row">
           <input
@@ -2013,14 +2018,17 @@ export default function Party() {
                 ? '📸 Essa pessoa tem foto — cria uma conta pra ver'
                 : 'Participante da festa'}
             </p>
-            <div className="confirm-actions">
-              <button className="btn-secondary" onClick={() => sendFlirt(personMenu)}>
-                😘 Paquerar
-              </button>
-              <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
-                🛡️ Pedir confirmação de encontro
-              </button>
-            </div>
+            {youHere && (
+              <div className="confirm-actions">
+                <button className="btn-secondary" onClick={() => sendFlirt(personMenu)}>
+                  😘 Paquerar
+                </button>
+                <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
+                  🛡️ Pedir confirmação de encontro
+                </button>
+              </div>
+            )}
+            {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá na festa</p>}
           </div>
         </div>
       )}
