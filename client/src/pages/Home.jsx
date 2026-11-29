@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, subscribePush, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
+import { api, subscribePush, ensurePushSubscription, getInstallId } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -82,86 +82,15 @@ export default function Home() {
   const typeInfo = (t) => partyTypes[t] || { label: 'Festinha', icon: '🎉' };
 
   // geolocalização — watch contínuo mantém o ponto atualizado
-  // nativo usa o plugin Capacitor (permissão nativa de verdade); web usa navigator.geolocation
   const [geoRetry, setGeoRetry] = useState(0);
   useEffect(() => {
-    let cancelled = false;
-    let cleanup = null;
-    const isNative = !!window.Capacitor?.isNativePlatform?.();
-    (async () => {
-      if (isNative) {
-        try {
-          const { Geolocation } = await import('@capacitor/geolocation');
-          let perm = (await Geolocation.checkPermissions()).location;
-          if (perm !== 'granted') {
-            // no 1º boot a promessa do pedido pode NUNCA resolver (diálogo cedo demais)
-            // — corre com timeout e re-checa: se o usuário já tinha liberado, segue
-            const req = await Promise.race([
-              requestNativeGeoPermission(),
-              new Promise(r => setTimeout(() => r('timeout'), 10000))
-            ]);
-            perm = req === 'timeout' ? (await Geolocation.checkPermissions()).location : req;
-          }
-          if (perm !== 'granted') {
-            if (!cancelled) setGeoErr('📍 Libera a localização do Agita nas configurações do celular');
-            return;
-          }
-          // fallback: se o plugin não devolver nada em 15s, tenta o GPS do WebView
-          const webFallback = setTimeout(() => {
-            if (cancelled || got) return;
-            if (navigator.geolocation) navigator.geolocation.getCurrentPosition(
-              p => { if (!cancelled && !got) { got = true; setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); clearInterval(iv); } },
-              () => {}, { timeout: 10000 }
-            );
-          }, 15000);
-          // tenta até conseguir: primeiro boot do APK falha de forma transitória
-          // (GPS ainda inicializando) — retenta a cada 6s até vir posição
-          let got = false;
-          const apply = c => {
-            if (!cancelled && c) { got = true; setPos([c.latitude, c.longitude]); setGeoErr(''); clearInterval(iv); }
-          };
-          const tryGet = () => Geolocation.getCurrentPosition({ timeout: 8000, enableHighAccuracy: false })
-            .then(p => apply(p?.coords)).catch(() => {});
-          setGeoErr('⏳ Buscando sua posição...');
-          tryGet();
-          const iv = setInterval(() => { if (got || cancelled) { clearInterval(iv); return; } tryGet(); }, 6000);
-          const w = await Geolocation.watchPosition(
-            { enableHighAccuracy: false },
-            (pos, err) => {
-              if (cancelled) return;
-              if (pos && !err) {
-                if (!got) { got = true; clearInterval(iv); setGeoErr(''); }
-                setPos([pos.coords.latitude, pos.coords.longitude]);
-                return;
-              }
-              if (got) return; // já tem posição — erros depois são irrelevantes
-              const why = err?.message || 'sem detalhe';
-              setGeoErr(`📍 ${why} — tentando de novo...`);
-              // também avisa na barra de notificações (uma vez por sessão)
-              if (isNative && !sessionStorage.getItem('agita_geo_notified')) {
-                sessionStorage.setItem('agita_geo_notified', '1');
-                import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
-                  LocalNotifications.schedule({ notifications: [{
-                    id: 999001, title: 'Agita', body: 'Ativa a localização do celular pra usar o Agita',
-                    channelId: 'agita', smallIcon: 'ic_launcher', sound: 'default'
-                  }] }).catch(() => {})
-                ).catch(() => {});
-              }
-            }
-          );
-          cleanup = () => { clearInterval(iv); clearTimeout(webFallback); Geolocation.clearWatch({ id: w }).catch(() => {}); };
-          return;
-        } catch {}
-      }
-      if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
-      const id = navigator.geolocation.watchPosition(
-        p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
-        () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-      );
-      cleanup = () => navigator.geolocation.clearWatch(id);
-    })();
-    return () => { cancelled = true; cleanup?.(); };
+    if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
+    const id = navigator.geolocation.watchPosition(
+      p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
+      () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
   }, [geoRetry]);
 
   // socket + polling de festas
