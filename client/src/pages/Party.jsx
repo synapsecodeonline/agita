@@ -229,6 +229,7 @@ export default function Party() {
   const [liveOpen, setLiveOpen] = useState(false);
   const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
+  const viewerStream = useRef(null);    // MediaStream montada track a track (replaceTrack não preenche e.streams)
   const [rtcStream, setRtcStream] = useState(null);
   const [rtcMuted, setRtcMuted] = useState(false);
   const [rtcState, setRtcState] = useState('');
@@ -375,7 +376,15 @@ export default function Party() {
         myRtc.current = pc;
         pc.addTransceiver('video', { direction: 'recvonly' });
         pc.addTransceiver('audio', { direction: 'recvonly' });
-        pc.ontrack = e => { const s = e.streams[0]; if (s) setRtcStream(s); };
+        // replaceTrack no transmissor não associa stream — e.streams vem vazio.
+        // Monta a MediaStream manualmente a partir de cada track recebida.
+        viewerStream.current = new MediaStream();
+        pc.ontrack = e => {
+          if (e.track && viewerStream.current) {
+            viewerStream.current.addTrack(e.track);
+            setRtcStream(viewerStream.current);
+          }
+        };
         pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
         pc.onconnectionstatechange = () => {
           setRtcState(pc.connectionState);
@@ -404,6 +413,7 @@ export default function Party() {
   function stopRtcViewer() {
     myRtc.current?.close();
     myRtc.current = null;
+    viewerStream.current = null;
     setRtcStream(null);
     setRtcState('');
     setRtcDiag('');
