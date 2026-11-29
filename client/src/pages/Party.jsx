@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, getToken, timeoutSignal } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -231,6 +231,8 @@ export default function Party() {
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
   const viewerStream = useRef(null);    // MediaStream montada track a track (replaceTrack não preenche e.streams)
   const [rtcStream, setRtcStream] = useState(null);
+  const rtcStreamRef = useRef(null);   // callback ref estável lê daqui — evita reset do <video> a cada render
+  const rtcMutedRef = useRef(true);
   const [rtcMuted, setRtcMuted] = useState(true); // começa mudo: autoplay só é liberado sem som (WebView/iOS)
   const [rtcState, setRtcState] = useState('');
   const [rtcDiag, setRtcDiag] = useState(''); // diagnóstico visível quando RTC falha
@@ -453,13 +455,31 @@ export default function Party() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live?.by?.id, live?.is_me]);
   useEffect(() => {
+    rtcStreamRef.current = rtcStream;
+    rtcMutedRef.current = rtcMuted;
     const v = rtcVideoRef.current;
     if (v && rtcStream) {
-      v.srcObject = rtcStream;
+      if (v.srcObject !== rtcStream) v.srcObject = rtcStream;
       v.muted = rtcMuted; // React não aplica muted de forma confiável — seta a propriedade direto
       v.play().catch(() => {});
     }
   }, [rtcStream, rtcMuted]);
+  // refs estáveis: identidade constante entre renders → React não desanexa/reattacha
+  // o <video>/<img> a cada mensagem do chat (causava piscadas no vídeo da live)
+  const attachRtcVideo = useCallback(el => {
+    rtcVideoRef.current = el;
+    const s = rtcStreamRef.current;
+    if (el && s) { el.srcObject = s; el.muted = rtcMutedRef.current; el.play().catch(() => {}); }
+  }, []);
+  const attachLiveImg = useCallback(el => {
+    liveImgRef.current = el;
+    if (el && liveFrameRef.current) el.src = liveFrameRef.current;
+  }, []);
+  const attachSelfPreview = useCallback(el => {
+    if (el && liveStream.current && el.srcObject !== liveStream.current) {
+      el.srcObject = liveStream.current; el.muted = true; el.play().catch(() => {});
+    }
+  }, []);
   useEffect(() => () => { stopRtcViewer(); rtcPeers.current.forEach(pc => pc.close()); rtcPeers.current.clear(); }, []);
   async function stopLive() {
     stopLiveLocal();
@@ -1451,17 +1471,12 @@ export default function Party() {
           {liveOpen && (
             live.is_me
               // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
-              ? <video ref={el => { if (el && liveStream.current && el.srcObject !== liveStream.current) { el.srcObject = liveStream.current; el.muted = true; el.play().catch(() => {}); } }} autoPlay playsInline muted className="live-frame" />
+              ? <video ref={attachSelfPreview} autoPlay playsInline muted className="live-frame" />
               : rtcStream
-              ? <video ref={el => {
-                  rtcVideoRef.current = el;
-                  // monta ao expandir o card — srcObject precisa ser setado aqui também,
-                  // senão o efeito de rtcStream já rodou com ref nulo e o vídeo fica preto/play
-                  if (el && rtcStream) { el.srcObject = rtcStream; el.muted = rtcMuted; el.play().catch(() => {}); }
-                }} autoPlay playsInline className="live-frame" muted={rtcMuted}
+              ? <video ref={attachRtcVideo} autoPlay playsInline className="live-frame" muted={rtcMuted}
                   onClick={e => { e.target.muted = !e.target.muted; setRtcMuted(e.target.muted); }} />
               : liveFrame
-                ? <img ref={el => { liveImgRef.current = el; if (el && liveFrameRef.current) el.src = liveFrameRef.current; }} src={liveFrame} alt="ao vivo" className="live-frame" />
+                ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>
           )}
         </div>
