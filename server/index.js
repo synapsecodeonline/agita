@@ -1279,6 +1279,14 @@ io.on('connection', (socket) => {
     });
   });
 
+  // relay de sinalização WebRTC da live (offer/answer/ice entre transmissor e viewers)
+  socket.on('live:rtc', ({ party_id, to, ...data }) => {
+    if (!socket.data.user || !party_id || !to) return;
+    socket.to('party:' + party_id).emit('live:rtc', {
+      party_id, to, from: socket.data.user.id, ...data
+    });
+  });
+
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
   socket.on('heartbeat', ({ party_id, lat, lng }) => {
     if (!socket.data.user || !party_id) return;

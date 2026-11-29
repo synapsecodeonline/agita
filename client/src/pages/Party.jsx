@@ -129,6 +129,20 @@ function chime() {
   } catch {}
 }
 
+// WebRTC da live: STUN público grátis — TURN só se NAT simétrico bloquear
+const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+
+// enfileira candidatos ICE que chegam antes do remoteDescription estar pronto
+function addIce(pc, cand) {
+  if (!pc) return;
+  if (cand && !pc.remoteDescription) { (pc._iceQ ||= []).push(new RTCIceCandidate(cand)); return; }
+  if (cand) pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+  if (pc._iceQ?.length) {
+    const q = pc._iceQ; pc._iceQ = [];
+    q.forEach(c => pc.addIceCandidate(c).catch(() => {}));
+  }
+}
+
 function liveAge(liveSince) {
   if (!liveSince) return '';
   const min = Math.max(0, (Date.now() - new Date(liveSince + 'Z').getTime()) / 60000);
@@ -203,6 +217,13 @@ export default function Party() {
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
   const [liveFrame, setLiveFrame] = useState(null);
   const [liveOpen, setLiveOpen] = useState(false);
+  const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
+  const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
+  const [rtcStream, setRtcStream] = useState(null);
+  const [rtcMuted, setRtcMuted] = useState(false);
+  const rtcVideoRef = useRef(null);
+  const liveRef = useRef(null);
+  useEffect(() => { liveRef.current = live; }, [live]);
   const [confirmReqs, setConfirmReqs] = useState([]);
   const [confirmFor, setConfirmFor] = useState(null);
   const [personMenu, setPersonMenu] = useState(null);
@@ -231,7 +252,7 @@ export default function Party() {
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: { echoCancellation: true, noiseSuppression: true } });
       liveStream.current = stream;
       const v = document.createElement('video');
       v.srcObject = stream; v.muted = true; v.playsInline = true;
@@ -265,9 +286,81 @@ export default function Party() {
   }
   function stopLiveLocal() {
     if (liveTimer.current) { clearInterval(liveTimer.current); liveTimer.current = null; }
+    rtcPeers.current.forEach(pc => pc.close());
+    rtcPeers.current.clear();
     liveStream.current?.getTracks().forEach(t => t.stop());
     liveStream.current = null;
   }
+
+  // ---------- WebRTC mesh: viewers oferecem, transmissor responde ----------
+  function rtcEmit(payload) {
+    socketRef.current?.emit('live:rtc', { party_id: id, ...payload });
+  }
+  function preferH264(transceiver) {
+    try {
+      const caps = RTCRtpSender.getCapabilities?.('video')?.codecs || [];
+      const order = ['video/H264', 'video/VP8', 'video/VP9', 'video/AV1'];
+      const prefs = order.map(m => caps.find(c => c.mimeType.toLowerCase() === m.toLowerCase())).filter(Boolean);
+      if (prefs.length) transceiver.setCodecPreferences(prefs);
+    } catch {}
+  }
+  // transmissor: chegou offer de um viewer → cria peer e responde
+  async function onRtcOffer(d) {
+    try {
+      const pc = new RTCPeerConnection(RTC_CFG);
+      rtcPeers.current.set(d.from, pc);
+      liveStream.current?.getTracks().forEach(t => {
+        const tr = pc.addTransceiver(t, { direction: 'sendonly' });
+        if (t.kind === 'video') preferH264(tr);
+      });
+      pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: d.from, type: 'ice', candidate: e.candidate.toJSON() }); };
+      pc.onconnectionstatechange = () => {
+        if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+          pc.close(); rtcPeers.current.delete(d.from);
+        }
+      };
+      await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+      await pc.setLocalDescription(await pc.createAnswer());
+      addIce(pc, null); // flush de candidatos enfileirados
+      rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
+    } catch {}
+  }
+  // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor
+  function startRtcViewer() {
+    const l = liveRef.current;
+    if (myRtc.current || !l?.by?.id || !navigator.mediaDevices) return;
+    try {
+      const pc = new RTCPeerConnection(RTC_CFG);
+      myRtc.current = pc;
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+      pc.ontrack = e => { const s = e.streams[0]; if (s) setRtcStream(s); };
+      pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: l.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
+      pc.onconnectionstatechange = () => {
+        if (['failed', 'closed'].includes(pc.connectionState)) setRtcStream(null);
+      };
+      pc.createOffer().then(async o => {
+        await pc.setLocalDescription(o);
+        addIce(pc, null);
+        rtcEmit({ to: l.by.id, type: 'offer', sdp: pc.localDescription.sdp });
+      }).catch(() => {});
+    } catch {}
+  }
+  function stopRtcViewer() {
+    myRtc.current?.close();
+    myRtc.current = null;
+    setRtcStream(null);
+  }
+  useEffect(() => {
+    const l = liveRef.current;
+    if (l && !l.is_me && l.by?.id) startRtcViewer();
+    else stopRtcViewer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live?.by?.id, live?.is_me]);
+  useEffect(() => {
+    if (rtcVideoRef.current && rtcStream) rtcVideoRef.current.srcObject = rtcStream;
+  }, [rtcStream]);
+  useEffect(() => () => { stopRtcViewer(); rtcPeers.current.forEach(pc => pc.close()); rtcPeers.current.clear(); }, []);
   async function stopLive() {
     stopLiveLocal();
     await api('/parties/' + id + '/live/stop', { method: 'POST', body: '{}' }).catch(() => {});
@@ -739,6 +832,19 @@ export default function Party() {
     });
     socket.on('party:live_frame', d => {
       if (d.party_id === id) setLiveFrame(d.data);
+    });
+    socket.on('live:rtc', d => {
+      if (d.party_id !== id || d.to !== user?.id) return;
+      const l = liveRef.current;
+      if (!l) return;
+      if (l.is_me) {
+        if (d.type === 'offer') onRtcOffer(d);
+        else if (d.type === 'ice') addIce(rtcPeers.current.get(d.from), d.candidate);
+      } else if (d.from === l.by?.id) {
+        if (d.type === 'answer' && myRtc.current) {
+          myRtc.current.setRemoteDescription({ type: 'answer', sdp: d.sdp }).then(() => addIce(myRtc.current, null)).catch(() => {});
+        } else if (d.type === 'ice') addIce(myRtc.current, d.candidate);
+      }
     });
     socket.on('party:confirm_req', d => {
       if (d.party_id === id && d.target_id === user?.id) setIncomingConfirm(d);
@@ -1228,12 +1334,21 @@ export default function Party() {
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
             <span className="live-toggle">{liveOpen ? '▾' : '▸'}</span>
+            {rtcStream && (
+              <span className="pin-x" onClick={e => {
+                e.stopPropagation();
+                setRtcMuted(m => { if (rtcVideoRef.current) rtcVideoRef.current.muted = !m; return !m; });
+              }}>{rtcMuted ? '🔇' : '🔊'}</span>
+            )}
             {live.is_me && <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>}
           </button>
           {liveOpen && (
-            liveFrame
-              ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
-              : <div className="live-waiting">📡 aguardando imagem...</div>
+            rtcStream
+              ? <video ref={rtcVideoRef} autoPlay playsInline className="live-frame" muted={rtcMuted}
+                  onClick={e => { e.target.muted = !e.target.muted; setRtcMuted(e.target.muted); }} />
+              : liveFrame
+                ? <img src={liveFrame} alt="ao vivo" className="live-frame" />
+                : <div className="live-waiting">📡 aguardando imagem...</div>
           )}
         </div>
       )}
