@@ -1254,6 +1254,17 @@ io.on('connection', (socket) => {
       socket.emit('party:live_state', { party_id: partyId, live_by: p.live_by });
       if (p.live_frame) socket.emit('party:live_frame', { party_id: partyId, data: p.live_frame });
     }
+    // entrega avisos de proximidade que dispararam antes deste socket entrar na sala
+    const uid = socket.data.user?.id;
+    if (uid) {
+      const pend = nearPending.get(uid);
+      if (pend?.length) {
+        const now = Date.now();
+        const fresh = pend.filter(e => now - e.ts < 10 * 60000);
+        nearPending.set(uid, fresh.filter(e => e.party_id !== partyId));
+        fresh.filter(e => e.party_id === partyId).forEach(e => socket.emit('party:nearby', e));
+      }
+    }
   });
   socket.on('leave', (partyId) => socket.leave('party:' + partyId));
 
@@ -1303,6 +1314,7 @@ io.on('connection', (socket) => {
 
 // ---------- proximidade: avisa quando dois participantes ficam a <=100m ----------
 const nearPinged = new Map(); // pairKey -> ts (cooldown de 10min por dupla)
+const nearPending = new Map(); // user_id -> [evt] — avisos que chegaram antes do socket entrar na sala
 function notifyNearby(party_id, user_id, lat, lng, io) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return;
   const me = db.prepare('SELECT display_name FROM users WHERE id=?').get(user_id);
@@ -1319,13 +1331,21 @@ function notifyNearby(party_id, user_id, lat, lng, io) {
     if (Date.now() - (nearPinged.get(key) || 0) < 10 * 60000) continue;
     nearPinged.set(key, Date.now());
     if (nearPinged.size > 5000) nearPinged.clear();
-    io.to('party:' + party_id).emit('party:nearby', {
+    const evt = {
       party_id,
       a_id: user_id, b_id: o.user_id,
       name_a: me?.display_name || 'Alguém',
       name_b: o.display_name || 'Alguém',
       dist: Math.round(d),
-    });
+      ts: Date.now(),
+    };
+    io.to('party:' + party_id).emit('party:nearby', evt);
+    // guarda pendente pros dois: quem ainda não entrou na sala recebe ao dar join
+    for (const uid of [user_id, o.user_id]) {
+      const arr = (nearPending.get(uid) || []).filter(e => Date.now() - e.ts < 10 * 60000);
+      arr.push(evt);
+      nearPending.set(uid, arr.slice(-10));
+    }
   }
 }
 
