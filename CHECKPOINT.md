@@ -58,6 +58,9 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   por deviceId; WebView pode devolver a mesma cam sem erro), 🔊 desmutar
   (autoplay começa mudo). Limite do mesh: cada viewer = 1 encode+upload do
   transmissor — acima de ~4-5 viewers em 4G degrada (próximo nível seria SFU)
+- **Notificação de festa perto**: chegando a radius+200m de uma festa →
+  notificação local (APK) ou Notification API (web/PWA), máx 1x a cada 6h
+  por festa, cooldown em localStorage
 - **Alerta de proximidade**: 2 participantes a ≤100m → toast só pros dois
   ("Fulano tá pertinho de você — a 80m") + notificação local no APK, cooldown
   10min por dupla, aviso pendente entregue quando o socket entra na festa.

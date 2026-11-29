@@ -96,7 +96,7 @@ export default function Home() {
   const load = () => {
     // sem lat/lng → servidor devolve TODAS as festas ativas (mapa global)
     api('/parties').then(r => {
-      if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); }
+      if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
     });
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
@@ -186,6 +186,29 @@ export default function Home() {
         nativeNotify('🎉 Festa rolando!', `${p.name} — toca pra entrar no chat`);
       }
     });
+  }
+
+  // chegando perto de uma festa (dentro de radius+200m) → notifica 1x a cada 6h por festa
+  function checkNearParty(list) {
+    if (!pos) return;
+    const pings = JSON.parse(storeGet('agita_party_ping') || '{}');
+    const now = Date.now();
+    let dirty = false;
+    list.forEach(p => {
+      const d = haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000;
+      if (d <= (p.radius_m || 300) + 200 && now - (pings[p.id] || 0) > 6 * 3600e3) {
+        pings[p.id] = now; dirty = true;
+        const dist = d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`;
+        const title = '🎉 Festa perto de você!';
+        const body = `${p.name} — a ${dist}. Chega no chat!`;
+        if (isNative) nativeNotify(title, body);
+        else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try { new Notification(title, { body }); } catch {}
+        }
+        setToast(body);
+      }
+    });
+    if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
   return (
