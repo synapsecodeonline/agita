@@ -104,6 +104,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .btn-secondary:hover { border-color: var(--accent); background: var(--surface-2); }
 
 .hint { color: var(--muted); font-size: .82rem; margin-top: 12px; }
+.hint .linklike { background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
 .link-btn {
   background: none; border: none; color: var(--accent); font-weight: 700;
   cursor: pointer; font-family: 'Nunito', sans-serif; font-size: inherit;

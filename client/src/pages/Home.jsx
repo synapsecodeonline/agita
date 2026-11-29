@@ -82,15 +82,44 @@ export default function Home() {
   const typeInfo = (t) => partyTypes[t] || { label: 'Festinha', icon: '🎉' };
 
   // geolocalização — watch contínuo mantém o ponto atualizado
+  // nativo usa o plugin Capacitor (permissão nativa de verdade); web usa navigator.geolocation
+  const [geoRetry, setGeoRetry] = useState(0);
   useEffect(() => {
-    if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
-    const id = navigator.geolocation.watchPosition(
-      p => setPos([p.coords.latitude, p.coords.longitude]),
-      () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
-    return () => navigator.geolocation.clearWatch(id);
-  }, []);
+    let cancelled = false;
+    let cleanup = null;
+    const isNative = !!window.Capacitor?.isNativePlatform?.();
+    (async () => {
+      if (isNative) {
+        try {
+          const { Geolocation } = await import('@capacitor/geolocation');
+          let perm = (await Geolocation.checkPermissions()).location;
+          if (perm !== 'granted') perm = (await Geolocation.requestPermissions()).location;
+          if (perm !== 'granted') {
+            if (!cancelled) setGeoErr('📍 Libera a localização do Agita nas configurações do celular');
+            return;
+          }
+          const w = await Geolocation.watchPosition(
+            { enableHighAccuracy: true, timeout: 15000 },
+            (pos, err) => {
+              if (cancelled) return;
+              if (pos && !err) { setPos([pos.coords.latitude, pos.coords.longitude]); setGeoErr(''); }
+              else setGeoErr('📍 Ativa a localização do celular pra usar o Agita');
+            }
+          );
+          cleanup = () => Geolocation.clearWatch({ id: w }).catch(() => {});
+          return;
+        } catch {}
+      }
+      if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
+      const id = navigator.geolocation.watchPosition(
+        p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
+        () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+      cleanup = () => navigator.geolocation.clearWatch(id);
+    })();
+    return () => { cancelled = true; cleanup?.(); };
+  }, [geoRetry]);
 
   // socket + polling de festas
   const load = () => {
@@ -238,7 +267,12 @@ export default function Home() {
             </button>
           ))}
         </div>
-        {geoErr && <p className="hint">{geoErr}</p>}
+        {geoErr && (
+          <p className="hint">
+            {geoErr}{' '}
+            <button className="linklike" onClick={() => setGeoRetry(r => r + 1)}>tentar de novo</button>
+          </p>
+        )}
       </div>
 
       {iosHint && (

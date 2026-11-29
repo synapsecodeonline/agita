@@ -159,6 +159,13 @@ let fcmInit = false;
 function initFcmPush() {
   if (fcmInit) return;
   fcmInit = true;
+  // canal precisa existir ANTES do primeiro push — sem ele o Android descarta a notificação
+  import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+    LocalNotifications.createChannel({
+      id: 'agita', name: 'Agita', description: 'Festas rolando e gente pertinho',
+      importance: 5, visibility: 1
+    }).catch(() => {})
+  ).catch(() => {});
   import('@capacitor/push-notifications').then(({ PushNotifications }) => {
     PushNotifications.addListener('registration', async t => {
       const { Capacitor } = await import('@capacitor/core');
