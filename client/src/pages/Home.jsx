@@ -104,17 +104,25 @@ export default function Home() {
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
       );
     };
-    // no APK a permissão nativa precisa resolver ANTES do watch do WebView —
-    // senão o pedido fica pendurado no 1º boot (sintoma: botão/mapa travados)
+    // no APK: sequência rígida — 1) diálogo de localização, 2) diálogo de
+    // notificação, 3) liga o GPS. Pedidos simultâneos = Android mostra só um.
     if (window.Capacitor?.isNativePlatform?.()) {
-      Promise.race([
-        requestNativeGeoPermission(),
-        new Promise(r => setTimeout(r, 12000))
-      ]).then(() => {
-        if (!alive) return;
-        startWatch();
-        ensurePushSubscription(); // pede notificação DEPOIS da localização
-      });
+      (async () => {
+        try {
+          const { Geolocation } = await import('@capacitor/geolocation');
+          requestNativeGeoPermission(); // dispara o diálogo (compartilhado c/ App)
+          // espera a permissão RESOLVER de verdade — a promessa do plugin pode
+          // travar, então confirma por polling do checkPermissions (até ~60s)
+          let perm = 'prompt';
+          for (let i = 0; i < 30 && (perm === 'prompt' || perm === 'prompt-with-rationale'); i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            perm = (await Geolocation.checkPermissions().catch(() => ({}))).location || 'prompt';
+          }
+          if (!alive) return;
+          ensurePushSubscription(); // 2º: notificação, um diálogo de cada vez
+          startWatch();              // 3º: GPS
+        } catch { if (alive) startWatch(); }
+      })();
     } else startWatch();
     return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (id != null) navigator.geolocation.clearWatch(id); };
   }, [geoRetry]);
