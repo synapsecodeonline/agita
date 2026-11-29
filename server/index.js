@@ -861,6 +861,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   try {
     const wav = await ffmpegWav(Buffer.from(audio, 'base64'));
     audioB64 = wav.toString('base64'); sendMime = 'audio/wav';
+    fs.writeFileSync('/tmp/last-recognize.wav', wav); // debug: dá pra medir volume depois
     console.log('[recognize] transcoded -> wav len=' + audioB64.length);
   } catch (e) {
     console.log('[recognize] ffmpeg falhou, manda original:', e.message);
@@ -875,9 +876,9 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
           { inline_data: { mime_type: sendMime, data: audioB64 } },
           { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
         ]}],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
+        generationConfig: { temperature: 0.1, maxOutputTokens: 200 }
       }),
-      signal: AbortSignal.timeout(20000)
+      signal: AbortSignal.timeout(45000)
     });
     const j = await r.json();
     const cand = j?.candidates?.[0];
