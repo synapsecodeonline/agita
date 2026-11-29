@@ -165,6 +165,22 @@ function initFcmPush() {
       api('/push/fcm', { method: 'POST', body: JSON.stringify({ token: t.value, platform: Capacitor.getPlatform() }) }).catch(() => {});
     });
     PushNotifications.addListener('registrationError', e => console.warn('fcm registrationError', e));
+    // app aberto: FCM não mostra nada na bandeja — converte em LocalNotification na hora
+    PushNotifications.addListener('pushNotificationReceived', async n => {
+      try {
+        const { LocalNotifications } = await import('@capacitor/local-notifications');
+        await LocalNotifications.schedule({
+          notifications: [{
+            id: Math.floor(Math.random() * 1e9),
+            title: n.title || 'Agita',
+            body: n.body || '',
+            channelId: 'agita',
+            smallIcon: 'ic_launcher',
+            sound: 'default'
+          }]
+        });
+      } catch {}
+    });
     PushNotifications.requestPermissions().then(res => {
       if (res.receive === 'granted') PushNotifications.register().catch(e => console.warn('fcm register', e));
     }).catch(() => {});
