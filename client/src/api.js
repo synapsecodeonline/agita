@@ -181,11 +181,13 @@ function initFcmPush() {
     }).catch(() => {})
   ).catch(() => {});
   import('@capacitor/push-notifications').then(({ PushNotifications }) => {
+    const log = ev => api('/push/fcm-log', { method: 'POST', body: JSON.stringify({ event: ev }) }).catch(() => {});
     PushNotifications.addListener('registration', async t => {
+      log('token-ok');
       const { Capacitor } = await import('@capacitor/core');
       api('/push/fcm', { method: 'POST', body: JSON.stringify({ token: t.value, platform: Capacitor.getPlatform() }) }).catch(() => {});
     });
-    PushNotifications.addListener('registrationError', e => console.warn('fcm registrationError', e));
+    PushNotifications.addListener('registrationError', e => { console.warn('fcm registrationError', e); log('reg-err:' + (e?.message || e)); });
     // app aberto: FCM não mostra nada na bandeja — converte em LocalNotification na hora
     PushNotifications.addListener('pushNotificationReceived', async n => {
       try {
@@ -202,11 +204,13 @@ function initFcmPush() {
         });
       } catch {}
     });
-    PushNotifications.requestPermissions().then(() => {
+    log('init');
+    PushNotifications.requestPermissions().then(res => {
+      log('perm:' + JSON.stringify(res));
       // registra mesmo se a permissão foi negada — o token já fica salvo e
       // quando o usuário liberar as notificações nos ajustes, o push funciona
-      PushNotifications.register().catch(e => console.warn('fcm register', e));
-    }).catch(() => { PushNotifications.register().catch(() => {}); });
+      PushNotifications.register().catch(e => { log('reg-err:' + (e?.message || e)); });
+    }).catch(e => { log('perm-err:' + (e?.message || e)); PushNotifications.register().catch(() => {}); });
   }).catch(() => {});
 }
 

@@ -1397,6 +1397,12 @@ app.post('/api/push/subscribe', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+// log de diagnóstico do fluxo FCM no app (sem token — só eventos)
+app.post('/api/push/fcm-log', auth, (req, res) => {
+  console.log('📱 fcm-log:', req.user?.id?.slice(0, 8), req.body?.event);
+  res.json({ ok: true });
+});
+
 // token FCM do APK (push nativo → aparece como app "Agita")
 app.post('/api/push/fcm', auth, (req, res) => {
   const { token, platform } = req.body || {};
