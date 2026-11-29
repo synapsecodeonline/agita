@@ -202,9 +202,11 @@ function initFcmPush() {
         });
       } catch {}
     });
-    PushNotifications.requestPermissions().then(res => {
-      if (res.receive === 'granted') PushNotifications.register().catch(e => console.warn('fcm register', e));
-    }).catch(() => {});
+    PushNotifications.requestPermissions().then(() => {
+      // registra mesmo se a permissão foi negada — o token já fica salvo e
+      // quando o usuário liberar as notificações nos ajustes, o push funciona
+      PushNotifications.register().catch(e => console.warn('fcm register', e));
+    }).catch(() => { PushNotifications.register().catch(() => {}); });
   }).catch(() => {});
 }
 

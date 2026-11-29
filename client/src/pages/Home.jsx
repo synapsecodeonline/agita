@@ -110,7 +110,11 @@ export default function Home() {
       Promise.race([
         requestNativeGeoPermission(),
         new Promise(r => setTimeout(r, 12000))
-      ]).then(() => { if (alive) startWatch(); });
+      ]).then(() => {
+        if (!alive) return;
+        startWatch();
+        ensurePushSubscription(); // pede notificação DEPOIS da localização
+      });
     } else startWatch();
     return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (id != null) navigator.geolocation.clearWatch(id); };
   }, [geoRetry]);
@@ -123,8 +127,11 @@ export default function Home() {
     });
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
-  // se a permissão de notificação já foi dada, garante que a inscrição está no servidor
-  useEffect(() => { ensurePushSubscription(); }, []);
+  // web/PWA inscreve push já; no APK o pedido de notificação espera a
+  // permissão de localização resolver (dois diálogos juntos = Android mostra só um)
+  useEffect(() => {
+    if (!window.Capacitor?.isNativePlatform?.()) ensurePushSubscription();
+  }, []);
 
   useEffect(() => {
     const socket = io({ auth: { token: getToken() } });
