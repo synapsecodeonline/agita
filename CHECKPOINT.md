@@ -77,12 +77,14 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   expande no toque, avatares maiores); ordenação: você primeiro, resto A-Z
 - **🎲 Dado**: mensagens adultas + perguntas de set/DJ/estrutura (IA Gemini ou
   33 templates locais, tom sério com estilo)
-- **🎧 Identificar música**: MediaRecorder grava 10s do microfone → servidor
+- **🎧 Identificar música**: MediaRecorder grava 7s do microfone → servidor
   transcodifica p/ WAV 16k mono via **ffmpeg + loudnorm** (normaliza volume de
-  festa) → Gemini → posta `🎧 Fulano identificou: Artista - Título` + atualiza
-  "Tocando agora". Overlay "Ouvindo… Ns" → "IA analisando…". Cooldown 30s/user.
+  festa) → **Gemini com fallback de modelos** (3.8-flash → 3.5-flash →
+  2.5-flash; 2.5-flash sozinho não reconhecia nada — 3.5 provou acerto real).
+  Modelo "pensa" → resposta 15-40s, overlay cobre a espera. Cooldown 30s/user.
   Prompt aceita palpite mesmo com pouca confiança (UNKNOWN só se não houver
-  música). Anônimo liberado (rate limit mantido)
+  música). Anônimo liberado (rate limit mantido). WAV de cada tentativa salvo
+  em `/tmp/last-recognize.wav` pra debug de volume
 - **Enquetes automáticas**: a cada ~15min, festa LIVE com 2+ pessoas recebe uma
 
 ### Notificações / PWA
@@ -106,17 +108,43 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 ### Compartilhar
 - Modal com botões: WhatsApp, Telegram, Instagram, X, Facebook, Copiar link, "⋯ Mais apps"
 
+### 💳 Billing (Stripe — modo TESTE)
+- **Produto**: "Agita Premium" R$**9,90 BRL/mês** recorrente
+  (`price_1Uh8L0JaS8RSjJ5BSkqW9rRy`, product `prod_ViZTMEFDgpXqc1`)
+- **Fluxo**: Premium.jsx → `POST /api/billing/checkout` → Stripe Checkout
+  hospedado (cartão/Pix) → webhook `/api/stripe/webhook` (body RAW antes do
+  express.json, verifica assinatura `whsec_`) → `is_premium=1`
+- **Webhook trata**: `checkout.session.completed`, `invoice.paid` (ativa E
+  renova — busca `metadata.user_id` da subscription), `customer.subscription.*`
+  (deleted → remove premium), `invoice.payment_failed` (só log)
+  - **Pegadinha resolvida**: o destino de eventos do dashboard não tinha
+    `checkout.session.*` assinado — `invoice.paid` cobre ativação+renovação.
+    Eventos foram adicionados via API (`enabled_events`)
+- **Cancelamento self-service**: botão "💳 Gerenciar assinatura" →
+  `POST /api/billing/portal` → Customer Portal do Stripe (cancela/troca
+  cartão/faturas; config de cancelamento no dashboard Settings→Billing)
+- **Env**: `STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_PRICE_ID`,
+  `STRIPE_WEBHOOK_SECRET` (whsec_…) — webhook endpoint:
+  `https://slicer-rebel-catering.ngrok-free.dev/api/stripe/webhook`
+- **Produção**: trocar p/ chaves `sk_live_`/`whsec_` live + recriar
+  product/price em live mode + endpoint live no webhook
+- Premium manual continua: `POST /api/admin/premium` com `ADMIN_TOKEN`
+
 ---
 
 ## 🗄️ Banco (server/db.js)
-users (google_id, apple_sub, device_id, is_anon, photo_url) · sessions (30d) ·
+users (google_id, apple_sub, device_id, is_anon, photo_url, is_premium,
+stripe_customer_id, stripe_subscription_id) · sessions (30d) ·
 parties (lat/lng/radius, status, mediator_id, chat_locked, now_playing,
 live_by/live_started/live_frame, pinned_message_id) · checkins (last_seen
-heartbeat 45min, lat/lng) · messages (kind: text/photo/voice/poll/eta/
-reaction/system/pin/confirm/nearby…) · push_subs · oauth_states (memória, 10min)
+heartbeat 45min, lat/lng, install_id) · messages (kind: text/photo/voice/poll/eta/
+reaction/system/pin/confirm/nearby…, ref_id, from_far) · push_subs ·
+oauth_states (memória, 10min)
 
 ## 🔑 Variáveis (.env)
-GOOGLE_CLIENT_ID/SECRET · APPLE_CLIENT_ID · VAPID_PUBLIC/PRIVATE · PORT
+GOOGLE_CLIENT_ID/SECRET · APPLE_CLIENT_ID · VAPID_PUBLIC/PRIVATE · PORT ·
+GEMINI_API_KEY/MODEL · STRIPE_SECRET_KEY/PRICE_ID/WEBHOOK_SECRET ·
+ADMIN_TOKEN · PUBLIC_URL
 
 ## 🚀 Operação
 - Wipe total (testes): deleta messages, parties, checkins, saved_chats,

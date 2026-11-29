@@ -162,6 +162,10 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ### v3 (monetização)
 
+- [x] **Assinatura Premium Stripe** R$9,90/mês: Checkout hospedado + webhook
+  (`invoice.paid` ativa/renova, `subscription.deleted` remove) + Customer
+  Portal self-service (cancelar/trocar cartão). Modo teste ativo — falta
+  migração p/ live keys + conta Stripe ativada
 - [ ] Festas verificadas (selo pro organizador/DJ)
 - [ ] Destaque pago de festa no mapa
 - [ ] Painel pro organizer: métricas de público, check-ins ao vivo
