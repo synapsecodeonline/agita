@@ -652,7 +652,7 @@ export default function Party() {
       flash(micErrorMsg(e));
       return;
     }
-    setListenUI({ phase: 'rec', left: 7 });
+    setListenUI({ phase: 'rec', left: 10 });
     const countdown = setInterval(() => {
       setListenUI(u => (u?.phase === 'rec' ? { ...u, left: Math.max(0, u.left - 1) } : u));
     }, 1000);
@@ -669,7 +669,7 @@ export default function Party() {
       rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
       const stopped = new Promise(res => { rec.onstop = res; });
       rec.start(250);
-      await new Promise(r => setTimeout(r, 7000));
+      await new Promise(r => setTimeout(r, 10000));
       rec.stop();
       stream.getTracks().forEach(t => t.stop());
       await stopped;

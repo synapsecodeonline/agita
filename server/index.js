@@ -835,7 +835,7 @@ const recognizeLast = new Map();
 // transcodifica qualquer áudio (webm/mp4/ogg) pra WAV 16kHz mono — Gemini aceita WAV direto
 function ffmpegWav(input) {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ar', '16000', '-ac', '1', '-f', 'wav', 'pipe:1'],
+    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-af', 'loudnorm', '-ar', '16000', '-ac', '1', '-f', 'wav', 'pipe:1'],
       { encoding: 'buffer', maxBuffer: 30 * 1024 * 1024 },
       (err, stdout, stderr) => err ? reject(new Error(String(stderr || err.message).slice(0, 200))) : resolve(stdout)
     ).stdin.end(input);
@@ -873,7 +873,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
       body: JSON.stringify({
         contents: [{ parts: [
           { inline_data: { mime_type: sendMime, data: audioB64 } },
-          { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica. Identifique a música que está tocando. Responda APENAS no formato "Artista - Título" se tiver confiança razoável; se não conseguir identificar, responda exatamente UNKNOWN.' }
+          { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
         ]}],
         generationConfig: { temperature: 0.1, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
       }),
