@@ -833,6 +833,7 @@ app.post('/api/parties/:id/style', auth, (req, res) => {
 // ---------- reconhecimento de música (IA ouve o áudio e identifica) ----------
 const recognizeLast = new Map();
 app.post('/api/parties/:id/recognize', auth, async (req, res) => {
+  console.log('[recognize] hit', req.user?.id?.slice(0, 8), 'party', String(req.params.id).slice(0, 8));
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);

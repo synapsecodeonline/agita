@@ -1893,11 +1893,7 @@ export default function Party() {
               : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
           )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
-          {user?.is_anon ? (
-            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra identificar música"><Icon name="music" />🔒</button>
-          ) : (
-            <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
-          )}
+          <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
           {user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>
           ) : (
