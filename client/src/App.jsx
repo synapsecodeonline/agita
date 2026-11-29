@@ -37,9 +37,20 @@ export default function App() {
   };
 
   useEffect(() => {
-    // app nativo: pede permissão de localização na abertura (compartilhada com o Home)
+    // app nativo: permissões EM SEQUÊNCIA — localização, depois notificação.
+    // .then encadeado garante um diálogo por vez (simultâneos = Android mostra só um)
     if (window.Capacitor?.isNativePlatform?.()) {
-      import('./api.js').then(m => m.requestNativeGeoPermission()).catch(() => {});
+      Promise.race([
+        import('./api.js').then(m => m.requestNativeGeoPermission()), // dispara diálogo (compartilhado c/ Home)
+        new Promise(r => setTimeout(r, 45000)) // se a promessa travar, segue mesmo assim
+      ])
+       .catch(() => {})
+       .then(() => new Promise(r => setTimeout(r, 1200))) // respiro pro diálogo fechar
+       .then(() => import('@capacitor/push-notifications'))
+       .then(({ PushNotifications }) => PushNotifications.requestPermissions()
+         .then(() => PushNotifications.register().catch(() => {}))
+         .catch(() => {}))
+       .catch(() => {});
     }
     const attempt = (first) => {
       ensureAuth().then(u => {

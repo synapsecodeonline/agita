@@ -121,6 +121,11 @@ export default function Home() {
           if (!alive) return;
           ensurePushSubscription(); // 2º: notificação, um diálogo de cada vez
           startWatch();              // 3º: GPS
+          // reforço: posição via plugin nativo também (o watch do WebView
+          // pode falhar no 1º boot — o que vier primeiro destrava o botão)
+          Geolocation.getCurrentPosition({ timeout: 10000 }).then(p => {
+            if (alive && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); }
+          }).catch(() => {});
         } catch { if (alive) startWatch(); }
       })();
     } else startWatch();
