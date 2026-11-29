@@ -880,8 +880,11 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
       signal: AbortSignal.timeout(20000)
     });
     const j = await r.json();
-    const text = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^['"“”]+|['"“”]+$/g, '');
-    console.log('[recognize] gemini disse:', JSON.stringify(text.slice(0, 120)));
+    const cand = j?.candidates?.[0];
+    const text = (cand?.content?.parts?.[0]?.text || '').trim().replace(/^['"“”]+|['"“”]+$/g, '');
+    console.log('[recognize] gemini disse:', JSON.stringify(text.slice(0, 120)),
+      '| finish=' + (cand?.finishReason || '-'), 'http=' + r.status,
+      text ? '' : '| raw=' + JSON.stringify(j).slice(0, 300));
     if (!text || /unknown|não sei|nao sei/i.test(text)) return res.json({ track: null });
     const track = text.split('\n')[0].slice(0, 120);
     db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track, party.id);
