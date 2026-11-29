@@ -147,6 +147,8 @@ const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
 if (!userCols.includes('google_id')) db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
 if (!userCols.includes('apple_sub')) db.exec('ALTER TABLE users ADD COLUMN apple_sub TEXT');
 if (!userCols.includes('is_premium')) db.exec('ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0');
+if (!userCols.includes('stripe_customer_id')) db.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT');
+if (!userCols.includes('stripe_subscription_id')) db.exec('ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT');
 if (!userCols.includes('color')) db.exec('ALTER TABLE users ADD COLUMN color TEXT');
 if (!userCols.includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 if (!userCols.includes('photo_url')) db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');

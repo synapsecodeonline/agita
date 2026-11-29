@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../App.jsx';
+import { api } from '../api.js';
 
 const FEATURES = [
   ['🔒', 'Festa secreta', 'Cria festinhas invisíveis no mapa — só entra quem tiver o link'],
@@ -10,8 +11,39 @@ const FEATURES = [
 ];
 
 export default function Premium() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const isPremium = !!user?.is_premium;
+  const [loading, setLoading] = useState(false);
+  const [note, setNote] = useState('');
+
+  // volta do Stripe Checkout: ?sub=ok → o webhook pode levar uns segundos
+  useEffect(() => {
+    const s = new URLSearchParams(location.search).get('sub');
+    if (!s) return;
+    history.replaceState(null, '', location.pathname);
+    if (s === 'cancel') { setNote('Tudo bem — você pode assinar quando quiser.'); return; }
+    setNote('🎉 Pagamento aprovado! Ativando seu Premium…');
+    let n = 0;
+    const t = setInterval(async () => {
+      const me = await api('/me');
+      if (me.ok && me.data.user?.is_premium) {
+        setUser(me.data.user); clearInterval(t);
+        setNote('✅ Premium ativo — valeu por agitar!');
+      } else if (++n > 12) {
+        clearInterval(t);
+        setNote('Pagamento recebido — seu Premium ativa em instantes.');
+      }
+    }, 2500);
+    return () => clearInterval(t);
+  }, [setUser]);
+
+  async function subscribe() {
+    setLoading(true); setNote('');
+    const res = await api('/billing/checkout', { method: 'POST', body: '{}' });
+    if (res.ok && res.data.url) { location.href = res.data.url; return; }
+    setLoading(false);
+    setNote(res.data?.error || 'Não consegui abrir o pagamento — tenta de novo');
+  }
 
   return (
     <div className="premium-page">
@@ -41,11 +73,12 @@ export default function Premium() {
         {isPremium ? (
           <div className="premium-active">✅ Você já é Premium — valeu por agitar!</div>
         ) : (
-          <button className="btn-primary big premium-cta" disabled title="Pagamento via Stripe em breve">
-            Assinar por R$ 9,90/mês
+          <button className="btn-primary big premium-cta" onClick={subscribe} disabled={loading}>
+            {loading ? 'Abrindo pagamento…' : 'Assinar por R$ 9,90/mês'}
           </button>
         )}
-        <p className="hint">Pagamento seguro via Stripe — integração em breve.</p>
+        {note && <p className="hint">{note}</p>}
+        <p className="hint">Pagamento seguro via Stripe — cartão, Pix e mais.</p>
       </div>
     </div>
   );

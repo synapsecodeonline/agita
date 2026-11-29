@@ -9,6 +9,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import webpush from 'web-push';
+import Stripe from 'stripe';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, partyName } from './utils.js';
@@ -48,6 +49,48 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
 app.use(cors());
+
+// ---------- Stripe: webhook precisa do body CRU (assinatura) — antes do express.json ----------
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+function setPremiumByUser(uid, on, extra = {}) {
+  if (!uid) return;
+  const cols = ['is_premium = ?'];
+  const vals = [on ? 1 : 0];
+  if (extra.customer) { cols.push('stripe_customer_id = ?'); vals.push(extra.customer); }
+  if (extra.subscription) { cols.push('stripe_subscription_id = ?'); vals.push(extra.subscription); }
+  vals.push(uid);
+  db.prepare(`UPDATE users SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
+}
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  if (!stripe || !process.env.STRIPE_WEBHOOK_SECRET)
+    return res.status(503).json({ error: 'webhook não configurado' });
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], process.env.STRIPE_WEBHOOK_SECRET);
+  } catch {
+    return res.status(400).send('assinatura inválida');
+  }
+  try {
+    const obj = event.data.object;
+    if (event.type === 'checkout.session.completed') {
+      // client_reference_id = user.id (setado no checkout)
+      setPremiumByUser(obj.client_reference_id, true, { customer: obj.customer, subscription: obj.subscription });
+      console.log('[stripe] premium ativado p/', String(obj.client_reference_id).slice(0, 8));
+    } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+      const uid = db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(obj.id)?.id;
+      const active = ['active', 'trialing'].includes(obj.status);
+      if (uid) setPremiumByUser(uid, event.type === 'customer.subscription.updated' ? active : false);
+      console.log('[stripe]', event.type, 'sub', String(obj.id).slice(0, 12), 'status=' + obj.status, 'uid=' + String(uid || '-').slice(0, 8));
+    } else if (event.type === 'invoice.payment_failed') {
+      console.log('[stripe] pagamento falhou, sub', String(obj.subscription || '').slice(0, 12));
+    }
+    res.json({ received: true });
+  } catch (e) {
+    console.error('[stripe] webhook erro:', e.message);
+    res.status(500).json({ error: 'webhook falhou' });
+  }
+});
+
 app.use(express.json({ limit: '5mb' }));
 
 // ---------- web push (VAPID) ----------
@@ -1192,6 +1235,30 @@ app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
   `).get(msg.id);
   io.to('party:' + req.params.id).emit('message:update', fresh);
   res.json({ message: fresh });
+});
+
+// ---------- billing: Stripe Checkout (assinatura premium) ----------
+app.post('/api/billing/checkout', auth, async (req, res) => {
+  if (!stripe || !process.env.STRIPE_PRICE_ID)
+    return res.status(503).json({ error: 'pagamento indisponível' });
+  if (req.user.is_premium) return res.json({ ok: true, already: true });
+  const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }],
+      customer_email: req.user.email || undefined,
+      client_reference_id: req.user.id,
+      subscription_data: { metadata: { user_id: req.user.id } },
+      success_url: base + '/premium?sub=ok',
+      cancel_url: base + '/premium?sub=cancel',
+      locale: 'pt-BR',
+    });
+    res.json({ url: session.url });
+  } catch (e) {
+    console.error('[stripe] checkout erro:', e.message);
+    res.status(500).json({ error: 'não consegui abrir o checkout' });
+  }
 });
 
 // ---------- admin (premium manual) ----------
