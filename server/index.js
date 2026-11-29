@@ -51,12 +51,15 @@ app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
 // ---------- web push (VAPID) ----------
-const VAPID_FILE = path.join(__dirname, 'vapid.json');
+// dentro de data/ (volume persistente) — se ficar fora, cada rebuild troca as
+// chaves e TODAS as inscrições push viram inválidas (erro 403 no send)
+const VAPID_FILE = path.join(__dirname, 'data', 'vapid.json');
 let vapid = null;
 if (fs.existsSync(VAPID_FILE)) {
   vapid = JSON.parse(fs.readFileSync(VAPID_FILE));
 } else {
   vapid = webpush.generateVAPIDKeys();
+  fs.mkdirSync(path.dirname(VAPID_FILE), { recursive: true });
   fs.writeFileSync(VAPID_FILE, JSON.stringify(vapid));
 }
 webpush.setVapidDetails('mailto:agita@local.dev', vapid.publicKey, vapid.privateKey);

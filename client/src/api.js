@@ -109,7 +109,16 @@ async function trySubscribe() {
   const { data } = await stage('vapid', withTimeout(api('/push/vapid'), 10000, 'vapid'));
   if (!data.publicKey) throw new Error('servidor sem vapid');
   // 3) inscrição existente ou nova
+  const fp = 'vapid:' + data.publicKey.slice(0, 24);
   let sub = await stage('get-sub', withTimeout(reg.pushManager.getSubscription(), 8000, 'get-sub'));
+  // inscrição criada com outra chave VAPID nunca mais recebe push (403 no send)
+  // — descarta e cria uma nova com a chave atual
+  let oldFp = null;
+  try { oldFp = localStorage.getItem('agita_vapid_fp'); } catch {}
+  if (sub && oldFp !== fp) {
+    try { await sub.unsubscribe(); } catch {}
+    sub = null;
+  }
   if (!sub) {
     sub = await stage('subscribe', withTimeout(reg.pushManager.subscribe({
       userVisibleOnly: true,
@@ -132,6 +141,7 @@ async function trySubscribe() {
   }
   const res = await stage('push-api', withTimeout(api('/push/subscribe', { method: 'POST', body: JSON.stringify(payload) }), 10000, 'push-api'));
   if (!res.ok) throw new Error('servidor recusou: ' + res.status + ' ' + (res.data?.error || ''));
+  try { localStorage.setItem('agita_vapid_fp', fp); } catch {}
   return true;
 }
 
