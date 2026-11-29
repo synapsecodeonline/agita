@@ -232,6 +232,7 @@ export default function Party() {
   const [rtcStream, setRtcStream] = useState(null);
   const [rtcMuted, setRtcMuted] = useState(false);
   const [rtcState, setRtcState] = useState('');
+  const [rtcDiag, setRtcDiag] = useState(''); // diagnóstico visível quando RTC falha
   const rtcVideoRef = useRef(null);
   const liveRef = useRef(null);
   useEffect(() => { liveRef.current = live; }, [live]);
@@ -368,6 +369,7 @@ export default function Party() {
     const attempt = () => {
       const lv = liveRef.current;
       if (myRtc.current || !lv || lv.is_me || !lv.by?.id) return;
+      if (typeof RTCPeerConnection === 'undefined') { setRtcDiag('navegador sem WebRTC'); return; }
       try {
         const pc = new RTCPeerConnection(RTC_CFG);
         myRtc.current = pc;
@@ -386,11 +388,13 @@ export default function Party() {
           await pc.setLocalDescription(o);
           addIce(pc, null);
           rtcEmit({ to: lv.by.id, type: 'offer', sdp: pc.localDescription.sdp });
-        }).catch(() => {});
+        }).catch(e => setRtcDiag('offer: ' + (e?.message || e)));
         setTimeout(() => {
           if (myRtc.current === pc && ['new', 'connecting'].includes(pc.connectionState) && ++tries < 5) {
             pc.close(); myRtc.current = null;
             attempt();
+          } else if (myRtc.current === pc && pc.connectionState === 'failed') {
+            setRtcDiag('conexão falhou (NAT?)');
           }
         }, 4000);
       } catch {}
@@ -402,6 +406,7 @@ export default function Party() {
     myRtc.current = null;
     setRtcStream(null);
     setRtcState('');
+    setRtcDiag('');
   }
   useEffect(() => {
     const l = liveRef.current;
@@ -1388,7 +1393,9 @@ export default function Party() {
           <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle" title={rtcState || ''}>{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
+            <span className="live-toggle">{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'}
+              {(rtcDiag || (rtcState && rtcState !== 'connected' && rtcState !== 'new')) ? ` ${rtcDiag || rtcState}` : ''}
+              {' '}{liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
                 e.stopPropagation();
