@@ -181,16 +181,16 @@ ADMIN_TOKEN · PUBLIC_URL
 - Push iPhone: só funciona com PWA instalado na Tela de Início (iOS 16.4+)
 
 ### 🚀 Play Store (preparado)
-- **AAB release assinado**:  →  →
-   (cópia em
-  ). Assinado com upload key
-   (senha em
-   — GITIGNORED, fazer backup!)
+- **AAB release assinado**: `client/android` → `gradlew bundleRelease` →
+  `app/build/outputs/bundle/release/app-release.aab` (cópia em
+  `C:\Users\tisom\Agita-1.0.0.aab`). Assinado com upload key
+  `C:\Users\tisom\agita-keys\agita-upload.keystore` (senha em
+  `client/android/keystore.properties` — GITIGNORED, fazer backup!)
 - **versionCode 1 / versionName 1.0.0** — subir +1 a cada release
-- **Política de privacidade**:  (pública, usar como URL
+- **Política de privacidade**: `/privacidade.html` (pública, usar como URL
   no Data Safety da Play Console)
-- **Assets da loja** em :  (hi-res icon),
-  
+- **Assets da loja** em `store-assets/`: `icon-512-play.png` (hi-res icon),
+  `feature-graphic-1024x500.png`
 - **iOS**: sem app nativo — banner no app instrui "Safari → Compartilhar →
   Adicionar à Tela de Início" (só iOS/Android mobile; desktop não vê mais)
 - **Pagamento**: Stripe Checkout desabilitado DENTRO do APK (Play proíbe
