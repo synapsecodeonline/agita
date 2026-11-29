@@ -325,7 +325,7 @@ export default function Party() {
   function preferH264(transceiver) {
     try {
       const caps = RTCRtpSender.getCapabilities?.('video')?.codecs || [];
-      const order = ['video/H264', 'video/VP8', 'video/VP9', 'video/AV1'];
+      const order = ['video/VP8', 'video/H264', 'video/VP9', 'video/AV1'];
       const prefs = order.map(m => caps.find(c => c.mimeType.toLowerCase() === m.toLowerCase())).filter(Boolean);
       if (prefs.length) transceiver.setCodecPreferences(prefs);
     } catch {}
@@ -443,8 +443,13 @@ export default function Party() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live?.by?.id, live?.is_me]);
   useEffect(() => {
-    if (rtcVideoRef.current && rtcStream) { rtcVideoRef.current.srcObject = rtcStream; rtcVideoRef.current.play().catch(() => {}); }
-  }, [rtcStream]);
+    const v = rtcVideoRef.current;
+    if (v && rtcStream) {
+      v.srcObject = rtcStream;
+      v.muted = rtcMuted; // React não aplica muted de forma confiável — seta a propriedade direto
+      v.play().catch(() => {});
+    }
+  }, [rtcStream, rtcMuted]);
   useEffect(() => () => { stopRtcViewer(); rtcPeers.current.forEach(pc => pc.close()); rtcPeers.current.clear(); }, []);
   async function stopLive() {
     stopLiveLocal();
