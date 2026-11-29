@@ -1900,7 +1900,7 @@ export default function Party() {
           onChange={pickPhoto}
         />
         <div className="attach-row">
-          {user?.is_anon ? (
+          {youHere && user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra mandar fotos"><Icon name="photo" />🔒</button>
           ) : youHere ? (
             <>
@@ -1921,12 +1921,12 @@ export default function Party() {
           {youHere && (
             <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
           )}
-          {user?.is_anon ? (
+          {youHere && user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>
           ) : youHere ? (
             <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
           ) : null}
-          {user?.is_anon ? (
+          {youHere && user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra marcar ponto de encontro"><Icon name="pin" />🔒</button>
           ) : youHere ? (
             <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
