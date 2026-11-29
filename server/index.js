@@ -599,6 +599,7 @@ app.post('/api/checkin', auth, async (req, res) => {
   const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
   refreshMediator(party.id, io);
   io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
+  if (hasCoords) notifyNearby(party.id, req.user.id, lat, lng, io);
   res.json({ party, people_here: count });
 });
 
@@ -1296,8 +1297,37 @@ io.on('connection', (socket) => {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou na festa`);
     }
+    notifyNearby(party_id, socket.data.user.id, lat, lng, io);
   });
 });
+
+// ---------- proximidade: avisa quando dois participantes ficam a <=100m ----------
+const nearPinged = new Map(); // pairKey -> ts (cooldown de 10min por dupla)
+function notifyNearby(party_id, user_id, lat, lng, io) {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return;
+  const me = db.prepare('SELECT display_name FROM users WHERE id=?').get(user_id);
+  const others = db.prepare(`
+    SELECT c.user_id, c.lat, c.lng, u.display_name
+    FROM checkins c JOIN users u ON u.id = c.user_id
+    WHERE c.party_id=? AND c.user_id != ? AND c.lat IS NOT NULL AND c.lng IS NOT NULL
+      AND c.last_seen > datetime('now','-45 minutes')
+  `).all(party_id, user_id);
+  for (const o of others) {
+    const d = haversineM(lat, lng, o.lat, o.lng);
+    if (d > 100) continue;
+    const key = party_id + '|' + [user_id, o.user_id].sort().join('|');
+    if (Date.now() - (nearPinged.get(key) || 0) < 10 * 60000) continue;
+    nearPinged.set(key, Date.now());
+    if (nearPinged.size > 5000) nearPinged.clear();
+    io.to('party:' + party_id).emit('party:nearby', {
+      party_id,
+      a_id: user_id, b_id: o.user_id,
+      name_a: me?.display_name || 'Alguém',
+      name_b: o.display_name || 'Alguém',
+      dist: Math.round(d),
+    });
+  }
+}
 
 // ---------- enquetes automáticas: surgem de vez em quando nas festas ativas ----------
 const AUTO_POLLS = [

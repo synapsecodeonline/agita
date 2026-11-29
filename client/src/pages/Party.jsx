@@ -733,6 +733,12 @@ export default function Party() {
     socket.on('party:people_changed', () => {
       setTimeout(() => loadParty(pos?.lat, pos?.lng), 300);
     });
+    socket.on('party:nearby', d => {
+      if (d.party_id !== id) return;
+      if (d.a_id !== user?.id && d.b_id !== user?.id) return;
+      const other = d.a_id === user?.id ? d.name_b : d.name_a;
+      flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
+    });
     socket.on('party:update', d => {
       if (d.id !== id) return;
       setParty(p => {
