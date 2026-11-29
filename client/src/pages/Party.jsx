@@ -701,7 +701,7 @@ export default function Party() {
       if (!buf.byteLength) throw new Error('sem_audio');
       const res = await api('/parties/' + id + '/recognize', {
         method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type }),
-        signal: timeoutSignal(50000)
+        signal: timeoutSignal(100000)
       });
       if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }
       if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);

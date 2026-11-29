@@ -876,13 +876,16 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
           { inline_data: { mime_type: sendMime, data: audioB64 } },
           { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
         ]}],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 200 }
+        generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
       }),
-      signal: AbortSignal.timeout(45000)
+      signal: AbortSignal.timeout(90000)
     });
     const j = await r.json();
     const cand = j?.candidates?.[0];
-    const text = (cand?.content?.parts?.[0]?.text || '').trim().replace(/^['"“”]+|['"“”]+$/g, '');
+    // modelos novos podem devolver partes de "thought" — pega só o texto final
+    const text = (cand?.content?.parts || [])
+      .filter(p => typeof p.text === 'string' && !p.thought)
+      .map(p => p.text).join(' ').trim().replace(/^['"“”]+|['"“”]+$/g, '');
     console.log('[recognize] gemini disse:', JSON.stringify(text.slice(0, 120)),
       '| finish=' + (cand?.finishReason || '-'), 'http=' + r.status,
       text ? '' : '| raw=' + JSON.stringify(j).slice(0, 300));
