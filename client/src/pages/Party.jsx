@@ -277,8 +277,12 @@ export default function Party() {
       const canvas = document.createElement('canvas');
       canvas.width = 960; canvas.height = 540;
       const ctx = canvas.getContext('2d');
+      let jpegTick = 0;
       liveTimer.current = setInterval(() => {
         if (!v.videoWidth) return;
+        // com WebRTC conectado, JPEG vira fallback p/ quem chegar depois —
+        // 1 frame a cada ~2s basta e alivia a CPU do transmissor
+        if (rtcPeers.current.size > 0 && ++jpegTick % 4 !== 0) return;
         const vw = v.videoWidth, vh = v.videoHeight;
         const scale = Math.min(canvas.width / vw, canvas.height / vh);
         const dw = vw * scale, dh = vh * scale;
@@ -315,15 +319,14 @@ export default function Party() {
       if (prefs.length) transceiver.setCodecPreferences(prefs);
     } catch {}
   }
-  // transmissor: chegou offer de um viewer → cria peer e responde
+  // transmissor: chegou offer de um viewer → cria peer e responde.
+  // Padrão correto: setRemoteDescription PRIMEIRO — os transceivers que o offer
+  // criou já existem; é só replaceTrack neles. addTransceiver antes do offer
+  // cria m-lines que não casam e a mídia nunca flui.
   async function onRtcOffer(d) {
     try {
       const pc = new RTCPeerConnection(RTC_CFG);
       rtcPeers.current.set(d.from, pc);
-      liveStream.current?.getTracks().forEach(t => {
-        const tr = pc.addTransceiver(t, { direction: 'sendonly' });
-        if (t.kind === 'video') preferH264(tr);
-      });
       pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: d.from, type: 'ice', candidate: e.candidate.toJSON() }); };
       pc.onconnectionstatechange = () => {
         if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
@@ -331,6 +334,15 @@ export default function Party() {
         }
       };
       await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+      const tracks = liveStream.current?.getTracks() || [];
+      pc.getTransceivers().forEach(tr => {
+        const track = tracks.find(t => t.kind === tr.kind);
+        tr.direction = track ? 'sendonly' : 'inactive';
+        if (track) {
+          tr.sender.replaceTrack(track).catch(() => {});
+          if (track.kind === 'video') preferH264(tr);
+        }
+      });
       await pc.setLocalDescription(await pc.createAnswer());
       addIce(pc, null); // flush de candidatos enfileirados
       rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
