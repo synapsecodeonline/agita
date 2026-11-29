@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, subscribePush, ensurePushSubscription, getInstallId } from '../api.js';
+import { api, subscribePush, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -85,12 +85,24 @@ export default function Home() {
   const [geoRetry, setGeoRetry] = useState(0);
   useEffect(() => {
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
-    const id = navigator.geolocation.watchPosition(
-      p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
-      () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
-    return () => navigator.geolocation.clearWatch(id);
+    let id = null;
+    let alive = true;
+    const startWatch = () => {
+      id = navigator.geolocation.watchPosition(
+        p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
+        () => setGeoErr('📍 Ativa a localização do celular pra usar o Agita'),
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    };
+    // no APK a permissão nativa precisa resolver ANTES do watch do WebView —
+    // senão o pedido fica pendurado no 1º boot (sintoma: botão/mapa travados)
+    if (window.Capacitor?.isNativePlatform?.()) {
+      Promise.race([
+        requestNativeGeoPermission(),
+        new Promise(r => setTimeout(r, 12000))
+      ]).then(() => { if (alive) startWatch(); });
+    } else startWatch();
+    return () => { alive = false; if (id != null) navigator.geolocation.clearWatch(id); };
   }, [geoRetry]);
 
   // socket + polling de festas
