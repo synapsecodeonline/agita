@@ -1528,7 +1528,7 @@ export default function Party() {
           {active && (
             live?.is_me
               ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
-              : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)">📡</button>
+              : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
           )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {user?.is_anon ? (
