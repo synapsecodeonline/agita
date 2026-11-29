@@ -1069,14 +1069,6 @@ export default function Party() {
           )}
         </div>
         <div className="party-actions">
-          {active && (
-            <>
-              {/* presença é automática por GPS — sem botão manual */}
-              <span className={`presence-pill ${youHere ? 'here' : 'away'}`} title={youHere ? 'Você está na festa agora' : 'Chegue mais perto da festa pra entrar no chat'}>
-                {youHere ? '📍 aqui' : pos ? '📍 chegando' : '📍 …'}
-              </span>
-            </>
-          )}
           <div className="menu-wrap">
             <button className="btn-mini ghost" onClick={() => setMenuOpen(o => !o)} title="Opções"><Icon name="gear" size={20} /></button>
             {menuOpen && (
