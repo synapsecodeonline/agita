@@ -630,10 +630,18 @@ async function nearbyPlaceName(lat, lng) {
       { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
     );
     const a = (await r.json())?.address || {};
+    // monta o nome com o máximo de especificidade disponível, sem repetir partes
     const road = a.road || a.pedestrian || a.footway || a.path;
     const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
-    if (road && hood && road !== hood) return `${road}, ${hood}`;
-    return road || hood || a.city || null;
+    const parts = [];
+    if (a.house_number) parts.push(a.house_number);
+    if (road && !parts.includes(road)) parts.push(road);
+    if (hood && hood !== road && !parts.includes(hood)) parts.push(hood);
+    if (!parts.length) {
+      const fallback = a.city || a.town || a.village || a.county || a.state;
+      if (fallback) parts.push(fallback);
+    }
+    return parts.length ? parts.join(', ') : null;
   } catch { return null; }
 }
 
