@@ -832,6 +832,15 @@ app.post('/api/parties/:id/style', auth, (req, res) => {
 
 // ---------- reconhecimento de música (IA ouve o áudio e identifica) ----------
 const recognizeLast = new Map();
+// transcodifica qualquer áudio (webm/mp4/ogg) pra WAV 16kHz mono — Gemini aceita WAV direto
+function ffmpegWav(input) {
+  return new Promise((resolve, reject) => {
+    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ar', '16000', '-ac', '1', '-f', 'wav', 'pipe:1'],
+      { encoding: 'buffer', maxBuffer: 30 * 1024 * 1024 },
+      (err, stdout, stderr) => err ? reject(new Error(String(stderr || err.message).slice(0, 200))) : resolve(stdout)
+    ).stdin.end(input);
+  });
+}
 app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   console.log('[recognize] hit', req.user?.id?.slice(0, 8), 'party', String(req.params.id).slice(0, 8));
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
@@ -847,7 +856,15 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   // mime vem do MediaRecorder do cliente — whitelist pro Gemini
   const ALLOWED_MIME = ['audio/wav', 'audio/mp4', 'audio/x-m4a', 'audio/webm', 'audio/ogg', 'audio/mpeg'];
   const mime = ALLOWED_MIME.includes(req.body?.mime) ? req.body.mime : 'audio/mp4';
-  console.log('[recognize]', req.user.id.slice(0, 8), 'audio_b64_len=' + audio.length);
+  console.log('[recognize]', req.user.id.slice(0, 8), 'audio_b64_len=' + audio.length, 'mime=' + mime);
+  let audioB64 = audio, sendMime = mime;
+  try {
+    const wav = await ffmpegWav(Buffer.from(audio, 'base64'));
+    audioB64 = wav.toString('base64'); sendMime = 'audio/wav';
+    console.log('[recognize] transcoded -> wav len=' + audioB64.length);
+  } catch (e) {
+    console.log('[recognize] ffmpeg falhou, manda original:', e.message);
+  }
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
@@ -855,7 +872,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [
-          { inline_data: { mime_type: mime, data: audio } },
+          { inline_data: { mime_type: sendMime, data: audioB64 } },
           { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica. Identifique a música que está tocando. Responda APENAS no formato "Artista - Título" se tiver confiança razoável; se não conseguir identificar, responda exatamente UNKNOWN.' }
         ]}],
         generationConfig: { temperature: 0.1, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
