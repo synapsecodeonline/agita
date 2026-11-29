@@ -207,3 +207,16 @@ ADMIN_TOKEN · PUBLIC_URL
   pagamento de bem digital fora do Play Billing) — botão fica "em breve";
   web/PWA continua com Stripe normal. Assinantes existentes ainda gerenciam
   pelo portal. Play Billing = pendente (precisa app criado no Play Console)
+
+
+## Push / Notificações (estado final)
+
+- Desktop/PWA: web push (VAPID) → notificação do Chrome. Serviço: push_subs + /api/push/subscribe.
+- APK Android: FCM nativo via @capacitor/push-notifications → aparece como app "Agita".
+  - Token em fcm_tokens (POST /api/push/fcm); envio via firebase-admin (sendFcmToAll dentro de sendPushToAll).
+  - Credenciais: FIREBASE_SERVICE_ACCOUNT_JSON no .env; google-services.json em client/android/app/.
+  - Canal 'agita' é criado no boot (initFcmPush) — sem ele o Android descarta o push.
+  - App em foreground: pushNotificationReceived → converte em LocalNotification (FCM não mostra sozinho).
+  - Permissão de notificação é pedida DEPOIS da de localização (dois diálogos juntos = Android mostra só um).
+  - Diagnóstico: POST /api/push/fcm-log grava eventos do app no log do container.
+- APK carrega UI do servidor (server.url) — mudanças de JS não exigem reinstalar; só plugin/nativo sim.
