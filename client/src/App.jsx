@@ -37,11 +37,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    // app nativo: pede permissão de localização na abertura
+    // app nativo: pede permissão de localização na abertura (compartilhada com o Home)
     if (window.Capacitor?.isNativePlatform?.()) {
-      import('@capacitor/geolocation').then(({ Geolocation }) =>
-        Geolocation.requestPermissions().catch(() => {})
-      );
+      import('./api.js').then(m => m.requestNativeGeoPermission()).catch(() => {});
     }
     const attempt = (first) => {
       ensureAuth().then(u => {

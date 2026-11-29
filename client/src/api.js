@@ -154,6 +154,20 @@ async function trySubscribe() {
   return true;
 }
 
+// permissão de GPS nativa pedida UMA vez por sessão — App.jsx e Home.jsx
+// chamam juntos na abertura e o Android só mostra um diálogo; a 2ª chamada
+// voltava "negada" e o mapa nunca recuperava (bug do primeiro boot)
+let geoPermP = null;
+export function requestNativeGeoPermission() {
+  if (!geoPermP) {
+    geoPermP = import('@capacitor/geolocation')
+      .then(({ Geolocation }) => Geolocation.requestPermissions())
+      .then(r => r.location)
+      .catch(() => 'error');
+  }
+  return geoPermP;
+}
+
 // FCM: token nativo → servidor manda push que aparece como notificação do app "Agita"
 let fcmInit = false;
 function initFcmPush() {

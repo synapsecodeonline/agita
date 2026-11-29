@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, subscribePush, ensurePushSubscription, getInstallId } from '../api.js';
+import { api, subscribePush, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -93,13 +93,17 @@ export default function Home() {
         try {
           const { Geolocation } = await import('@capacitor/geolocation');
           let perm = (await Geolocation.checkPermissions()).location;
-          if (perm !== 'granted') perm = (await Geolocation.requestPermissions()).location;
+          if (perm !== 'granted') perm = await requestNativeGeoPermission();
           if (perm !== 'granted') {
             if (!cancelled) setGeoErr('📍 Libera a localização do Agita nas configurações do celular');
             return;
           }
+          // posição rápida primeiro (destrava o botão/mapa já), watch refina depois
+          Geolocation.getCurrentPosition({ timeout: 10000 }).then(p => {
+            if (!cancelled && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); }
+          }).catch(() => {});
           const w = await Geolocation.watchPosition(
-            { enableHighAccuracy: true, timeout: 20000 },
+            { enableHighAccuracy: false, timeout: 20000 },
             (pos, err) => {
               if (cancelled) return;
               if (pos && !err) { setPos([pos.coords.latitude, pos.coords.longitude]); setGeoErr(''); return; }
