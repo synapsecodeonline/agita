@@ -252,7 +252,16 @@ export default function Party() {
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: { echoCancellation: true, noiseSuppression: true } });
+      const videoCfg = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (e) {
+        // se o microfone for o bloqueado, a live segue só com vídeo
+        if (e?.name === 'NotAllowedError' || e?.name === 'NotReadableError' || e?.name === 'OverconstrainedError') {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: false });
+        } else throw e;
+      }
       liveStream.current = stream;
       const v = document.createElement('video');
       v.srcObject = stream; v.muted = true; v.playsInline = true;
@@ -280,7 +289,7 @@ export default function Party() {
     } catch (e) {
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       flash(denied
-        ? 'Câmera bloqueada — no Chrome clica no ícone de ajustes/cadeado na barra de endereço → Permissões → Câmera → Permitir, e tenta de novo'
+        ? 'Câmera/microfone bloqueado — no Chrome clica no ícone de ajustes/cadeado na barra de endereço → Permissões → Câmera e Microfone → Permitir, e tenta de novo'
         : 'Câmera negada — libera a permissão e tenta de novo');
     }
   }
