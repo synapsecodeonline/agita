@@ -649,7 +649,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
   const youRow = db.prepare(`SELECT last_seen FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
   const you = !!youRow;
   const peopleList = db.prepare(`
-    SELECT u.id, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url, MAX(c.last_seen) last_seen
+    SELECT u.id, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url, c.lat, c.lng, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
     GROUP BY u.id ORDER BY u.display_name LIMIT 60
@@ -672,11 +672,21 @@ app.get('/api/parties/:id', auth, (req, res) => {
     party: partyWithStyles(party),
     people_here: people,
     you_are_here: !!you,
-    people_list: peopleList.map(p => ({
-      ...p,
-      is_mediator: mediator && p.id === mediator.id,
-      same_style: !!(myStyle && yourVotes[p.id] === myStyle),
-    })),
+    people_list: peopleList.map(p => {
+      const d = (p.lat != null && p.lng != null)
+        ? Math.round(haversineM(p.lat, p.lng, party.lat, party.lng)) : null;
+      const hereLimit = party.radius_m + 200;
+      const presence = d === null ? null
+        : d <= hereLimit ? 'here'
+        : d <= hereLimit * 3 ? 'near' : 'far';
+      return {
+        ...p,
+        is_mediator: mediator && p.id === mediator.id,
+        same_style: !!(myStyle && yourVotes[p.id] === myStyle),
+        dist_m: d,
+        presence,
+      };
+    }),
     your_style: myStyle,
     mediator,
     pinned_message: pinned,

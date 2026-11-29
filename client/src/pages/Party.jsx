@@ -1148,9 +1148,12 @@ export default function Party() {
         <div className="people-panel">
           {peopleList.map(p => {
             const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
+            const presColor = p.presence === 'here' ? '#22c55e'
+              : p.presence === 'near' ? '#facc15'
+              : p.presence === 'far' ? '#f43f5e' : null;
             return (
               <span key={p.id} className={`people-chip clickable ${p.id === user?.id ? 'me' : ''}`}
-                style={p.color && p.id !== user?.id ? { borderColor: p.color } : {}}
+                style={presColor ? { borderColor: presColor, borderWidth: 2 } : {}}
                 title={p.id === user?.id ? 'Esse é você' : 'Toca pra opções'}
                 onClick={() => {
                   if (p.id === user?.id) return flash('😉 Esse é você');
@@ -1164,12 +1167,15 @@ export default function Party() {
                     ? <img className="chip-photo" src={p.photo_url} alt="" referrerPolicy="no-referrer" />
                     : <span className="chip-emoji">{p.avatar || (p.is_anon ? '🎭' : '😎')}</span>}
                 </span>
-                <span className="chip-name">
+                <span className="chip-name" style={p.color && p.id !== user?.id ? { color: p.color } : {}}>
                   {p.display_name}
                   {p.id === user?.id && <em className="you-tag">você</em>}
                   {!!p.is_mediator && ' 👑'}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
+                {p.dist_m != null && (
+                  <span className="chip-dist">{p.dist_m < 1000 ? `${p.dist_m}m` : `${(p.dist_m / 1000).toFixed(1).replace('.', ',')}km`}</span>
+                )}
               </span>
             );
           })}
