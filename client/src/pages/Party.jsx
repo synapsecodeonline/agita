@@ -265,7 +265,7 @@ export default function Party() {
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
     try {
-      const videoCfg = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
+      const videoCfg = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: { echoCancellation: true, noiseSuppression: true } });
@@ -361,7 +361,17 @@ export default function Party() {
         tr.direction = track ? 'sendonly' : 'inactive';
         if (track) {
           tr.sender.replaceTrack(track).catch(() => {});
-          if (kind === 'video') preferH264(tr);
+          if (kind === 'video') {
+            preferH264(tr);
+            // bitrate estilo WhatsApp: até ~2.5Mbps, teto de 30fps no encoder
+            try {
+              const p = tr.sender.getParameters();
+              p.encodings = p.encodings?.length ? p.encodings : [{}];
+              p.encodings[0].maxBitrate = 2500000;
+              p.encodings[0].maxFramerate = 30;
+              tr.sender.setParameters(p).catch(() => {});
+            } catch {}
+          }
         }
       });
       await pc.setLocalDescription(await pc.createAnswer());
