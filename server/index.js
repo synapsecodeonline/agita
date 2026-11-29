@@ -81,6 +81,18 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       const active = ['active', 'trialing'].includes(obj.status);
       if (uid) setPremiumByUser(uid, event.type === 'customer.subscription.updated' ? active : false);
       console.log('[stripe]', event.type, 'sub', String(obj.id).slice(0, 12), 'status=' + obj.status, 'uid=' + String(uid || '-').slice(0, 8));
+    } else if (event.type === 'invoice.paid' && obj.subscription) {
+// invoice.paid chega na 1ª cobrança E em toda renovação — busca a assinatura
+      // pra pegar o user_id que gravamos no metadata do checkout
+      try {
+        const sub = await stripe.subscriptions.retrieve(obj.subscription);
+        const uid = sub.metadata?.user_id
+          || db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(sub.id)?.id;
+        if (uid) {
+          setPremiumByUser(uid, true, { customer: obj.customer || sub.customer, subscription: sub.id });
+          console.log('[stripe] invoice.paid → premium ON p/', String(uid).slice(0, 8), 'sub', String(sub.id).slice(0, 12));
+        }
+      } catch (e) { console.log('[stripe] invoice.paid erro:', e.message); }
     } else if (event.type === 'invoice.payment_failed') {
       console.log('[stripe] pagamento falhou, sub', String(obj.subscription || '').slice(0, 12));
     }
