@@ -599,6 +599,19 @@ async function nearbyPlaceName(lat, lng) {
   } catch { return null; }
 }
 
+// presença de verdade = check-in fresco (<45min) E posição conhecida dentro do raio.
+// coords: as que o client mandou na request; senão usa as gravadas no check-in
+// (heartbeat atualiza a cada 60s). Sem coordenada nenhuma → não dá pra provar
+// que tá na festa → tratado como "fora" (modo longe).
+function isHere(userId, party, coords) {
+  const c = db.prepare(`SELECT lat, lng FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, userId);
+  if (!c) return false;
+  const lat = (typeof coords?.lat === 'number' ? coords.lat : c.lat);
+  const lng = (typeof coords?.lng === 'number' ? coords.lng : c.lng);
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+  return haversineM(lat, lng, party.lat, party.lng) <= party.radius_m + 200;
+}
+
 app.post('/api/checkin', auth, async (req, res) => {
   const { lat, lng, party_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
@@ -644,8 +657,10 @@ app.post('/api/checkin', auth, async (req, res) => {
     }
   }
 
-  const effLat = hasCoords ? lat : party.lat;
-  const effLng = hasCoords ? lng : party.lng;
+  // sem coords do client, grava NULL — antes caía nas coords da festa e
+  // qualquer checagem de distância via "distância zero" (bug do modo longe)
+  const effLat = hasCoords ? lat : null;
+  const effLng = hasCoords ? lng : null;
   const existed = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
   db.prepare(`
     INSERT INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
@@ -705,8 +720,8 @@ app.get('/api/parties/:id', auth, (req, res) => {
     SELECT COUNT(DISTINCT user_id) n FROM checkins
     WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
   `).get(party.id).n;
-  const youRow = db.prepare(`SELECT last_seen FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
-  const you = !!youRow;
+  const youCoords = (lat && lng) ? { lat: +lat, lng: +lng } : null;
+  const you = isHere(req.user.id, party, youCoords);
   const peopleList = db.prepare(`
     SELECT u.id, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url, c.lat, c.lng, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
@@ -900,8 +915,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   console.log('[recognize] hit', req.user?.id?.slice(0, 8), 'party', String(req.params.id).slice(0, 8));
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
-  const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
-  if (!here) return res.status(403).json({ error: 'presença necessária' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'presença necessária' });
   if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
   const now = Date.now();
   if (now - (recognizeLast.get(req.user.id) || 0) < 30_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
@@ -1030,19 +1044,21 @@ app.get('/api/parties/:id/messages', auth, (req, res) => {
 });
 
 app.post('/api/parties/:id/messages', auth, async (req, res) => {
-  const { body, kind = 'text', ref_id } = req.body || {};
+  const { body, kind = 'text', ref_id, lat, lng } = req.body || {};
   const allowed = ['text', 'reaction', 'photo', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
   if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
   const maxLen = kind === 'photo' ? 4_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
   if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
-  const party = db.prepare('SELECT id, chat_locked, mediator_id FROM parties WHERE id = ?').get(req.params.id);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
-  // chat de longe: sem check-in fresco só vale texto/reply/eta/prompt/reaction.
+  // chat de longe: sem presença verificada (check-in + posição no raio)
+  // só vale texto/reply/eta/prompt/reaction.
   // foto, voz, enquete, ponto de encontro e paquera exigem presença física.
   // from_far marca a mensagem pra UI mostrar o selo "fora".
-  const present = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
+  const msgCoords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
+  const present = isHere(req.user.id, party, msgCoords);
   const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
   if (!present && !FAR_OK.includes(kind))
     return res.status(403).json({ error: '📍 Isso só quem tá na festa pode mandar', presence: true });
@@ -1122,6 +1138,10 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
+  const { lat, lng } = req.body || {};
+  const coords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
+  if (!isHere(req.user.id, party, coords))
+    return res.status(403).json({ error: '📍 Transmitir ao vivo só pra quem tá na festa', presence: true });
   const liveFresh = party.live_started &&
     (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
   if (liveFresh && party.live_by && party.live_by !== req.user.id)
@@ -1161,6 +1181,17 @@ app.post('/api/parties/:id/live/frame', auth, (req, res) => {
   if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 400)
     return res.status(429).json({ error: 'calma, 1 frame a cada ~0.4s' });
   lastFrameAt.set(party.id + req.user.id, now);
+  // a cada ~30s confere se o transmissor ainda tá na festa — senão derruba o live
+  const liveCheckKey = 'lc:' + party.id + req.user.id;
+  if (now - (lastFrameAt.get(liveCheckKey) || 0) > 30_000) {
+    lastFrameAt.set(liveCheckKey, now);
+    const pfull = db.prepare('SELECT * FROM parties WHERE id=?').get(party.id);
+    if (pfull && !isHere(req.user.id, pfull)) {
+      db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+      io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
+      return res.status(403).json({ error: '📍 Você se afastou — live encerrada', presence: true });
+    }
+  }
   // frame renova live_started — sem isso o live morre sozinho após 90s
   db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
   io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
@@ -1173,18 +1204,15 @@ function reqUser(u) {
 }
 
 app.post('/api/parties/:id/confirm', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'festa não existe' });
   const targetId = String(req.body?.target_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
-  // requester precisa tá na festa
-  const here = db.prepare(`SELECT 1 FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id);
-  if (!here) return res.status(403).json({ error: 'confirma presença primeiro' });
+  // requester precisa tá na festa (check-in + posição no raio)
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'confirma presença primeiro' });
   // target precisa tá na festa
-  const target = db.prepare(`
-    SELECT u.id, u.display_name, u.is_anon, u.avatar FROM checkins c JOIN users u ON u.id=c.user_id
-    WHERE c.party_id=? AND c.user_id=? AND c.last_seen > datetime('now','-45 minutes')`).get(party.id, targetId);
-  if (!target) return res.status(404).json({ error: 'pessoa não tá na festa' });
+  const target = db.prepare(`SELECT u.id, u.display_name, u.is_anon, u.avatar FROM users u WHERE u.id=?`).get(targetId);
+  if (!target || !isHere(targetId, party)) return res.status(404).json({ error: 'pessoa não tá na festa' });
   const dup = db.prepare(`SELECT id FROM confirm_requests WHERE party_id=? AND requester_id=? AND target_id=? AND status='pending'`).get(party.id, req.user.id, targetId);
   if (dup) return res.status(409).json({ error: 'pedido já enviado' });
   const id = uuid();

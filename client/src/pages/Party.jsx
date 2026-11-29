@@ -259,6 +259,8 @@ export default function Party() {
   const camFacingRef = useRef('user'); // 'user' (frontal) | 'environment' (traseira)
   const videoRef = useRef(null);
   const [pos, setPos] = useState(null);
+  // posição atual vai junto nas chamadas que o servidor usa pra checar presença
+  const geoFields = () => (pos ? { lat: pos.lat, lng: pos.lng } : {});
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
   const [distance, setDistance] = useState(null);
   const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa — visível na tela de loading
@@ -297,7 +299,7 @@ export default function Party() {
       v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
       videoRef.current = v;
       await v.play();
-      const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: '{}' });
+      const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: JSON.stringify(geoFields()) });
       if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo'); return; }
       setLive(l => ({ ...(l || {}), is_me: true }));
       // JPEG fallback barato: 640x360 q0.72 — CPU do transmissor agradece
@@ -561,7 +563,7 @@ export default function Party() {
   useEffect(() => () => stopLiveLocal(), []);
 
   function postPrompt(p) {
-    api('/parties/' + id + '/messages', { method: 'POST', body: JSON.stringify({ body: p, kind: 'prompt' }) })
+    api('/parties/' + id + '/messages', { method: 'POST', body: JSON.stringify({ body: p, kind: 'prompt', ...geoFields() }) })
       .then(r => {
         if (r.ok && r.data?.message) {
           usedPrompts.current.add(p);
@@ -700,7 +702,7 @@ export default function Party() {
       const buf = await blob.arrayBuffer();
       if (!buf.byteLength) throw new Error('sem_audio');
       const res = await api('/parties/' + id + '/recognize', {
-        method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type }),
+        method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type, ...geoFields() }),
         signal: timeoutSignal(130000)
       });
       if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }
@@ -780,7 +782,7 @@ export default function Party() {
         const dataUrl = 'data:' + mime + ';base64,' + b64encode(await blob.arrayBuffer());
         const res = await api('/parties/' + id + '/messages', {
           method: 'POST',
-          body: JSON.stringify({ kind: 'voice', body: JSON.stringify({ a: dataUrl, d: Math.min(secs, 60) }) })
+          body: JSON.stringify({ kind: 'voice', body: JSON.stringify({ a: dataUrl, d: Math.min(secs, 60) }), ...geoFields() })
         });
         if (res.ok && res.data?.message) {
           setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
@@ -831,7 +833,7 @@ export default function Party() {
     if (label === null) return;
     api('/parties/' + id + '/messages', {
       method: 'POST',
-      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label: label || '' }) })
+      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label: label || '' }), ...geoFields() })
     }).then(r => {
       if (r.ok && r.data?.message) {
         setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
@@ -851,7 +853,7 @@ export default function Party() {
     const line = FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)];
     api('/parties/' + id + '/messages', {
       method: 'POST',
-      body: JSON.stringify({ kind: 'flirt', body: JSON.stringify({ t: p.id, n: p.display_name, line }) })
+      body: JSON.stringify({ kind: 'flirt', body: JSON.stringify({ t: p.id, n: p.display_name, line }), ...geoFields() })
     }).then(r => {
       if (r.ok && r.data?.message) {
         seenIds.current.add(r.data.message.id);
@@ -1120,6 +1122,7 @@ export default function Party() {
     const payload = replyTo
       ? { body: text.trim(), kind: 'reply', ref_id: replyTo.id }
       : { body: text.trim(), kind: 'text' };
+    Object.assign(payload, geoFields());
     const res = await api(`/parties/${id}/messages`, {
       method: 'POST',
       body: JSON.stringify(payload)
@@ -1138,7 +1141,7 @@ export default function Party() {
     e?.preventDefault?.();
     const body = text.trim() || 'Tô a caminho — já já chego 💨';
     const res = await api(`/parties/${id}/messages`, {
-      method: 'POST', body: JSON.stringify({ body, kind: 'eta' })
+      method: 'POST', body: JSON.stringify({ body, kind: 'eta', ...geoFields() })
     });
     if (res.ok) {
       setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
@@ -1151,7 +1154,7 @@ export default function Party() {
     setReactTo(null);
     const res = await api(`/parties/${id}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ body: emoji, kind: 'reaction', ref_id: refId })
+      body: JSON.stringify({ body: emoji, kind: 'reaction', ref_id: refId, ...geoFields() })
     });
     if (res.ok) {
       setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
@@ -1217,7 +1220,7 @@ export default function Party() {
       const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
       const res = await api(`/parties/${id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ body: dataUrl, kind: 'photo' })
+        body: JSON.stringify({ body: dataUrl, kind: 'photo', ...geoFields() })
       });
       if (res.ok) {
         setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
@@ -1321,7 +1324,7 @@ export default function Party() {
     if (!pollQ.trim() || options.length < 2) { flash('Enquete precisa de pergunta e 2 opções'); return; }
     const res = await api(`/parties/${id}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ body: JSON.stringify({ q: pollQ.trim(), options }), kind: 'poll' })
+      body: JSON.stringify({ body: JSON.stringify({ q: pollQ.trim(), options }), kind: 'poll', ...geoFields() })
     });
     if (res.ok) {
       setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
