@@ -1449,7 +1449,10 @@ export default function Party() {
             {live.is_me && <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>}
           </button>
           {liveOpen && (
-            rtcStream
+            live.is_me
+              // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
+              ? <video ref={el => { if (el && liveStream.current && el.srcObject !== liveStream.current) { el.srcObject = liveStream.current; el.muted = true; el.play().catch(() => {}); } }} autoPlay playsInline muted className="live-frame" />
+              : rtcStream
               ? <video ref={el => {
                   rtcVideoRef.current = el;
                   // monta ao expandir o card — srcObject precisa ser setado aqui também,
