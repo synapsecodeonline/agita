@@ -124,6 +124,8 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
 - [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
 - [x] Check-in por geolocalização automático por GPS (raio da festa, heartbeat 60s, kick geo, expiração 45min)
+- [x] **Fora do raio**: chat liberado (texto/reply/dado/ETA/reação) + live visível;
+  foto/voz/enquete/ponto/paquera/transmitir bloqueados; msgs marcadas com selo `fora`
 - [x] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
 - [x] Push notification → deep link direto no chat da festa (Web Push VAPID + APK nativo)
 - [x] Chat persistente por festa (texto + foto + voz + enquetes + ponto de encontro + reações + responder + fixar)

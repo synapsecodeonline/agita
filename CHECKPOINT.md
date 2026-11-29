@@ -33,7 +33,10 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 ### Festa / presença
 - Criar/entrar em festa, mapa, raio de presença por GPS
 - Check-in automático dentro do raio · "🙋 você chegou" no chat
-- **Fora do raio**: só envia "🚗 Tô a caminho" (msg `eta`, borda azul); resto é leitura
+- **Fora do raio**: modo "longe" — conversa no chat (texto/reply/dado/ETA/
+  reação), vê a live e reage; foto/voz/enquete/ponto/paquera/live/transmitir
+  ficam bloqueados (servidor + botões escondidos). Toda msg de quem tá fora
+  ganha selo `fora` (coluna `from_far` no banco)
 - Status: CANDIDATE → LIVE → ENDED/ARCHIVED · mediador com poderes
 - **Live da festa = WebRTC P2P real** (não mais JPEG): mesh por espectador,
   sinalização `live:rtc` via socket (relay no server), STUN Google/Cloudflare
@@ -60,6 +63,9 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - Texto, **fotos** (galeria/selfie), **mensagem de voz** (🎤, até 60s, Opus/MP4,
   bolha com play/pause/duração), **enquetes**, ponto de encontro 📍, reação por
   mensagem + fileira rápida ❤️😂🔥👏🙌😮, responder, excluir, fixar
+- **Reações visíveis em TODO tipo de msg** (texto, enquete, voz, meetup, ETA,
+  paquera, prompt) — `reactionChips()` compartilhado; antes só texto/foto
+  mostrava a contagem
 - **Sem duplicatas**: dedup por id em todos os caminhos (socket+POST+poll)
 - **Anônimo**: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto = 🔒
   (bloqueio no servidor também, não só na UI)
