@@ -247,6 +247,7 @@ export default function Party() {
   const [incomingConfirm, setIncomingConfirm] = useState(null);
   const liveStream = useRef(null);
   const liveTimer = useRef(null);
+  const camFacingRef = useRef('user'); // 'user' (frontal) | 'environment' (traseira)
   const videoRef = useRef(null);
   const [pos, setPos] = useState(null);
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
@@ -267,7 +268,7 @@ export default function Party() {
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
     try {
-      const videoCfg = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      const videoCfg = { facingMode: camFacingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: { echoCancellation: true, noiseSuppression: true } });
@@ -318,6 +319,22 @@ export default function Party() {
     rtcPeers.current.clear();
     liveStream.current?.getTracks().forEach(t => t.stop());
     liveStream.current = null;
+  }
+  // troca frontal/traseira sem cair a live: applyConstraints troca na hora;
+  // se o aparelho não suportar, reinicia a live já com a outra câmera
+  async function flipCamera() {
+    const next = camFacingRef.current === 'user' ? 'environment' : 'user';
+    const track = liveStream.current?.getVideoTracks?.()[0];
+    if (track?.applyConstraints) {
+      try {
+        await track.applyConstraints({ facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 } });
+        camFacingRef.current = next;
+        return;
+      } catch {}
+    }
+    camFacingRef.current = next;
+    stopLiveLocal();
+    await startLive();
   }
 
   // ---------- WebRTC mesh: viewers oferecem, transmissor responde ----------
@@ -1466,7 +1483,14 @@ export default function Party() {
                 setRtcMuted(m => { if (rtcVideoRef.current) rtcVideoRef.current.muted = !m; return !m; });
               }}>{rtcMuted ? '🔇' : '🔊'}</span>
             )}
-            {live.is_me && <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>}
+            {live.is_me && (
+              <>
+                {(Capacitor.isNativePlatform() || 'ontouchstart' in window) && (
+                  <span className="pin-x" title="Virar câmera" onClick={e => { e.stopPropagation(); flipCamera(); }}>🔄</span>
+                )}
+                <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>
+              </>
+            )}
           </button>
           {liveOpen && (
             live.is_me
