@@ -335,6 +335,14 @@ export default function Party() {
   // criou já existem; é só replaceTrack neles. addTransceiver antes do offer
   // cria m-lines que não casam e a mídia nunca flui.
   async function onRtcOffer(d) {
+    // transmissor sem stream (reload, câmera morreu): live_by ficou órfão no
+    // servidor — encerra pra todo mundo cair no fallback em vez de conectar vazio
+    if (!liveStream.current) {
+      rtcEmit({ to: d.from, type: 'rtc_error', reason: 'sem-stream' });
+      api('/parties/' + id + '/live/stop', { method: 'POST', body: '{}' }).catch(() => {});
+      setLive(null); setLiveFrame(null); liveFrameRef.current = null;
+      return;
+    }
     try {
       const pc = new RTCPeerConnection(RTC_CFG);
       rtcPeers.current.set(d.from, pc);
@@ -358,6 +366,7 @@ export default function Party() {
       await pc.setLocalDescription(await pc.createAnswer());
       addIce(pc, null); // flush de candidatos enfileirados
       rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
+      socketRef.current?.emit('live:rtc_diag', { party_id: id, state: 'answer-sent' });
     } catch {}
   }
   // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor.
@@ -380,13 +389,18 @@ export default function Party() {
         // Monta a MediaStream manualmente a partir de cada track recebida.
         viewerStream.current = new MediaStream();
         pc.ontrack = e => {
+          socketRef.current?.emit('live:rtc_diag', { party_id: id, state: 'track:' + e.track.kind });
           if (e.track && viewerStream.current) {
             viewerStream.current.addTrack(e.track);
             setRtcStream(viewerStream.current);
           }
         };
         pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
-        const upd = () => setRtcState(pc.connectionState + '/' + pc.iceConnectionState);
+        const upd = () => {
+          const s = pc.connectionState + '/' + pc.iceConnectionState;
+          setRtcState(s);
+          socketRef.current?.emit('live:rtc_diag', { party_id: id, state: s });
+        };
         pc.oniceconnectionstatechange = upd;
         pc.onconnectionstatechange = () => {
           upd();
@@ -909,6 +923,7 @@ export default function Party() {
       if (d.party_id !== id || d.to !== user?.id) return;
       const l = liveRef.current;
       if (!l) return;
+      if (d.type === 'rtc_error') { setRtcDiag(d.reason || 'erro rtc'); return; }
       if (l.is_me) {
         if (d.type === 'offer') onRtcOffer(d);
         else if (d.type === 'ice') addIce(rtcPeers.current.get(d.from), d.candidate);
