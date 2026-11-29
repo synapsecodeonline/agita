@@ -108,8 +108,7 @@ export default function Home() {
     socketRef.current = socket;
     socket.on('party:new', load);
     socket.on('party:live', ({ id, name, people }) => {
-      setToast(`🎉 ${name} tá AO VIVO com ${people} pessoas!`);
-      setTimeout(() => setToast(null), 8000);
+      // aviso é só por notificação do sistema (push/nativa) — nada dentro do app
       if (isNative) nativeNotify('🎉 Festa rolando!', `${name} — ${people} pessoas agitando`);
       load();
     });
@@ -205,7 +204,6 @@ export default function Home() {
         else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try { new Notification(title, { body }); } catch {}
         }
-        setToast(body);
       }
     });
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
@@ -257,7 +255,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {parties.map(p => {
+          {parties.filter(p => !p.is_private).map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             return (
               <React.Fragment key={p.id}>

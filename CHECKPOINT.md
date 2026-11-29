@@ -58,6 +58,13 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   por deviceId; WebView pode devolver a mesma cam sem erro), 🔊 desmutar
   (autoplay começa mudo). Limite do mesh: cada viewer = 1 encode+upload do
   transmissor — acima de ~4-5 viewers em 4G degrada (próximo nível seria SFU)
+- **Push a cada festa criada**: party:new → sendPushToAll (só festa
+  pública — secreta nunca notifica). Avisos de festa AO VIVO e "perto de
+  você" são SÓ por notificação do sistema (web push / LocalNotifications);
+  nada de toast/mensagem dentro do app
+- **Festa secreta na lista**: tabela party_access grava quem abriu o link;
+  /api/parties inclui is_private só pra quem tem acesso. No mapa os
+  marcadores secretos ficam ocultos — aparecem só na lista (com 🔒)
 - **Notificação de festa perto**: chegando a radius+200m de uma festa →
   notificação local (APK) ou Notification API (web/PWA), máx 1x a cada 6h
   por festa, cooldown em localStorage

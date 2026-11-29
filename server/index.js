@@ -654,6 +654,8 @@ app.post('/api/checkin', auth, async (req, res) => {
         .run(id, partyName_, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
       party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
+      // festa nova = chat iniciado → push pra todo mundo (secreta nunca notifica)
+      if (!isPrivate) sendPushToAll('🎉 Nova festa no Agita!', partyName_, '/festa/' + id);
     }
   }
 
@@ -691,10 +693,11 @@ app.get('/api/parties', auth, (req, res) => {
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
       FROM parties p
       WHERE p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?
-        AND p.status != 'ARCHIVED' AND p.is_private = 0
+        AND p.status != 'ARCHIVED'
+        AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
       LIMIT 50
-    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng)
+    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id)
       .map(partyWithLastMsg);
   } else {
     parties = db.prepare(`
@@ -702,9 +705,10 @@ app.get('/api/parties', auth, (req, res) => {
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
-      FROM parties p WHERE p.status != 'ARCHIVED' AND p.is_private = 0
+      FROM parties p WHERE p.status != 'ARCHIVED'
+        AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
-    `).all().map(partyWithLastMsg);
+    `).all(req.user.id).map(partyWithLastMsg);
   }
   res.json({ parties });
 });
@@ -713,6 +717,9 @@ app.get('/api/parties/:id', auth, (req, res) => {
   refreshMediator(req.params.id, io);
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'não existe' });
+  // abriu o link de festa secreta → libera ela na lista de chats dele
+  if (party.is_private)
+    db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
   const { lat, lng } = req.query;
   const distance_m = (lat && lng) ? Math.round(haversineM(+lat, +lng, party.lat, party.lng)) : null;
   const within_radius = distance_m !== null ? distance_m <= party.radius_m + 200 : null;

@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS saved_chats (
   PRIMARY KEY (user_id, party_id)
 );
 
+-- quem já abriu o link de uma festa secreta — libera ela na lista de chats
+CREATE TABLE IF NOT EXISTS party_access (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  accessed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, party_id)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
