@@ -386,8 +386,10 @@ export default function Party() {
           }
         };
         pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
+        const upd = () => setRtcState(pc.connectionState + '/' + pc.iceConnectionState);
+        pc.oniceconnectionstatechange = upd;
         pc.onconnectionstatechange = () => {
-          setRtcState(pc.connectionState);
+          upd();
           if (['failed', 'closed'].includes(pc.connectionState)) {
             setRtcStream(null);
             if (myRtc.current === pc) myRtc.current = null;
@@ -1404,7 +1406,7 @@ export default function Party() {
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
             <span className="live-toggle">{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'}
-              {(rtcDiag || (rtcState && rtcState !== 'connected' && rtcState !== 'new')) ? ` ${rtcDiag || rtcState}` : ''}
+              {(rtcDiag || (rtcState && rtcState !== 'new/new')) ? ` ${rtcDiag || rtcState}` : ''}
               {' '}{liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
