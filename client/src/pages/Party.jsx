@@ -366,7 +366,8 @@ export default function Party() {
       await pc.setLocalDescription(await pc.createAnswer());
       addIce(pc, null); // flush de candidatos enfileirados
       rtcEmit({ to: d.from, type: 'answer', sdp: pc.localDescription.sdp });
-      socketRef.current?.emit('live:rtc_diag', { party_id: id, state: 'answer-sent' });
+      const dirs = pc.getTransceivers().map(t => `${t.kind}:${t.direction}/${t.currentDirection}`).join(' ');
+      socketRef.current?.emit('live:rtc_diag', { party_id: id, state: 'answer-sent dirs=' + dirs });
     } catch {}
   }
   // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor.
