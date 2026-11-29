@@ -98,18 +98,29 @@ export default function Home() {
             if (!cancelled) setGeoErr('📍 Libera a localização do Agita nas configurações do celular');
             return;
           }
-          // posição rápida primeiro (destrava o botão/mapa já), watch refina depois
-          Geolocation.getCurrentPosition({ timeout: 10000 }).then(p => {
-            if (!cancelled && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); }
-          }).catch(() => {});
+          // tenta até conseguir: primeiro boot do APK falha de forma transitória
+          // (GPS ainda inicializando) — retenta a cada 6s até vir posição
+          let got = false;
+          const apply = c => {
+            if (!cancelled && c) { got = true; setPos([c.latitude, c.longitude]); setGeoErr(''); clearInterval(iv); }
+          };
+          const tryGet = () => Geolocation.getCurrentPosition({ timeout: 8000, enableHighAccuracy: false })
+            .then(p => apply(p?.coords)).catch(() => {});
+          setGeoErr('⏳ Buscando sua posição...');
+          tryGet();
+          const iv = setInterval(() => { if (got || cancelled) { clearInterval(iv); return; } tryGet(); }, 6000);
           const w = await Geolocation.watchPosition(
-            { enableHighAccuracy: false, timeout: 20000 },
+            { enableHighAccuracy: false },
             (pos, err) => {
               if (cancelled) return;
-              if (pos && !err) { setPos([pos.coords.latitude, pos.coords.longitude]); setGeoErr(''); return; }
+              if (pos && !err) {
+                if (!got) { got = true; clearInterval(iv); setGeoErr(''); }
+                setPos([pos.coords.latitude, pos.coords.longitude]);
+                return;
+              }
+              if (got) return; // já tem posição — erros depois são irrelevantes
               const why = err?.message || 'sem detalhe';
-              console.warn('geo erro:', err);
-              setGeoErr(`📍 ${why} — confere se a localização do celular tá ligada`);
+              setGeoErr(`📍 ${why} — tentando de novo...`);
               // também avisa na barra de notificações (uma vez por sessão)
               if (isNative && !sessionStorage.getItem('agita_geo_notified')) {
                 sessionStorage.setItem('agita_geo_notified', '1');
@@ -122,7 +133,7 @@ export default function Home() {
               }
             }
           );
-          cleanup = () => Geolocation.clearWatch({ id: w }).catch(() => {});
+          cleanup = () => { clearInterval(iv); Geolocation.clearWatch({ id: w }).catch(() => {}); };
           return;
         } catch {}
       }
