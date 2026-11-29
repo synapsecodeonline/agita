@@ -339,20 +339,41 @@ export default function Party() {
     const next = camFacingRef.current === 'user' ? 'environment' : 'user';
     const old = liveStream.current;
     const oldVideo = old?.getVideoTracks?.()[0];
+    const oldSet = oldVideo?.getSettings?.() || {};
+    const isSameCam = t => {
+      const s = t?.getSettings?.() || {};
+      if (s.deviceId && oldSet.deviceId) return s.deviceId === oldSet.deviceId;
+      return (s.facingMode || camFacingRef.current) === camFacingRef.current;
+    };
+    const openCam = async constraints => {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { ...constraints, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+      const t = s.getVideoTracks()[0];
+      if (!t) { s.getTracks().forEach(x => x.stop()); throw new Error('no video track'); }
+      return { stream: s, track: t };
+    };
     try {
       if (Capacitor.isNativePlatform()) await CamPermission.request().catch(() => {});
-      // enumerar câmeras reais é mais confiável que facingMode (que vários
-      // aparelhos ignoram ou rejeitam): pega qualquer camera que não seja a atual
-      const curId = oldVideo?.getSettings?.().deviceId;
-      const cams = (await navigator.mediaDevices.enumerateDevices())
-        .filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== curId);
-      const pick = cams[0]?.deviceId;
-      const videoConstraints = pick
-        ? { deviceId: { exact: pick }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
-        : { facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-      const ns = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-      const nv = ns.getVideoTracks()[0];
-      if (!nv) throw new Error('no video track');
+      let got = null;
+      // 1ª tentativa: facingMode — simples e funciona na maioria dos aparelhos
+      try {
+        const r = await openCam({ facingMode: next });
+        if (!isSameCam(r.track)) got = r; else r.stream.getTracks().forEach(t => t.stop());
+      } catch {}
+      // 2ª tentativa: enumerar câmeras reais e pegar uma deviceId diferente da atual
+      if (!got) {
+        const curId = oldSet.deviceId;
+        const cams = (await navigator.mediaDevices.enumerateDevices())
+          .filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== curId);
+        for (const c of cams.slice(0, 3)) {
+          try {
+            const r = await openCam({ deviceId: { exact: c.deviceId } });
+            if (!isSameCam(r.track)) { got = r; break; }
+            r.stream.getTracks().forEach(t => t.stop());
+          } catch {}
+        }
+      }
+      if (!got) throw new Error('same camera');
+      const ns = got.stream, nv = got.track;
       if (old) {
         if (oldVideo) old.removeTrack(oldVideo);
         old.addTrack(nv);
