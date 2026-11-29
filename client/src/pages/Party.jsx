@@ -1148,9 +1148,11 @@ export default function Party() {
         <div className="people-panel">
           {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).map(p => {
             const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
-            const presColor = p.presence === 'here' ? '#22c55e'
-              : p.presence === 'near' ? '#facc15'
-              : p.presence === 'far' ? '#f43f5e' : null;
+            const presColor = p.id !== user?.id
+              ? (p.presence === 'here' ? '#22c55e'
+                : p.presence === 'near' ? '#facc15'
+                : p.presence === 'far' ? '#f43f5e' : null)
+              : null;
             return (
               <span key={p.id} className={`people-chip clickable ${p.id === user?.id ? 'me' : ''}`}
                 style={presColor ? { borderColor: presColor, borderWidth: 2 } : {}}
