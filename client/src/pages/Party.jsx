@@ -657,48 +657,29 @@ export default function Party() {
       setListenUI(u => (u?.phase === 'rec' ? { ...u, left: Math.max(0, u.left - 1) } : u));
     }, 1000);
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AC();
-      await ctx.resume?.().catch(() => {}); // WebView pode nascer suspenso — espera rodar de verdade
-      const rate = ctx.sampleRate;
-      const src = ctx.createMediaStreamSource(stream);
+      // MediaRecorder: mesma API das mensagens de voz — funciona em todo WebView,
+      // sem AudioContext/ScriptProcessor/AudioWorklet (que falhavam no APK)
+      if (typeof MediaRecorder === 'undefined') throw new Error('sem MediaRecorder');
+      const mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+        : MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '';
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       const chunks = [];
-      // AudioWorklet é o caminho moderno; ScriptProcessor é fallback pra WebView antigo
-      let node;
-      if (ctx.audioWorklet) {
-        try {
-          const code = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('agita-cap',P)`;
-          const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-          await ctx.audioWorklet.addModule(url);
-          URL.revokeObjectURL(url);
-          node = new AudioWorkletNode(ctx, 'agita-cap');
-          node.port.onmessage = e => chunks.push(new Float32Array(e.data));
-        } catch { node = null; }
-      }
-      if (!node) {
-        if (typeof ctx.createScriptProcessor !== 'function') throw new Error('audio_api_missing');
-        node = ctx.createScriptProcessor(4096, 1, 1);
-        node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-      }
-      src.connect(node); node.connect(ctx.destination);
+      rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      const stopped = new Promise(res => { rec.onstop = res; });
+      rec.start(250);
       await new Promise(r => setTimeout(r, 7000));
-      node.disconnect(); src.disconnect();
+      rec.stop();
       stream.getTracks().forEach(t => t.stop());
-      ctx.close();
+      await stopped;
       clearInterval(countdown);
       setListenUI({ phase: 'ai', left: 0 });
-      let len = 0; chunks.forEach(c => len += c.length);
-      if (len === 0) throw new Error('sem_audio'); // contexto suspenso/captação falhou — não manda WAV vazio
-      const all = new Float32Array(len); let o = 0;
-      chunks.forEach(c => { all.set(c, o); o += c.length; });
-      // reamostra pra 16kHz
-      const step = rate / 16000;
-      const outLen = Math.floor(all.length / step);
-      const out = new Float32Array(outLen);
-      for (let i = 0; i < outLen; i++) out[i] = all[Math.floor(i * step)];
-      const wav = wavEncode(out.buffer, 16000);
+      const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/mp4' });
+      const buf = await blob.arrayBuffer();
+      if (!buf.byteLength) throw new Error('sem_audio');
       const res = await api('/parties/' + id + '/recognize', {
-        method: 'POST', body: JSON.stringify({ audio: b64encode(wav) }),
+        method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type }),
         signal: timeoutSignal(30000)
       });
       if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }

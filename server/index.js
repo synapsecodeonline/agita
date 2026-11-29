@@ -844,6 +844,9 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   recognizeLast.set(req.user.id, now);
   const audio = String(req.body?.audio || '');
   if (!audio || audio.length > 9_000_000) return res.status(400).json({ error: 'áudio inválido' });
+  // mime vem do MediaRecorder do cliente — whitelist pro Gemini
+  const ALLOWED_MIME = ['audio/wav', 'audio/mp4', 'audio/x-m4a', 'audio/webm', 'audio/ogg', 'audio/mpeg'];
+  const mime = ALLOWED_MIME.includes(req.body?.mime) ? req.body.mime : 'audio/mp4';
   console.log('[recognize]', req.user.id.slice(0, 8), 'audio_b64_len=' + audio.length);
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
@@ -852,7 +855,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [
-          { inline_data: { mime_type: 'audio/wav', data: audio } },
+          { inline_data: { mime_type: mime, data: audio } },
           { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica. Identifique a música que está tocando. Responda APENAS no formato "Artista - Título" se tiver confiança razoável; se não conseguir identificar, responda exatamente UNKNOWN.' }
         ]}],
         generationConfig: { temperature: 0.1, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
