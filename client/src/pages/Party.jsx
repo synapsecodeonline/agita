@@ -269,15 +269,17 @@ export default function Party() {
   async function startLive() {
     try {
       const videoCfg = { facingMode: camFacingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-      let stream;
+      // vídeo e áudio em pedidos separados: mic negado não derruba o vídeo
+      // e vice-versa (o getUserMedia conjunto falhava inteiro por causa de um só)
+      let vStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: { echoCancellation: true, noiseSuppression: true } });
-      } catch (e) {
-        // se o microfone for o bloqueado, a live segue só com vídeo
-        if (e?.name === 'NotAllowedError' || e?.name === 'NotReadableError' || e?.name === 'OverconstrainedError') {
-          stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: false });
-        } else throw e;
+        vStream = await navigator.mediaDevices.getUserMedia({ video: videoCfg });
+      } catch {
+        vStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
       }
+      const aStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+      if (!aStream) flash('🎤 Microfone bloqueado — a live vai sem som');
+      const stream = new MediaStream([...vStream.getVideoTracks(), ...(aStream?.getAudioTracks() || [])]);
       liveStream.current = stream;
       const v = document.createElement('video');
       v.srcObject = stream; v.muted = true; v.playsInline = true;
@@ -320,21 +322,33 @@ export default function Party() {
     liveStream.current?.getTracks().forEach(t => t.stop());
     liveStream.current = null;
   }
-  // troca frontal/traseira sem cair a live: applyConstraints troca na hora;
-  // se o aparelho não suportar, reinicia a live já com a outra câmera
+  // troca frontal/traseira: abre a outra câmera e faz swap da track de vídeo
+  // no stream + em todos os peers RTC — a live e os viewers não caem
   async function flipCamera() {
     const next = camFacingRef.current === 'user' ? 'environment' : 'user';
-    const track = liveStream.current?.getVideoTracks?.()[0];
-    if (track?.applyConstraints) {
-      try {
-        await track.applyConstraints({ facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 } });
-        camFacingRef.current = next;
-        return;
-      } catch {}
+    const old = liveStream.current;
+    const oldVideo = old?.getVideoTracks?.()[0];
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: next, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        audio: false,
+      });
+      const nv = ns.getVideoTracks()[0];
+      if (!nv) throw new Error('no video track');
+      if (old) {
+        if (oldVideo) old.removeTrack(oldVideo);
+        old.addTrack(nv);
+      } else {
+        liveStream.current = new MediaStream([nv]);
+      }
+      rtcPeers.current.forEach(pc => pc.getSenders?.().forEach(s => {
+        if (s.track?.kind === 'video') s.replaceTrack(nv).catch(() => {});
+      }));
+      oldVideo?.stop();
+      camFacingRef.current = next;
+    } catch {
+      flash('Não achei a outra câmera nesse aparelho');
     }
-    camFacingRef.current = next;
-    stopLiveLocal();
-    await startLive();
   }
 
   // ---------- WebRTC mesh: viewers oferecem, transmissor responde ----------
@@ -1474,9 +1488,7 @@ export default function Party() {
           <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle">{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'}
-              {(rtcDiag || (rtcState && rtcState !== 'new/new')) ? ` ${rtcDiag || rtcState}` : ''}
-              {' '}{liveOpen ? '▾' : '▸'}</span>
+            <span className="live-toggle">{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
                 e.stopPropagation();
