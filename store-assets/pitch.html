@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Agita — Pitch</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI', -apple-system, sans-serif; color:#fff; }
+  .slide { width:210mm; height:297mm; padding:18mm 20mm; page-break-after:always;
+           display:flex; flex-direction:column; justify-content:center; position:relative; overflow:hidden; }
+  .slide:last-child { page-break-after:auto; }
+  .bg1 { background:linear-gradient(135deg,#3b1470 0%,#1a0b2e 60%,#12081f 100%); }
+  .bg2 { background:linear-gradient(135deg,#1a0b2e 0%,#2a1150 100%); }
+  .accent { color:#c4b5fd; }
+  h1 { font-size:52pt; font-weight:800; letter-spacing:-1px; }
+  h2 { font-size:34pt; font-weight:800; margin-bottom:10mm; }
+  h2 .dot { color:#a78bfa; }
+  p, li { font-size:14pt; line-height:1.55; color:#e9e4f5; }
+  .sub { font-size:18pt; color:#c4b5fd; margin-top:6mm; max-width:150mm; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8mm; margin-top:8mm; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6mm; margin-top:8mm; }
+  .card { background:rgba(255,255,255,.07); border:1px solid rgba(167,139,250,.25);
+          border-radius:4mm; padding:7mm; }
+  .card b { display:block; font-size:15pt; margin-bottom:2mm; color:#fff; }
+  .card p { font-size:11.5pt; color:#cfc6e8; }
+  .big { font-size:44pt; font-weight:800; color:#a78bfa; }
+  .footer { position:absolute; bottom:10mm; left:20mm; right:20mm; font-size:9pt; color:#7c6fa8; }
+  .center { text-align:center; align-items:center; }
+  .mascot { width:120mm; }
+  ul { list-style:none; }
+  ul li { padding-left:8mm; position:relative; margin-bottom:3mm; }
+  ul li::before { content:'▸'; position:absolute; left:0; color:#a78bfa; }
+  .num { font-size:15pt; font-weight:700; color:#a78bfa; }
+  table { width:100%; border-collapse:collapse; margin-top:6mm; }
+  td, th { padding:3.5mm 4mm; font-size:12pt; border-bottom:1px solid rgba(167,139,250,.2); text-align:left; }
+  th { color:#a78bfa; font-size:11pt; text-transform:uppercase; letter-spacing:1px; }
+  .pill { display:inline-block; background:#a78bfa; color:#1a0b2e; font-weight:700;
+          border-radius:99px; padding:1.5mm 5mm; font-size:11pt; margin:1mm 2mm 1mm 0; }
+  .flow { display:flex; align-items:center; gap:4mm; margin-top:10mm; flex-wrap:wrap; }
+  .flow .step { background:rgba(255,255,255,.08); border:1px solid rgba(167,139,250,.3);
+                border-radius:3mm; padding:5mm 7mm; font-size:13pt; font-weight:600; text-align:center; }
+  .flow .arrow { color:#a78bfa; font-size:20pt; }
+</style>
+</head>
+<body>
+
+<!-- 1. CAPA -->
+<section class="slide bg1 center">
+  <img class="mascot" src="mascot.png" alt="Lu">
+  <h1 style="margin-top:4mm">Agita<span style="color:#a78bfa">.</span></h1>
+  <p class="sub">O rolê é agora.<br>Descubra festas rolando perto de você — e viva cada uma delas.</p>
+  <div style="margin-top:10mm">
+    <span class="pill">PWA + APK Android</span>
+    <span class="pill">GPS em tempo real</span>
+    <span class="pill">Chat ao vivo</span>
+    <span class="pill">Live de vídeo</span>
+    <span class="pill">Premium R$ 9,90/mês</span>
+  </div>
+  <div class="footer">Pitch confidencial — novembro/2025</div>
+</section>
+
+<!-- 2. PROBLEMA -->
+<section class="slide bg2">
+  <h2>O problema</h2>
+  <div class="grid">
+    <div class="card"><b>❓ "Tem festa hoje?"</b><p>Rolês acontecem por indicação, grupos de WhatsApp e boca a boca. Quem não está no grupo certo, não fica sabendo.</p></div>
+    <div class="card"><b>📍 Localização invisível</b><p>Ninguém sabe o que está rolando a 500 metros — nem quem está sozinho procurando planos.</p></div>
+    <div class="card"><b>💬 Chegar e ficar perdido</b><p>Quem chega numa festa nova não conhece ninguém — o primeiro minuto é o mais difícil.</p></div>
+    <div class="card"><b>🗺️ Nenhum app resolve</b><p>Find My Party e similares são gringos, pagos e não entendem a cena BR. Falta um app brasileiro, simples e ao vivo.</p></div>
+  </div>
+  <p class="sub" style="margin-top:12mm">O Agita resolve os três de uma vez: mostra o que está rolando <b>aqui e agora</b>, coloca você dentro do chat na hora e te conecta com quem está na pista.</p>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 3. SOLUÇÃO -->
+<section class="slide bg1">
+  <h2>A solução</h2>
+  <p style="font-size:16pt">Um app que transforma <span class="accent">GPS + multidão</span> em descoberta de festas em tempo real.</p>
+  <div class="flow">
+    <div class="step">📍 Você chega perto</div><div class="arrow">→</div>
+    <div class="step">🎉 App detecta a festa</div><div class="arrow">→</div>
+    <div class="step">💬 Você entra no chat</div><div class="arrow">→</div>
+    <div class="step">🎊 Você agita</div>
+  </div>
+  <div class="grid3" style="margin-top:14mm">
+    <div class="card"><div class="big">1 tap</div><p style="margin-top:2mm">"Tô agitando aqui" — o app cria ou encontra a festa do rolê automaticamente pelo GPS.</p></div>
+    <div class="card"><div class="big">0 fricção</div><p style="margin-top:2mm">Funciona anônimo. Login Google só quando a pessoa quiser mais recursos.</p></div>
+    <div class="card"><div class="big">100% real</div><p style="margin-top:2mm">Presença verificada por GPS — nada de festa fake ou gente fingindo que tá lá.</p></div>
+  </div>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 4. FEATURES -->
+<section class="slide bg2">
+  <h2>O que tem dentro</h2>
+  <div class="grid">
+    <div class="card"><b>🗺️ Mapa global de festas</b><p>Todas as festas ativas do mundo no mapa — a sua aparece sozinha quando você chega.</p></div>
+    <div class="card"><b>💬 Chat de festa</b><p>Texto, foto, mensagem de voz, enquetes, reações e perguntas quebra-gelo — estilo WhatsApp, por festa.</p></div>
+    <div class="card"><b>📡 Live de vídeo</b><p>Um participante transmite a pista em vídeo ao vivo (WebRTC P2P, ~30fps com som) — quem tá longe assiste.</p></div>
+    <div class="card"><b>🎧 "Agora tocando"</b><p>O app ouve 7 segundos do ambiente e a IA identifica a música — vira post no chat.</p></div>
+    <div class="card"><b>📍 Presença real</b><p>GPS verifica quem está fisicamente na festa. Longe? Chat liberado com modo "de longe" (só texto/ETA).</p></div>
+    <div class="card"><b>🚗 ETA "Tô a caminho"</b><p>Quem tá vindo avisa — e recebe alerta quando chega perto de você (≤100m).</p></div>
+    <div class="card"><b>🔒 Festa secreta</b><p>Festa invisível no mapa, só entra quem tiver o link. Recurso Premium.</p></div>
+    <div class="card"><b>📁 Arquivo de festas</b><p>Cada festa vira memória: resumo, participantes e chat salvo pra sempre.</p></div>
+  </div>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 5. DIFERENCIAL -->
+<section class="slide bg1">
+  <h2>Por que o Agita</h2>
+  <table>
+    <tr><th></th><th>Find My Party</th><th>WhatsApp/Grupos</th><th>Agita</th></tr>
+    <tr><td><b>Detecção automática por GPS</b></td><td>❌</td><td>❌</td><td style="color:#a78bfa">✅ nativa</td></tr>
+    <tr><td><b>Presença verificada</b></td><td>❌</td><td>❌</td><td style="color:#a78bfa">✅ GPS no raio</td></tr>
+    <tr><td><b>Chat por festa</b></td><td>❌</td><td>⚠️ manual</td><td style="color:#a78bfa">✅ automático</td></tr>
+    <tr><td><b>Live da pista</b></td><td>❌</td><td>❌</td><td style="color:#a78bfa">✅ WebRTC P2P</td></tr>
+    <tr><td><b>Grátis pra começar</b></td><td>❌ pago</td><td>✅</td><td style="color:#a78bfa">✅ anônimo</td></tr>
+    <tr><td><b>Feito pro Brasil</b></td><td>❌ gringo</td><td>✅</td><td style="color:#a78bfa">✅ PT-BR, Pix, cena BR</td></tr>
+  </table>
+  <p class="sub" style="margin-top:10mm">Não competimos com rede social. Competimos com o <b>"e aí, vai ter festa?"</b> no grupo da família.</p>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 6. COMO FUNCIONA (técnico leve) -->
+<section class="slide bg2">
+  <h2>Como funciona</h2>
+  <div class="flow" style="flex-direction:column; align-items:flex-start; gap:6mm">
+    <div class="step" style="width:100%"><span class="num">01</span> &nbsp;Usuário autoriza GPS → app detecta festas num raio por tipo (Festinha 300m, After 400m, Open Air 800m, Rave 1,5km)</div>
+    <div class="step" style="width:100%"><span class="num">02</span> &nbsp;Check-in automático → conta gente presente → festa vira <b>AO VIVO</b> → push pra quem segue</div>
+    <div class="step" style="width:100%"><span class="num">03</span> &nbsp;Chat Socket.IO por sala · presença por heartbeat a cada 60s · kick automático se sair do raio</div>
+    <div class="step" style="width:100%"><span class="num">04</span> &nbsp;Live WebRTC P2P entre transmissor e espectadores (STUN/TURN) · fallback JPEG</div>
+    <div class="step" style="width:100%"><span class="num">05</span> &nbsp;🎧 Gemini AI identifica música do ambiente · 🤖 mediador automático resolve conflitos no chat</div>
+  </div>
+  <p class="sub" style="margin-top:8mm">Stack: Node/Express + SQLite + Socket.IO · React PWA · Capacitor (APK Android) · Stripe Billing · Gemini IA · WebRTC.</p>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 7. MONETIZAÇÃO -->
+<section class="slide bg1 center">
+  <h2>Modelo de negócio</h2>
+  <div class="grid3" style="max-width:160mm">
+    <div class="card"><div class="big">Freemium</div><p style="margin-top:3mm">Tudo do core grátis — entrar, ver, chat, live, mapa. Crescimento viral primeiro.</p></div>
+    <div class="card"><div class="big">R$ 9,90/mês</div><p style="margin-top:3mm"><b>Agita Premium</b>: festa secreta 🔒, selo, capa personalizada, prioridade de mediação.</p></div>
+    <div class="card"><div class="big">Futuro</div><p style="margin-top:3mm">Bares/festeiros patrocinam "festa oficial" · destaque pago no mapa · API B2B.</p></div>
+  </div>
+  <p class="sub" style="margin-top:12mm">Assinatura recorrente via Stripe (web) — no app Android, Google Play Billing quando publicado.</p>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 8. TRAÇÃO / STATUS -->
+<section class="slide bg2">
+  <h2>Onde estamos</h2>
+  <div class="grid">
+    <div class="card"><div class="big">✅</div><p style="margin-top:2mm"><b>Produto no ar</b> — app funcionando em produção com usuários reais</p></div>
+    <div class="card"><div class="big">✅</div><p style="margin-top:2mm"><b>APK Android</b> instalado e em uso</p></div>
+    <div class="card"><div class="big">✅</div><p style="margin-top:2mm"><b>Billing Stripe</b> integrado e testado (checkout → webhook → portal)</p></div>
+    <div class="card"><div class="big">✅</div><p style="margin-top:2mm"><b>Play Store</b> — AAB assinado, assets e política de privacidade prontos</p></div>
+  </div>
+  <p class="sub" style="margin-top:12mm">Próximos passos: publicar na Play Store · Play Billing · iOS via PWA (Tela de Início) · growth em cidades-piloto.</p>
+  <div class="footer">Agita — pitch</div>
+</section>
+
+<!-- 9. FECHAMENTO -->
+<section class="slide bg1 center">
+  <img class="mascot" src="mascot.png" alt="Lu" style="width:90mm">
+  <h1 style="font-size:40pt; margin-top:6mm">Bora agitar?</h1>
+  <p class="sub">O rolê é agora.<br>Agita — descubra, chegue, viva.</p>
+  <div style="margin-top:12mm">
+    <span class="pill">🌐 slicer-rebel-catering.ngrok-free.dev</span>
+  </div>
+  <div class="footer">Agita — pitch confidencial</div>
+</section>
+
+</body>
+</html>
