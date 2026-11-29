@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, subscribePush, ensurePushSubscription } from '../api.js';
+import { api, subscribePush, ensurePushSubscription, getInstallId } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -117,7 +117,7 @@ export default function Home() {
   async function checkin(privateParty = false) {
     if (!pos) return;
     setChecking(true);
-    const body = { lat: pos[0], lng: pos[1] };
+    const body = { lat: pos[0], lng: pos[1], install_id: getInstallId() };
     if (!privateParty) body.type = ptype;
     if (privateParty) body.private = true; // nome vem do app (pool secreto) — sem digitar nada
     try {
@@ -136,7 +136,7 @@ export default function Home() {
   }
 
   async function quickJoin(p) {
-    const body = { party_id: p.id };
+    const body = { party_id: p.id, install_id: getInstallId() };
     if (pos) { body.lat = pos[0]; body.lng = pos[1]; }
     const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
     if (res.ok) navigate('/festa/' + p.id);

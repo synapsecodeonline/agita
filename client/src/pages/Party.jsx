@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, getToken, timeoutSignal } from '../api.js';
+import { api, getToken, timeoutSignal, getInstallId } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
@@ -869,7 +869,7 @@ export default function Party() {
           lastCheckinTry.current = Date.now();
           api('/checkin', {
             method: 'POST',
-            body: JSON.stringify({ party_id: id, lat, lng })
+            body: JSON.stringify({ party_id: id, lat, lng, install_id: getInstallId() })
           }).then(cr => {
             if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
             else autoJoined.current = false; // libera nova tentativa no próximo load
@@ -891,7 +891,7 @@ export default function Party() {
     if (user?.id && user.id !== lastUserId.current && pos) {
       lastUserId.current = user.id;
       autoJoined.current = false;
-      api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng }) })
+      api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng, install_id: getInstallId() }) })
         .then(cr => {
           if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
           loadParty(pos.lat, pos.lng);
@@ -1060,7 +1060,7 @@ export default function Party() {
     const hb = setInterval(() => {
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(p => {
-          socket.emit('heartbeat', { party_id: id, lat: p.coords.latitude, lng: p.coords.longitude });
+          socket.emit('heartbeat', { party_id: id, lat: p.coords.latitude, lng: p.coords.longitude, install_id: getInstallId() });
         }, () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
       }
     }, 60000);

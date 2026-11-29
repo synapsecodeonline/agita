@@ -545,7 +545,7 @@ async function nearbyPlaceName(lat, lng) {
 }
 
 app.post('/api/checkin', auth, async (req, res) => {
-  const { lat, lng, party_id, name, private: isPrivate, type } = req.body || {};
+  const { lat, lng, party_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   if (!hasCoords && !party_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
@@ -593,10 +593,10 @@ app.post('/api/checkin', auth, async (req, res) => {
   const effLng = hasCoords ? lng : party.lng;
   const existed = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
   db.prepare(`
-    INSERT INTO checkins (user_id, party_id, lat, lng, last_seen)
-    VALUES (?,?,?,?,datetime('now'))
-    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng
-  `).run(req.user.id, party.id, effLat, effLng);
+    INSERT INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
+    VALUES (?,?,?,?,datetime('now'),?)
+    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, install_id=excluded.install_id
+  `).run(req.user.id, party.id, effLat, effLng, install_id || null);
   if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou na festa`);
 
   const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
@@ -1295,7 +1295,7 @@ io.on('connection', (socket) => {
   });
 
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
-  socket.on('heartbeat', ({ party_id, lat, lng }) => {
+  socket.on('heartbeat', ({ party_id, lat, lng, install_id }) => {
     if (!socket.data.user || !party_id) return;
     // usuário pode ter sido mesclado/apagado depois do connect — ignora
     if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id)) {
@@ -1313,15 +1313,15 @@ io.on('connection', (socket) => {
       }
     }
     db.prepare(`
-      UPDATE checkins SET last_seen=datetime('now'), lat=?, lng=?
+      UPDATE checkins SET last_seen=datetime('now'), lat=?, lng=?, install_id=COALESCE(?, install_id)
       WHERE user_id=? AND party_id=?
-    `).run(lat, lng, socket.data.user.id, party_id);
+    `).run(lat, lng, install_id || null, socket.data.user.id, party_id);
     // se não tinha checkin, cria — e avisa que chegou
     const had = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
     db.prepare(`
-      INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen)
-      VALUES (?,?,?,?,datetime('now'))
-    `).run(socket.data.user.id, party_id, lat, lng);
+      INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
+      VALUES (?,?,?,?,datetime('now'),?)
+    `).run(socket.data.user.id, party_id, lat, lng, install_id || null);
     if (!had && !isQuietJoin(socket.data.user.id)) {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou na festa`);
@@ -1336,16 +1336,20 @@ const nearPending = new Map(); // user_id -> [evt] — avisos que chegaram antes
 function notifyNearby(party_id, user_id, lat, lng, io) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return;
   const me = db.prepare('SELECT display_name, device_id, avatar, color FROM users WHERE id=?').get(user_id);
+  // install_id do MEU check-in nesta festa — identifica o aparelho de forma estável
+  const myInstall = db.prepare('SELECT install_id FROM checkins WHERE user_id=? AND party_id=?').get(user_id, party_id)?.install_id || null;
   const others = db.prepare(`
-    SELECT c.user_id, c.lat, c.lng, u.display_name, u.avatar, u.color
+    SELECT c.user_id, c.lat, c.lng, c.install_id, u.display_name, u.avatar, u.color
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id=? AND c.user_id != ? AND c.lat IS NOT NULL AND c.lng IS NOT NULL
       AND c.last_seen > datetime('now','-45 minutes')
       AND (u.device_id IS NULL OR ? IS NULL OR u.device_id != ?)
   `).all(party_id, user_id, me?.device_id || null, me?.device_id || null);
   for (const o of others) {
-    // mesmo aparelho pode ter 2 contas (anon+google, PWA+browser, device_id rotacionado
-    // no logout) → se nome+avatar+cor são idênticos, é a mesma pessoa: não avisa
+    // mesmo APARELHO nunca se alerta: install_id idêntico = mesma instalação do app
+    // (device_id rotaciona no logout e difere entre PWA/browser — install_id não)
+    if (myInstall && o.install_id === myInstall) continue;
+    // fallback: nome+avatar+cor idênticos = provavelmente a mesma pessoa em outra conta
     if (o.display_name === me?.display_name && o.avatar === me?.avatar && o.color === me?.color) continue;
     const d = haversineM(lat, lng, o.lat, o.lng);
     if (d > 100) continue;

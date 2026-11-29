@@ -46,6 +46,15 @@ export function rotateDeviceId() {
   memDevice = uuid();
   store.set(DEVICE_KEY, memDevice);
 }
+// install_id: identifica o APARELHO de forma estável — nunca rotaciona.
+// device_id muda no logout e difere entre PWA/browser; install_id é o mesmo
+// pra sempre naquele aparelho → usado pra não alertar a própria pessoa na proximidade
+const INSTALL_KEY = 'agita_install';
+export function getInstallId() {
+  let d = store.get(INSTALL_KEY);
+  if (!d) { d = uuid(); store.set(INSTALL_KEY, d); }
+  return d;
+}
 
 export async function api(path, opts = {}) {
   const sentToken = getToken();
