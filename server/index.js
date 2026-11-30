@@ -8,7 +8,7 @@ import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
-import { createHmac } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
 import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -1578,8 +1578,12 @@ if (isPopup && token) {
 const dist = path.join(__dirname, '..', 'client', 'dist');
 app.get('/Agita.apk', (req, res) => {
   const apk = path.join(dist, 'Agita.apk');
-  if (fs.existsSync(apk)) return res.download(apk, 'Agita.apk');
-  res.status(404).end();
+  if (!fs.existsSync(apk)) return res.status(404).end();
+  // nome randômico + no-store: o browser nunca reaproveita um Agita.apk
+  // antigo do cache de download — cada clique baixa o build atual
+  const name = `Agita-${randomBytes(4).toString('hex')}.apk`;
+  res.setHeader('Cache-Control', 'no-store');
+  res.download(apk, name);
 });
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, {

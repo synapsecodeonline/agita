@@ -209,7 +209,7 @@ export default function App() {
               <b>Baixar o app Agita</b>
               <small>Notificações e localização funcionam melhor no app</small>
             </span>
-            <a className="app-banner-btn" href="/Agita.apk" download="Agita.apk">Baixar</a>
+            <a className="app-banner-btn" href="/Agita.apk">Baixar</a>
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
