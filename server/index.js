@@ -196,6 +196,17 @@ async function sendFcmToUser(userId, data) {
   });
 }
 
+// push FCM pra quem tá no rolê (check-in ativo), exceto o autor
+function pushPartyUsers(partyId, excludeUserId, data) {
+  const uids = db.prepare(`
+    SELECT DISTINCT c.user_id FROM checkins c
+    JOIN fcm_tokens f ON f.user_id = c.user_id
+    WHERE c.party_id = ? AND c.user_id != ?
+      AND c.last_seen > datetime('now', '-45 minutes')
+  `).all(partyId, excludeUserId || '').map(r => r.user_id);
+  for (const uid of uids) sendFcmToUser(uid, data).catch(() => {});
+}
+
 // ---------- auth ----------
 const sessions = {
   create(userId) {
@@ -1174,6 +1185,32 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
   `).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
+
+  // push pro APK de quem tá no rolê (navegador não recebe — toast in-app via socket)
+  if (finalKind !== 'system') {
+    const url = '/festa/' + party.id;
+    if (finalKind === 'flirt') {
+      try {
+        const f = JSON.parse(finalBody);
+        sendFcmToUser(f.t, {
+          title: '😘 Paquera!',
+          body: `${req.user.display_name}: “${String(f.line || '').slice(0, 80)}”`,
+          url
+        }).catch(() => {});
+      } catch {}
+    } else {
+      let snippet;
+      if (finalKind === 'meetup') {
+        try { snippet = '📍 ' + (JSON.parse(finalBody).label || 'Ponto de encontro'); } catch { snippet = '📍 Ponto de encontro'; }
+      } else if (finalKind === 'photo') snippet = '📸 Enviou uma foto';
+      else if (finalKind === 'voice') snippet = '🎤 Mensagem de voz';
+      else if (finalKind === 'poll') { try { snippet = '📊 ' + JSON.parse(finalBody).q; } catch { snippet = '📊 Enquete'; } }
+      else if (finalKind === 'eta') snippet = '🚗 Avisou que tá chegando';
+      else if (finalKind === 'prompt') snippet = '🎲 Pergunta quebra-gelo';
+      else snippet = String(finalBody).slice(0, 100);
+      pushPartyUsers(party.id, req.user.id, { title: req.user.display_name, body: snippet, url });
+    }
+  }
   res.json({ message: msg });
 });
 
@@ -1344,6 +1381,11 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
     party_id: party.id, from_id: req.user.id, from_name: req.user.display_name,
     to_id: ride.user_id, ride_id: ride.id, direction: ride.direction,
   });
+  sendFcmToUser(ride.user_id, {
+    title: '🛻 Carona',
+    body: `${req.user.display_name} te chamou pra combinar carona!`,
+    url: '/festa/' + party.id
+  }).catch(() => {});
   res.json({ ok: true });
 });
 
@@ -1373,6 +1415,13 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
     accepted: accept, caller_id: call.caller_id, caller_name: call.caller_name,
     owner_id: call.owner_id, owner_name: ownerName,
   });
+  sendFcmToUser(call.caller_id, {
+    title: '🛻 Carona',
+    body: accept
+      ? `🤝 ${ownerName} aceitou — combinados pra carona!`
+      : `❌ ${ownerName} não pode agora`,
+    url: '/festa/' + party.id
+  }).catch(() => {});
   res.json({ ok: true, accepted: accept });
 });
 
