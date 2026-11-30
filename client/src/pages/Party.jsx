@@ -1429,7 +1429,8 @@ export default function Party() {
   messages.filter(m => m.kind === 'reaction').forEach(m => {
     (reactionsByTarget[m.ref_id] ||= []).push(m);
   });
-  const visibleMessages = messages.filter(m => m.kind !== 'reaction');
+  // paquera não aparece no chat — só conta no "😘 Quem te paquerou"
+  const visibleMessages = messages.filter(m => m.kind !== 'reaction' && m.kind !== 'flirt');
 
   // chips com contagem das reações — renderiza em TODO tipo de mensagem
   function reactionChips(m) {
