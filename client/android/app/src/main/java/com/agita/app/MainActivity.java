@@ -19,6 +19,24 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CameraPermissionPlugin.class);
         super.onCreate(savedInstanceState);
         handleIntent(getIntent());
+        // ponte pro JS abrir a tela "Abrir links compatíveis" do Android
+        WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
+        if (wv != null) {
+            wv.addJavascriptInterface(new Object() {
+                @android.webkit.JavascriptInterface
+                public void openAppLinkSettings() {
+                    try {
+                        // "android.settings.APP_OPEN_BY_DEFAULT" como string — a constante
+                        // não existe em compileSdks antigos
+                        startActivity(new Intent("android.settings.APP_OPEN_BY_DEFAULT",
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    }
+                }
+            }, "AgitaNative");
+        }
     }
 
     @Override

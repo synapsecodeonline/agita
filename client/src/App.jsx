@@ -45,6 +45,21 @@ export default function App() {
     try { return !isNative && !isStandalone && (isIOS || isAndroid) && !sessionStorage.getItem('agita_noapk'); }
     catch { return !isNative && !isStandalone && (isIOS || isAndroid); }
   });
+  // aviso único (só APK Android): links do Agita abrirem direto no app
+  const [showLinkNudge, setShowLinkNudge] = useState(false);
+  useEffect(() => {
+    if (!isNative || !isAndroid) return;
+    try {
+      if (!localStorage.getItem('agita_link_nudge')) {
+        const t = setTimeout(() => setShowLinkNudge(true), 2500);
+        return () => clearTimeout(t);
+      }
+    } catch {}
+  }, []);
+  const dismissLinkNudge = () => {
+    try { localStorage.setItem('agita_link_nudge', '1'); } catch {}
+    setShowLinkNudge(false);
+  };
   // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
   // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
   const loginGrace = useRef(0);
@@ -262,6 +277,23 @@ export default function App() {
             </span>
             <a className="app-banner-btn" href="/Agita.apk">Baixar</a>
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
+          </div>
+        )}
+        {showLinkNudge && (
+          <div className="modal-backdrop" onClick={dismissLinkNudge}>
+            <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+              <button className="modal-close" onClick={dismissLinkNudge}>✕</button>
+              <h2>🔗 Links direto no app</h2>
+              <p>Pra links do Agita abrirem <b>direto no app</b> (rolê, retorno do pagamento), ativa uma opção do Android:</p>
+              <p className="hint">Configurações → Apps → Agita → <b>Abrir por padrão</b> → <b>Abrir links compatíveis</b></p>
+              <div className="confirm-actions">
+                <button className="btn-primary" onClick={() => {
+                  try { window.AgitaNative?.openAppLinkSettings?.(); } catch {}
+                  dismissLinkNudge();
+                }}>⚙️ Abrir configuração</button>
+                <button className="btn-secondary" onClick={dismissLinkNudge}>Agora não</button>
+              </div>
+            </div>
           </div>
         )}
         <main>
