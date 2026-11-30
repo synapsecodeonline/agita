@@ -939,6 +939,7 @@ export default function Party() {
     if (res.ok && res.data?.message) {
       seenIds.current.add(res.data.message.id);
       setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      setShowRides(false);
       flash('📍 Localização enviada — se acham por aí!');
     } else flash(res.data?.error || 'Erro');
   }
