@@ -805,7 +805,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
   const youCoords = (lat && lng) ? { lat: +lat, lng: +lng } : null;
   const you = isHere(req.user.id, party, youCoords);
   const peopleList = db.prepare(`
-    SELECT u.id, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url, c.lat, c.lng, MAX(c.last_seen) last_seen
+    SELECT u.id, u.display_name, u.is_anon, u.is_premium, u.color, u.avatar, u.photo_url, c.lat, c.lng, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
     GROUP BY u.id ORDER BY u.display_name LIMIT 60
@@ -1031,8 +1031,10 @@ app.post('/api/parties/:id/leave', auth, (req, res) => {
 });
 
 app.post('/api/parties/:id/cover', auth, (req, res) => {
-  const party = requireMediator(req, res);
+  const party = requireModerator(req, res);
   if (!party) return;
+  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra usar premium', premium: true });
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Capa personalizada é recurso premium', premium: true });
   const { cover } = req.body || {};
   if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
     return res.status(400).json({ error: 'capa inválida' });
@@ -1150,9 +1152,9 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {}
   }
 
-  // rate limit: anônimo 10/min, logado 30/min
+  // rate limit: anônimo 10/min, logado free 30/min, premium 120/min
   const rateLimited = ['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
-  const limit = req.user.is_anon ? 10 : 30;
+  const limit = req.user.is_anon ? 10 : (req.user.is_premium ? 120 : 30);
   const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
   if (rateLimited && recent >= limit) return res.status(429).json({ error: req.user.is_anon ? 'Modo anônimo: 10 msgs/min. Cria uma conta pra mandar mais!' : 'calma aí, muitas mensagens seguidas' });
   if (kind === 'poll' && req.user.is_anon)

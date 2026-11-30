@@ -1501,8 +1501,12 @@ export default function Party() {
                     <button onClick={() => { setMenuOpen(false); openAuth(); }}>🔒 Recursos com conta</button>
                   )}
                   {active && isMediator && (
-                    <button onClick={() => { setMenuOpen(false); coverRef.current?.click(); }}>
-                      {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
+                    <button onClick={() => {
+                      setMenuOpen(false);
+                      if (!user?.is_premium) { navigate('/premium'); return; }
+                      coverRef.current?.click();
+                    }}>
+                      {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}{!user?.is_premium ? ' 🔒' : ''}
                     </button>
                   )}
                   <button onClick={() => { setMenuOpen(false); setShareOpen(true); }}>↗ Compartilhar</button>
@@ -1590,6 +1594,7 @@ export default function Party() {
                   {p.display_name}
                   {p.id === user?.id && <em className="you-tag">você</em>}
                   {!!p.is_mediator && ' 👑'}
+                  {!!p.is_premium && ' 💎'}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
                 {p.id !== user?.id && p.dist_m != null && (

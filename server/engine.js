@@ -44,12 +44,13 @@ const q = {
 export function refreshMediator(partyId, io) {
   const party = db.prepare('SELECT id, status, mediator_id, chat_locked FROM parties WHERE id = ?').get(partyId);
   if (!party || party.status === 'ENDED' || party.status === 'ARCHIVED') return;
+  // premium tem prioridade na disputa pelo 👑 — entre logados, premium primeiro
   const med = db.prepare(`
     SELECT u.id, u.display_name, u.avatar FROM checkins c
     JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ? AND u.is_anon = 0
       AND c.last_seen > datetime('now', '-45 minutes')
-    ORDER BY c.id LIMIT 1
+    ORDER BY u.is_premium DESC, c.id LIMIT 1
   `).get(partyId);
   const newMed = med?.id || null;
   if (newMed === party.mediator_id) return;
