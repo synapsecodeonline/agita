@@ -2225,9 +2225,6 @@ export default function Party() {
                   </div>
                 </div>
                 {r.note && <p className="ride-note">“{r.note}”</p>}
-                {pendingCalls.map(c => (
-                  <span key={c.id} className="ride-status-line call">📞 {c.caller_name} quer combinar essa carona</span>
-                ))}
                 {myCall?.status === 'pending' && !isMine && (
                   <span className="ride-status-line">⏳ Esperando {r.display_name || 'a pessoa'} responder…</span>
                 )}
@@ -2239,7 +2236,7 @@ export default function Party() {
                 )}
                 {pendingCalls.length > 0 && (
                   <div className="ride-call-strip">
-                    <span className="txt">Alguém quer combinar essa carona — aceita?</span>
+                    <span className="txt">📞 {pendingCalls.map(c => c.caller_name).join(', ')} quer{pendingCalls.length > 1 ? 'em' : ''} combinar essa carona — aceita?</span>
                     {pendingCalls.map(c => (
                       <span key={c.id} className="ride-btns">
                         <button className="btn-primary small" onClick={() => respondCall(c.id, true)}>✅ Aceitar</button>
