@@ -594,6 +594,10 @@ function claimAnonFor(user, device_id) {
     db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    // co-mediação, chats salvos e "ao vivo" também migram pro usuário logado
+    db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(user.id, anon.id);
     // paquera recebida apontava pro id do anon — reponta pro usuário logado
     db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?)
       WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(anon.id, user.id, anon.id);
