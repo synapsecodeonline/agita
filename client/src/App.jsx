@@ -60,6 +60,19 @@ export default function App() {
     } catch {}
     return 0;
   })();
+  // claim enviado: se o usuário atual mudou (sessão migrou pro app), avisa no navegador
+  const [showClaimed, setShowClaimed] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('agita_claim_sent');
+      if (raw && user?.id) {
+        const [uid, ts] = raw.split('|');
+        // claim tem a mesma janela de 10min — passou disso sem migrar, limpa a flag
+        if (ts && Date.now() - parseInt(ts) > 600000) localStorage.removeItem('agita_claim_sent');
+        else if (uid !== user.id) { setShowClaimed(true); localStorage.removeItem('agita_claim_sent'); }
+      }
+    } catch {}
+  }, [user?.id]);
   useEffect(() => {
     if (!isNative || !isAndroid) return;
     try {
@@ -317,6 +330,7 @@ export default function App() {
               <small>Baixou o app? Abra ele pra trazer essa sessão pra lá</small>
             </span>
             <button className="app-banner-btn" onClick={async () => {
+              try { localStorage.setItem('agita_claim_sent', user.id + '|' + Date.now()); } catch {}
               const r = await api('/claim-token', { method: 'POST', body: '{}' });
               if (r.ok && r.data?.token) window.location.href = 'agita://claim?token=' + r.data.token;
             }}>Continuar no app</button>
@@ -340,6 +354,16 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
         ))}
+        {showClaimed && (
+          <div className="app-banner">
+            <span className="app-banner-icon">🎉</span>
+            <span className="app-banner-text">
+              <b>Sessão continua no app</b>
+              <small>Sua participação migrou pro Agita — pode fechar esta aba</small>
+            </span>
+            <button className="app-banner-x" onClick={() => setShowClaimed(false)}>✕</button>
+          </div>
+        )}
         {showLinkNudge && (
           <div className="modal-backdrop" onClick={dismissLinkNudge}>
             <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
