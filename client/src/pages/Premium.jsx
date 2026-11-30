@@ -11,6 +11,9 @@ const FEATURES = [
   ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
   ['🛻', 'Carona', 'Oferece ou pede carona dentro do rolê'],
   ['📊', 'Estatísticas da noite', 'Pico, hora que bombou, msgs, fotos e estilos de cada rolê'],
+  ['👥', 'Co-mediadores', 'Chama a galera pra dividir a mídia do rolê'],
+  ['🚫', 'Filtro do chat', 'Bane palavras do chat — controle total do mediador'],
+  ['📸', 'Fotos em alta', 'Fotos do rolê em qualidade máxima, sem compressão agressiva'],
 ];
 
 export default function Premium() {

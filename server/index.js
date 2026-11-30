@@ -846,7 +846,8 @@ app.get('/api/parties/:id', auth, (req, res) => {
     your_style: myStyle,
     mediator,
     pinned_message: pinned,
-    is_mediator: mediator?.id === req.user.id,
+    banned_words: JSON.parse(party.banned_words || '[]'),
+    is_mediator: mediator?.id === req.user.id || isComod(req.user.id, party.id),
     chat_limited: !party.mediator_id,
     distance_m,
     within_radius,
@@ -865,13 +866,75 @@ app.get('/api/parties/:id', auth, (req, res) => {
   });
 });
 
-// ---------- mediador (dinâmico: primeiro logado presente) ----------
+// ---------- mediador (dinâmico: primeiro logado presente) + co-mediadores ----------
+function isComod(userId, partyId) {
+  return !!db.prepare('SELECT 1 FROM party_cmods WHERE party_id=? AND user_id=?').get(partyId, userId);
+}
+function isModerator(userId, party) {
+  return party.mediator_id === userId || isComod(userId, party.id);
+}
 function requireMediator(req, res) {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) { res.status(404).json({ error: 'esse rolê não existe mais' }); return null; }
-  if (party.mediator_id !== req.user.id) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
+  if (!isModerator(req.user.id, party)) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
   return party;
 }
+
+// co-mediadores: o mediador principal (premium) convida quem já tá no rolê
+app.get('/api/parties/:id/comods', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  const comods = db.prepare(`
+    SELECT u.id, u.display_name, u.avatar, u.is_anon
+    FROM party_cmods c JOIN users u ON u.id = c.user_id
+    WHERE c.party_id = ?
+  `).all(party.id);
+  res.json({ comods });
+});
+
+app.post('/api/parties/:id/comods', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  if (party.mediator_id !== req.user.id)
+    return res.status(403).json({ error: 'só o mediador principal convida co-mediador' });
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Co-mediador é recurso premium', premium: true });
+  const targetId = String(req.body?.user_id || '');
+  if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
+  const target = db.prepare(`SELECT u.id, u.display_name FROM users u WHERE u.id=?`).get(targetId);
+  if (!target) return res.status(404).json({ error: 'pessoa não existe' });
+  if (!isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
+  db.prepare('INSERT OR IGNORE INTO party_cmods (party_id, user_id) VALUES (?,?)').run(party.id, targetId);
+  postSystem(party.id, req.user.id, `👥 ${req.user.display_name} chamou ${target.display_name} pra mídia`);
+  io.emit('party:update', { id: party.id });
+  res.json({ ok: true });
+});
+
+app.delete('/api/parties/:id/comods/:uid', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  if (party.mediator_id !== req.user.id && req.params.uid !== req.user.id)
+    return res.status(403).json({ error: 'só o mediador principal remove co-mediador' });
+  db.prepare('DELETE FROM party_cmods WHERE party_id=? AND user_id=?').run(party.id, req.params.uid);
+  const target = db.prepare('SELECT display_name FROM users WHERE id=?').get(req.params.uid);
+  postSystem(party.id, req.user.id, `👥 ${target?.display_name || 'Alguém'} saiu da mídia`);
+  io.emit('party:update', { id: party.id });
+  res.json({ ok: true });
+});
+
+// filtro de palavras do chat (premium): o mediador bane termos do rolê
+app.post('/api/parties/:id/banned-words', auth, async (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Filtro de palavras é recurso premium', premium: true });
+  const words = Array.isArray(req.body?.words)
+    ? req.body.words.map(w => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 50)
+    : [];
+  db.prepare('UPDATE parties SET banned_words = ? WHERE id = ?').run(JSON.stringify(words), party.id);
+  postSystem(party.id, req.user.id, words.length
+    ? `🚫 ${req.user.display_name} atualizou o filtro do chat (${words.length} termo${words.length > 1 ? 's' : ''})`
+    : `🚫 ${req.user.display_name} liberou o filtro do chat`);
+  res.json({ ok: true, words });
+});
 
 app.post('/api/parties/:id/end', auth, (req, res) => {
   const party = requireMediator(req, res);
@@ -1072,6 +1135,18 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {
       return res.status(400).json({ error: 'enquete inválida' });
     }
+  }
+
+  // filtro de palavras do mediador: vale pra texto, reply, paquera e enquete
+  if (['text', 'reply', 'flirt', 'poll'].includes(kind) && party.banned_words) {
+    try {
+      const banned = JSON.parse(party.banned_words || '[]');
+      if (banned.length) {
+        const hay = String(finalBody).toLowerCase();
+        const hit = banned.find(w => hay.includes(String(w).toLowerCase()));
+        if (hit) return res.status(400).json({ error: '🚫 Essa palavra tá banida nesse rolê' });
+      }
+    } catch {}
   }
 
   // rate limit: anônimo 10/min, logado 30/min

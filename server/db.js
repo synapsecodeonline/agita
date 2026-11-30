@@ -99,6 +99,14 @@ CREATE TABLE IF NOT EXISTS rides (
 );
 CREATE INDEX IF NOT EXISTS idx_rides_party ON rides(party_id, status);
 
+-- co-mediadores do rolê (premium): o mediador divide os poderes
+CREATE TABLE IF NOT EXISTS party_cmods (
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (party_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS fcm_tokens (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -159,6 +167,7 @@ if (!partyCols.includes('live_by')) db.exec('ALTER TABLE parties ADD COLUMN live
 if (!partyCols.includes('live_started')) db.exec('ALTER TABLE parties ADD COLUMN live_started TEXT');
 if (!partyCols.includes('live_frame')) db.exec('ALTER TABLE parties ADD COLUMN live_frame TEXT');
 if (!partyCols.includes('party_type')) db.exec("ALTER TABLE parties ADD COLUMN party_type TEXT NOT NULL DEFAULT 'festinha'");
+if (!partyCols.includes('banned_words')) db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 
 const checkinCols = db.prepare('PRAGMA table_info(checkins)').all().map(c => c.name);
 if (!checkinCols.includes('install_id')) db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');

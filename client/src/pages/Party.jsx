@@ -289,6 +289,9 @@ export default function Party() {
   const [rides, setRides] = useState([]);
   const [showRides, setShowRides] = useState(false);
   const [confirmFor, setConfirmFor] = useState(null);
+  const [showMedia, setShowMedia] = useState(false);
+  const [comods, setComods] = useState([]);
+  const [bannedText, setBannedText] = useState('');
   const [personMenu, setPersonMenu] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
   const [showTypeInfo, setShowTypeInfo] = useState(false);
@@ -886,6 +889,42 @@ export default function Party() {
     else flash(res.data?.error || 'Erro');
   }
 
+  function openMedia() {
+    setBannedText((party?.banned_words || []).join(', '));
+    api('/parties/' + id + '/comods').then(r => {
+      if (r.ok) setComods(r.data.comods || []);
+    }).catch(() => {});
+    setShowMedia(true);
+  }
+
+  async function inviteComod(p) {
+    const res = await api('/parties/' + id + '/comods', {
+      method: 'POST', body: JSON.stringify({ user_id: p.id })
+    });
+    if (res.ok) { setComods(c => [...c, { id: p.id, display_name: p.display_name, avatar: p.avatar, is_anon: p.is_anon }]); flash('👥 ' + (p.display_name || 'Alguém') + ' agora é da mídia!'); }
+    else if (res.data?.premium) navigate('/premium');
+    else flash(res.data?.error || 'Erro');
+  }
+
+  async function removeComod(uid) {
+    const res = await api(`/parties/${id}/comods/${uid}`, { method: 'DELETE' });
+    if (res.ok) setComods(c => c.filter(x => x.id !== uid));
+    else flash(res.data?.error || 'Erro');
+  }
+
+  async function saveBanned() {
+    const words = bannedText.split(',').map(w => w.trim()).filter(Boolean);
+    const res = await api('/parties/' + id + '/banned-words', {
+      method: 'POST', body: JSON.stringify({ words })
+    });
+    if (res.ok) {
+      setParty(p => ({ ...p, banned_words: res.data.words || [] }));
+      flash(words.length ? '🚫 Filtro atualizado!' : '🚫 Filtro liberado');
+    }
+    else if (res.data?.premium) navigate('/premium');
+    else flash(res.data?.error || 'Erro');
+  }
+
   function loadParty(lat, lng) {
     const q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
     api('/parties/' + id + q).then(r => {
@@ -1190,7 +1229,7 @@ export default function Party() {
     if (res.ok) setMessages(m => m.map(x => x.id === msg.id ? res.data.message : x));
   }
 
-  function fileToDataUrl(file, maxSize, cb) {
+  function fileToDataUrl(file, maxSize, cb, quality = 0.85) {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
@@ -1200,7 +1239,7 @@ export default function Party() {
       canvas.height = img.height * scale;
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      cb(canvas.toDataURL('image/jpeg', 0.75));
+      cb(canvas.toDataURL('image/jpeg', quality));
     };
     img.src = url;
   }
@@ -1208,7 +1247,7 @@ export default function Party() {
   function pickCover(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    fileToDataUrl(file, 1200, async (dataUrl) => {
+    fileToDataUrl(file, 1600, async (dataUrl) => {
       const res = await api(`/parties/${id}/cover`, {
         method: 'POST',
         body: JSON.stringify({ cover: dataUrl })
@@ -1232,13 +1271,13 @@ export default function Party() {
     const url = URL.createObjectURL(file);
     img.onload = async () => {
       const canvas = document.createElement('canvas');
-      const max = 1000;
+      const max = 1600;
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       canvas.width = img.width * scale;
       canvas.height = img.height * scale;
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       const res = await api(`/parties/${id}/messages`, {
         method: 'POST',
         body: JSON.stringify({ body: dataUrl, kind: 'photo', ...geoFields() })
@@ -1478,6 +1517,11 @@ export default function Party() {
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); toggleLock(); }}>
                       {party.chat_locked ? '🔓 Abrir chat' : '🔒 Trancar chat'}
+                    </button>
+                  )}
+                  {isMediator && active && (
+                    <button onClick={() => { setMenuOpen(false); openMedia(); }}>
+                      👥 Mídia & filtro{!user?.is_premium ? ' 🔒' : ''}
                     </button>
                   )}
                   {isMediator && active && (
@@ -2110,6 +2154,49 @@ export default function Party() {
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {showMedia && (
+        <div className="modal-backdrop" onClick={() => setShowMedia(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowMedia(false)}>✕</button>
+            <h2>👥 Mídia & filtro</h2>
+            {!user?.is_premium ? (
+              <div>
+                <p className="hint">Co-mediadores e filtro de palavras são recursos premium.</p>
+                <button className="btn-primary" onClick={() => navigate('/premium')}>⭐ Ver Premium</button>
+              </div>
+            ) : (
+              <>
+                <h3 style={{ margin: '10px 0 6px' }}>Co-mediadores</h3>
+                <p className="hint">Quem tá na mídia divide os poderes do mediador: renomear, trancar e encerrar o rolê.</p>
+                {comods.map(c => (
+                  <div key={c.id} className="suitor-row">
+                    <span className="person-emoji">{c.avatar || (c.is_anon ? '🎭' : '😎')}</span>
+                    <span className="suitor-info"><b>{c.display_name || 'Alguém'}</b><small>da mídia</small></span>
+                    {c.id !== mediator?.id && (
+                      <button className="btn-secondary small" onClick={() => removeComod(c.id)}>Remover</button>
+                    )}
+                  </div>
+                ))}
+                <div style={{ marginTop: 10 }}>
+                  {[...peopleList].filter(p => p.id !== user?.id && p.id !== mediator?.id && !comods.some(c => c.id === p.id)).map(p => (
+                    <button key={p.id} className="btn-secondary small" style={{ margin: '0 6px 6px 0' }}
+                      onClick={() => inviteComod(p)}>
+                      + {p.display_name || 'Alguém'}
+                    </button>
+                  ))}
+                </div>
+                <h3 style={{ margin: '18px 0 6px' }}>🚫 Filtro do chat</h3>
+                <p className="hint">Palavras banidas — separadas por vírgula. Mensagens com elas são bloqueadas.</p>
+                <input className="text-input" style={{ width: '100%', marginBottom: 8 }}
+                  placeholder="ex: nome1, nome2, termo" value={bannedText}
+                  onChange={e => setBannedText(e.target.value)} />
+                <button className="btn-primary" onClick={saveBanned}>Salvar filtro</button>
+              </>
+            )}
           </div>
         </div>
       )}
