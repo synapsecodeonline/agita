@@ -1030,7 +1030,6 @@ app.post('/api/parties/:id/leave', auth, (req, res) => {
 app.post('/api/parties/:id/cover', auth, (req, res) => {
   const party = requireModerator(req, res);
   if (!party) return;
-  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra isso', login: true });
   const { cover } = req.body || {};
   if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
     return res.status(400).json({ error: 'capa inválida' });
@@ -1083,9 +1082,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
   if (!present && !FAR_OK.includes(kind))
     return res.status(403).json({ error: '📍 Isso é só pra quem tá no rolê', presence: true });
-  // modo anônimo: recursos limitados — sem foto nem ponto de encontro
-  if (req.user.is_anon && ['photo', 'meetup', 'voice'].includes(kind))
-    return res.status(403).json({ error: 'Modo anônimo: cria uma conta pra fotos, áudio e ponto de encontro', login: true });
+  // anônimo tem tudo do free liberado — só os 3 premium exigem conta paga
 
   let finalBody = body;
   if (kind === 'meetup') {
@@ -1148,13 +1145,11 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {}
   }
 
-  // rate limit: anônimo 10/min, logado 30/min
+  // rate limit: 30 msgs/min pra todo mundo
   const rateLimited = ['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
-  const limit = req.user.is_anon ? 10 : 30;
+  const limit = 30;
   const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
-  if (rateLimited && recent >= limit) return res.status(429).json({ error: req.user.is_anon ? 'Modo anônimo: 10 msgs/min. Cria uma conta pra mandar mais!' : 'calma aí, muitas mensagens seguidas' });
-  if (kind === 'poll' && req.user.is_anon)
-    return res.status(403).json({ error: 'Cria uma conta pra fazer enquetes', login: true });
+  if (rateLimited && recent >= limit) return res.status(429).json({ error: 'calma aí, muitas mensagens seguidas' });
 
   const finalKind = kind;
   const r = db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far) VALUES (?,?,?,?,?,?)')

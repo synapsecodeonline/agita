@@ -1522,7 +1522,6 @@ export default function Party() {
                   {active && isMediator && (
                     <button onClick={() => {
                       setMenuOpen(false);
-                      if (user?.is_anon) { openAuth(); return; }
                       coverRef.current?.click();
                     }}>
                       {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
@@ -1991,37 +1990,29 @@ export default function Party() {
           onChange={pickPhoto}
         />
         <div className="attach-row">
-          {youHere && user?.is_anon ? (
-            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra mandar fotos"><Icon name="photo" />🔒</button>
-          ) : youHere ? (
+          {youHere && (
             <>
               <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
-          ) : null}
+          )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {!youHere && (
             <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
           )}
-          {youHere && user?.is_anon ? (
-            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>
-          ) : youHere ? (
+          {youHere && (
             <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
-          ) : null}
-          {youHere && user?.is_anon ? (
-            <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra marcar ponto de encontro"><Icon name="pin" />🔒</button>
-          ) : youHere ? (
+          )}
+          {youHere && (
             <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
-          ) : null}
+          )}
           {active && youHere && (
             live?.is_me
               ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
               : live
                 ? null
-                : user?.is_anon
-                  ? <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra transmitir ao vivo"><Icon name="video" />🔒</button>
-                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
+                : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
           )}
         </div>
         <div className="input-row">
@@ -2103,16 +2094,12 @@ export default function Party() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setPersonMenu(null)}>✕</button>
             <div className="person-card-head">
-              {personMenu.photo_url && !user?.is_anon
+              {personMenu.photo_url
                 ? <img className="person-photo" src={personMenu.photo_url} alt="" referrerPolicy="no-referrer" />
-                : <span className="person-emoji">{personMenu.photo_url && user?.is_anon ? '🔒' : (personMenu.avatar || (personMenu.is_anon ? '🎭' : '😎'))}</span>}
+                : <span className="person-emoji">{personMenu.avatar || (personMenu.is_anon ? '🎭' : '😎')}</span>}
               <h2>{personMenu.display_name || 'Alguém'}</h2>
             </div>
-            <p className="hint">
-              {personMenu.photo_url && user?.is_anon
-                ? '📸 Essa pessoa tem foto — cria uma conta pra ver'
-                : 'No rolê'}
-            </p>
+            <p className="hint">No rolê</p>
             {youHere && (
               <div className="confirm-actions">
                 <button className="btn-secondary" onClick={() => sendFlirt(personMenu)}>
