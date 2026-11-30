@@ -87,6 +87,18 @@ CREATE TABLE IF NOT EXISTS push_subs (
   auth TEXT NOT NULL
 );
 
+-- carona dentro do rolê (premium): quem oferece e quem precisa
+CREATE TABLE IF NOT EXISTS rides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL,           -- 'offer' (posso levar) | 'request' (preciso de carona)
+  note TEXT NOT NULL DEFAULT '',     -- ex: "saindo 4h", "vou pro Plano Piloto"
+  status TEXT NOT NULL DEFAULT 'open', -- open | done | cancelled
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_rides_party ON rides(party_id, status);
+
 CREATE TABLE IF NOT EXISTS fcm_tokens (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

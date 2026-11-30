@@ -286,6 +286,8 @@ export default function Party() {
   const [confirmReqs, setConfirmReqs] = useState([]);
   const [flirtInfo, setFlirtInfo] = useState({ count: 0, suitors: [], premium: false });
   const [showFlirts, setShowFlirts] = useState(false);
+  const [rides, setRides] = useState([]);
+  const [showRides, setShowRides] = useState(false);
   const [confirmFor, setConfirmFor] = useState(null);
   const [personMenu, setPersonMenu] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
@@ -859,6 +861,31 @@ export default function Party() {
     }).catch(() => {});
   }
 
+  function fetchRides() {
+    api('/parties/' + id + '/rides').then(r => {
+      if (r.ok) setRides(r.data.rides || []);
+    }).catch(() => {});
+  }
+
+  async function postRide(direction) {
+    const note = prompt(direction === 'offer' ? 'Onde você pode deixar? (ex: Plano Piloto, Saída Sul)' : 'Pra onde você precisa? (opcional)', '');
+    if (note === null) return;
+    const res = await api('/parties/' + id + '/rides', {
+      method: 'POST', body: JSON.stringify({ direction, note })
+    });
+    if (res.ok) { setRides(res.data.rides || []); flash(direction === 'offer' ? '🛻 Carona publicada!' : '🛻 Pedido de carona no ar!'); }
+    else if (res.data?.premium) navigate('/premium');
+    else flash(res.data?.error || 'Erro');
+  }
+
+  async function closeRide(rid, done) {
+    const res = await api(`/parties/${id}/rides/${rid}/close`, {
+      method: 'POST', body: JSON.stringify({ status: done ? 'done' : 'cancelled' })
+    });
+    if (res.ok) setRides(res.data.rides || []);
+    else flash(res.data?.error || 'Erro');
+  }
+
   function loadParty(lat, lng) {
     const q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
     api('/parties/' + id + q).then(r => {
@@ -876,6 +903,7 @@ export default function Party() {
         if (r.data.live?.frame) { liveFrameRef.current = r.data.live.frame; setLiveFrame(r.data.live.frame); }
         setConfirmReqs(r.data.confirm_reqs || []);
         fetchFlirts();
+        fetchRides();
         setDistance(r.data.distance_m);
         // auto check-in: dentro do raio e festa ativa → presença confirmada sozinha
         // se falhar (GPS ainda carregando, leitura torta), tenta de novo a cada 15s
@@ -1011,6 +1039,7 @@ export default function Party() {
       setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
       if (msg.kind === 'flirt') fetchFlirts();
     });
+    socket.on('party:rides', d => { if (d.party_id === id) setRides(d.rides || []); });
     socket.on('message:update', msg =>
       setMessages(m => m.map(x => x.id === msg.id ? msg : x))
     );
@@ -1601,10 +1630,16 @@ export default function Party() {
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
         {youHere && (
-          <button className="flirt-tab" title="Quem te paquerou"
-            onClick={() => flirtInfo.premium ? setShowFlirts(true) : navigate('/premium')}>
-            😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{!flirtInfo.premium ? ' 🔒' : ''}
-          </button>
+          <>
+            <button className="flirt-tab" title="Quem te paquerou"
+              onClick={() => flirtInfo.premium ? setShowFlirts(true) : navigate('/premium')}>
+              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{!flirtInfo.premium ? ' 🔒' : ''}
+            </button>
+            <button className="flirt-tab" title="Carona"
+              onClick={() => user?.is_premium ? setShowRides(true) : navigate('/premium')}>
+              🛻{rides.length > 0 ? ` ${rides.length}` : ''}{!user?.is_premium ? ' 🔒' : ''}
+            </button>
+          </>
         )}
       </div>
 
@@ -2017,6 +2052,36 @@ export default function Party() {
               </div>
             )}
             {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
+          </div>
+        </div>
+      )}
+
+      {showRides && (
+        <div className="modal-backdrop" onClick={() => setShowRides(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowRides(false)}>✕</button>
+            <h2>🛻 Carona</h2>
+            <p className="hint">Oferece ou pede carona pra quem tá no rolê — a proposta aparece no chat.</p>
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={() => postRide('offer')}>🚗 Posso dar carona</button>
+              <button className="btn-secondary" onClick={() => postRide('request')}>🙋 Preciso de carona</button>
+            </div>
+            {rides.length === 0 && <p className="hint" style={{ marginTop: 14 }}>Ninguém de carona por aqui ainda.</p>}
+            {rides.map(r => (
+              <div key={r.id} className="suitor-row">
+                <span className="person-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
+                <span className="suitor-info">
+                  <b>{r.display_name || 'Alguém'} {r.direction === 'offer' ? 'pode levar' : 'precisa de carona'}</b>
+                  {r.note && <small>{r.note}</small>}
+                </span>
+                {r.user_id === user?.id && (
+                  <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
+                )}
+                {r.user_id !== user?.id && isMediator && (
+                  <button className="btn-secondary small" onClick={() => closeRide(r.id, true)}>Fechar</button>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

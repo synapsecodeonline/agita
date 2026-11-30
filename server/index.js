@@ -1120,6 +1120,64 @@ app.get('/api/parties/:id/flirts', auth, (req, res) => {
   res.json({ count: suitors.length, premium: !!req.user.is_premium, suitors: req.user.is_premium ? suitors : [] });
 });
 
+// ---------- carona (premium): oferecer ou pedir carona dentro do rolê ----------
+function listRides(partyId) {
+  return db.prepare(`
+    SELECT r.id, r.direction, r.note, r.status, r.created_at,
+      u.id AS user_id, u.display_name, u.is_anon, u.avatar
+    FROM rides r JOIN users u ON u.id = r.user_id
+    WHERE r.party_id = ? AND r.status = 'open'
+    ORDER BY r.created_at DESC LIMIT 50
+  `).all(partyId);
+}
+function emitRides(partyId) {
+  io.to('party:' + partyId).emit('party:rides', { party_id: partyId, rides: listRides(partyId) });
+}
+
+app.get('/api/parties/:id/rides', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Carona é recurso premium', premium: true });
+  res.json({ rides: listRides(party.id) });
+});
+
+app.post('/api/parties/:id/rides', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Carona é recurso premium', premium: true });
+  const direction = req.body?.direction === 'offer' ? 'offer' : req.body?.direction === 'request' ? 'request' : null;
+  if (!direction) return res.status(400).json({ error: 'direção inválida' });
+  const note = String(req.body?.note || '').trim().slice(0, 140);
+  // 1 carona aberta por pessoa por rolê — repostar atualiza a anterior
+  db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)
+    .run(party.id, req.user.id);
+  db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
+    .run(party.id, req.user.id, direction, note);
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, direction === 'offer'
+      ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}`
+      : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  emitRides(party.id);
+  res.json({ ok: true, rides: listRides(party.id) });
+});
+
+app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  const ride = db.prepare(`SELECT * FROM rides WHERE id=? AND party_id=? AND status='open'`).get(req.params.rid, party.id);
+  if (!ride) return res.status(404).json({ error: 'carona não existe' });
+  if (ride.user_id !== req.user.id && party.mediator_id !== req.user.id)
+    return res.status(403).json({ error: 'só quem postou (ou o mediador) pode fechar' });
+  const status = req.body?.status === 'done' ? 'done' : 'cancelled';
+  db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
+  emitRides(party.id);
+  res.json({ ok: true, rides: listRides(party.id) });
+});
+
 // ---------- live (1 transmissor por vez) ----------
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
