@@ -38,6 +38,10 @@ if (isNativeApp && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations()
     .then((rs) => rs.forEach((r) => r.unregister()))
     .catch(() => {});
+  // limpa o CacheStorage também — o precache do SW fica em caches.*, não no HTTP cache
+  if ('caches' in window) {
+    caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+  }
 } else if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller; // update de SW ≠ primeira instalação
   navigator.serviceWorker.register('/sw.js').catch(() => {});

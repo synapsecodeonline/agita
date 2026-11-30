@@ -7,6 +7,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // sem isso o plugin injeta /registerSW.js no index.html, que registra o SW
+      // em TODA carga — inclusive no APK, onde o SW ficava servindo o precache
+      // velho e o app nunca atualizava. O main.jsx registra o SW manualmente.
+      injectRegister: false,
       workbox: {
         // SW novo assume na hora e pega os clientes — sem isso o app ficava
         // preso na versão antiga do precache pra sempre
