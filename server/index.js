@@ -1228,8 +1228,15 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
 
 // "continuar no app": navegador gera token, app resgata e herda a sessão do anon
 function adoptUser(dst, srcId) {
-  const src = db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(srcId);
+  const src = db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(srcId);
   if (!src || !src.is_anon || src.id === dst.id) return false;
+  // anon→anon: o app herda a identidade do navegador (nome/avatar escolhidos lá)
+  // — sem isso o participante "virava" o anon aleatório criado na abertura do APK
+  if (dst.is_anon) {
+    db.prepare('UPDATE users SET display_name=?, avatar=?, color=?, photo_url=? WHERE id=?')
+      .run(src.display_name, src.avatar, src.color, src.photo_url, dst.id);
+    dst.display_name = src.display_name;
+  }
   const srcParties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(srcId);
   db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`).run(dst.id, srcId);
   db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(dst.id, srcId);
@@ -1250,7 +1257,12 @@ function adoptUser(dst, srcId) {
   db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?) WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(srcId, dst.id, srcId);
   db.prepare('DELETE FROM sessions WHERE user_id=?').run(srcId);
   db.prepare('DELETE FROM users WHERE id=?').run(srcId);
-  for (const p of srcParties) postSystem(p.party_id, dst.id, `🔗 ${src.display_name} continua no app como ${dst.display_name} ✨`);
+  for (const p of srcParties) {
+    const txt = src.display_name === dst.display_name
+      ? `🔗 ${src.display_name} continua no app ✨`
+      : `🔗 ${src.display_name} continua no app como ${dst.display_name} ✨`;
+    postSystem(p.party_id, dst.id, txt);
+  }
   return true;
 }
 
