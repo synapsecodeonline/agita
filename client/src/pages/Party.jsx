@@ -2021,7 +2021,7 @@ export default function Party() {
                 ? null
                 : user?.is_anon
                   ? <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra transmitir ao vivo"><Icon name="video" />🔒</button>
-                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>)
+                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
           )}
         </div>
         <div className="input-row">
