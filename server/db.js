@@ -199,6 +199,7 @@ if (!userCols.includes('stripe_subscription_id')) db.exec('ALTER TABLE users ADD
 if (!userCols.includes('color')) db.exec('ALTER TABLE users ADD COLUMN color TEXT');
 if (!userCols.includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 if (!userCols.includes('photo_url')) db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');
+if (!userCols.includes('migrating_at')) db.exec('ALTER TABLE users ADD COLUMN migrating_at TEXT');
 
 // um aparelho = um anon: impede contas anônimas duplicadas por corrida de requests
 // duplicatas antigas perdem o device_id (viram órfãs inertes) pra liberar o índice único

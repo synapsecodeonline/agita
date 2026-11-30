@@ -47,6 +47,19 @@ export default function App() {
   });
   // aviso único (só APK Android): links do Agita abrirem direto no app
   const [showLinkNudge, setShowLinkNudge] = useState(false);
+  // migração navegador→app: 'agita_migrate' = "uid|timestamp" do clique em Baixar
+  const [, setMigTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setMigTick(x => x + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const migAt = (() => {
+    try {
+      const [uid, ts] = String(localStorage.getItem('agita_migrate') || '').split('|');
+      if (uid === user?.id) { const at = parseInt(ts); if (at && at + 600000 > Date.now()) return at; }
+    } catch {}
+    return 0;
+  })();
   useEffect(() => {
     if (!isNative || !isAndroid) return;
     try {
@@ -285,7 +298,7 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
-        {showAppBanner && !isIOS && (
+        {showAppBanner && !isIOS && !user?.is_anon && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
@@ -296,20 +309,37 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
-        {!isNative && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
+        {!isNative && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (migAt ? (
           <div className="app-banner">
-            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-icon">⏳</span>
             <span className="app-banner-text">
-              <b>Continuar no app</b>
-              <small>Instalou o Agita? Toca aqui pra trazer essa sessão pro app</small>
+              <b>Sessão sai em ~{Math.max(1, Math.ceil((migAt + 600000 - Date.now()) / 60000))}min</b>
+              <small>Baixou o app? Abra ele pra trazer essa sessão pra lá</small>
             </span>
             <button className="app-banner-btn" onClick={async () => {
               const r = await api('/claim-token', { method: 'POST', body: '{}' });
               if (r.ok && r.data?.token) window.location.href = 'agita://claim?token=' + r.data.token;
-            }}>Vincular</button>
+            }}>Continuar no app</button>
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
-        )}
+        ) : (
+          <div className="app-banner">
+            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-text">
+              <b>Baixar ou continuar no app</b>
+              <small>Notificações e links funcionam melhor no app</small>
+            </span>
+            <button className="app-banner-btn" onClick={() => {
+              try {
+                api('/migrate-intent', { method: 'POST', body: '{}' });
+                localStorage.setItem('agita_migrate', user.id + '|' + Date.now());
+                setMigTick(x => x + 1);
+              } catch {}
+              window.location.href = '/Agita.apk';
+            }}>Baixar APK</button>
+            <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
+          </div>
+        ))}
         {showLinkNudge && (
           <div className="modal-backdrop" onClick={dismissLinkNudge}>
             <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
