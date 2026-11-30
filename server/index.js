@@ -1245,15 +1245,22 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
   if (direction === 'request' && !req.user.is_premium)
     return res.status(403).json({ error: 'Pedir carona é recurso premium', premium: true });
   const note = String(req.body?.note || '').trim().slice(0, 140);
-  // 1 carona aberta por pessoa por rolê — repostar atualiza a anterior
+  // 1 carona aberta por pessoa por rolê — repostar cancela a anterior
+  // e a mensagem antiga no chat é marcada como cancelada (nada de info velha)
+  const olds = db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`)
+    .all(party.id, req.user.id);
   db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)
     .run(party.id, req.user.id);
-  db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
-    .run(party.id, req.user.id, direction, note);
+  for (const o of olds) {
+    if (o.msg_id) db.prepare(`UPDATE messages SET body = body || ' — cancelada' WHERE id=? AND kind='system'`).run(o.msg_id);
+  }
+  const rideId = db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
+    .run(party.id, req.user.id, direction, note).lastInsertRowid;
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, direction === 'offer'
       ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}`
       : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}`);
+  db.prepare('UPDATE rides SET msg_id=? WHERE id=?').run(r.lastInsertRowid, rideId);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   emitRides(party.id);
@@ -1269,8 +1276,32 @@ app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
     return res.status(403).json({ error: 'só quem postou (ou o mediador) pode fechar' });
   const status = req.body?.status === 'done' ? 'done' : 'cancelled';
   db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
+  if (ride.msg_id)
+    db.prepare(`UPDATE messages SET body = body || ? WHERE id=? AND kind='system'`)
+      .run(status === 'done' ? ' — combinada!' : ' — cancelada', ride.msg_id);
   emitRides(party.id);
   res.json({ ok: true, rides: listRides(party.id) });
+});
+
+// chamar pra combinar carona: quem oferece fala com quem pediu e vice-versa
+app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas', login: true });
+  const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
+  if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
+  if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // aviso no chat + ping direto pro dono da carona
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  io.to('party:' + party.id).emit('ride:call', {
+    party_id: party.id, from_id: req.user.id, from_name: req.user.display_name,
+    to_id: ride.user_id, ride_id: ride.id, direction: ride.direction,
+  });
+  res.json({ ok: true });
 });
 
 // ---------- live (1 transmissor por vez) ----------

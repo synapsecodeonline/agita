@@ -172,6 +172,9 @@ if (!partyCols.includes('banned_words')) db.exec("ALTER TABLE parties ADD COLUMN
 const checkinCols = db.prepare('PRAGMA table_info(checkins)').all().map(c => c.name);
 if (!checkinCols.includes('install_id')) db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
 
+const rideCols = db.prepare('PRAGMA table_info(rides)').all().map(c => c.name);
+if (!rideCols.includes('msg_id')) db.exec('ALTER TABLE rides ADD COLUMN msg_id INTEGER');
+
 const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
 if (!userCols.includes('google_id')) db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
 if (!userCols.includes('apple_sub')) db.exec('ALTER TABLE users ADD COLUMN apple_sub TEXT');

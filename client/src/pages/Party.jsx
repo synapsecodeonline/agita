@@ -901,6 +901,13 @@ export default function Party() {
     else flash(res.data?.error || 'Erro');
   }
 
+  async function callRide(r) {
+    const res = await api(`/parties/${id}/rides/${r.id}/call`, { method: 'POST', body: '{}' });
+    if (res.ok) flash(`🛻 Chamei ${r.display_name || 'a pessoa'} pra combinar carona!`);
+    else if (res.data?.login) openAuth();
+    else flash(res.data?.error || 'Erro');
+  }
+
   async function closeRide(rid, done) {
     const res = await api(`/parties/${id}/rides/${rid}/close`, {
       method: 'POST', body: JSON.stringify({ status: done ? 'done' : 'cancelled' })
@@ -1099,6 +1106,19 @@ export default function Party() {
       if (msg.kind === 'flirt') fetchFlirts();
     });
     socket.on('party:rides', d => { if (d.party_id === id) setRides(d.rides || []); });
+    // alguém chamou você pra combinar carona → aviso na barra (APK) ou na tela (web)
+    socket.on('ride:call', d => {
+      if (d.party_id !== id || d.to_id !== user?.id) return;
+      const msg = `🛻 ${d.from_name || 'Alguém'} te chamou pra combinar carona!`;
+      if (window.Capacitor?.isNativePlatform?.()) {
+        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+          LocalNotifications.schedule({ notifications: [{
+            id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
+            title: 'Carona', body: msg, channelId: 'agita', smallIcon: 'ic_notification'
+          }] })
+        ).catch(() => {});
+      } else flash(msg);
+    });
     socket.on('message:update', msg =>
       setMessages(m => m.map(x => x.id === msg.id ? msg : x))
     );
@@ -2137,6 +2157,9 @@ export default function Party() {
                   <b>{r.display_name || 'Alguém'} {r.direction === 'offer' ? 'pode levar' : 'precisa de carona'}</b>
                   {r.note && <small>{r.note}</small>}
                 </span>
+                {r.user_id !== user?.id && !user?.is_anon && (
+                  <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
+                )}
                 {r.user_id === user?.id && (
                   <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
                 )}
