@@ -1205,7 +1205,15 @@ function listRides(partyId) {
   `).all(partyId);
 }
 function emitRides(partyId) {
-  io.to('party:' + partyId).emit('party:rides', { party_id: partyId, rides: listRides(partyId) });
+  // carona é premium: o emit vai só pros sockets de quem é premium —
+  // sem isso free/anônimo recebiam a lista pelo socket mesmo com o REST bloqueado
+  const room = io.sockets.adapter.rooms.get('party:' + partyId);
+  if (!room) return;
+  const payload = { party_id: partyId, rides: listRides(partyId) };
+  for (const sid of room) {
+    const s = io.sockets.sockets.get(sid);
+    if (s?.data?.user?.is_premium) s.emit('party:rides', payload);
+  }
 }
 
 app.get('/api/parties/:id/rides', auth, (req, res) => {
