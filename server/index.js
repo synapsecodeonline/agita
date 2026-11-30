@@ -1213,15 +1213,22 @@ function listRides(partyId) {
     WHERE r.party_id = ? AND r.status = 'open'
     ORDER BY r.created_at DESC LIMIT 50
   `).all(partyId);
-  // chamadas pendentes de cada carona — o dono vê quem quer combinar
+  // chamadas das caronas abertas — dono vê todas, chamador vê as suas
   const calls = db.prepare(`
     SELECT c.id, c.ride_id, c.caller_id, c.status, u.display_name AS caller_name
     FROM ride_calls c JOIN users u ON u.id = c.caller_id
-    WHERE c.status = 'pending'
+    WHERE c.status IN ('pending','accepted','declined')
       AND c.ride_id IN (SELECT id FROM rides WHERE party_id=? AND status='open')
   `).all(partyId);
   for (const r of rides) r.calls = calls.filter(c => c.ride_id === r.id);
   return rides;
+}
+// cada usuário só vê: as chamadas das próprias caronas + as chamadas que ELE fez
+function filterRideCalls(rides, uid) {
+  return rides.map(r => ({
+    ...r,
+    calls: (r.calls || []).filter(c => r.user_id === uid || c.caller_id === uid),
+  }));
 }
 function emitRides(partyId) {
   // carona é premium: o emit vai só pros sockets de quem é premium —
@@ -1231,7 +1238,8 @@ function emitRides(partyId) {
   const payload = { party_id: partyId, rides: listRides(partyId) };
   for (const sid of room) {
     const s = io.sockets.sockets.get(sid);
-    if (s?.data?.user && !s.data.user.is_anon) s.emit('party:rides', payload);
+    const u = s?.data?.user;
+    if (u && !u.is_anon) s.emit('party:rides', { ...payload, rides: filterRideCalls(payload.rides, u.id) });
   }
 }
 
@@ -1240,7 +1248,7 @@ app.get('/api/parties/:id/rides', auth, (req, res) => {
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
-  res.json({ rides: listRides(party.id) });
+  res.json({ rides: filterRideCalls(listRides(party.id), req.user.id) });
 });
 
 app.post('/api/parties/:id/rides', auth, (req, res) => {
@@ -1274,7 +1282,7 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   emitRides(party.id);
-  res.json({ ok: true, rides: listRides(party.id) });
+  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
 });
 
 app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
@@ -1290,7 +1298,7 @@ app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
     db.prepare(`UPDATE messages SET body = body || ? WHERE id=? AND kind='system'`)
       .run(status === 'done' ? ' — combinada!' : ' — cancelada', ride.msg_id);
   emitRides(party.id);
-  res.json({ ok: true, rides: listRides(party.id) });
+  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
 });
 
 // chamar pra combinar carona: quem oferece fala com quem pediu e vice-versa
@@ -1298,10 +1306,27 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas', login: true });
+  // só premium pede carona — e só pode chamar se tiver um pedido aberto nesse rolê
+  if (!req.user.is_premium)
+    return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
+  const myRequest = db.prepare(`SELECT id FROM rides WHERE party_id=? AND user_id=? AND direction='request' AND status='open'`).get(party.id, req.user.id);
+  if (!myRequest) return res.status(400).json({ error: 'só quem pediu carona pode chamar ofertas' });
   const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
+  if (ride.direction !== 'offer') return res.status(400).json({ error: 'só dá pra chamar quem ofereceu carona' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // recusou uma vez = não chama essa pessoa de novo nesse rolê
+  const declined = db.prepare(`
+    SELECT c.id FROM ride_calls c JOIN rides r ON r.id = c.ride_id
+    WHERE c.caller_id=? AND c.status='declined' AND r.user_id=? AND r.party_id=?
+  `).get(req.user.id, ride.user_id, party.id);
+  if (declined) return res.status(403).json({ error: '❌ Essa pessoa recusou sua chamada', declined: true });
+  const accepted = db.prepare(`
+    SELECT c.id FROM ride_calls c JOIN rides r ON r.id = c.ride_id
+    WHERE c.caller_id=? AND c.status='accepted' AND r.user_id=? AND r.party_id=?
+  `).get(req.user.id, ride.user_id, party.id);
+  if (accepted) return res.status(400).json({ error: 'vocês já combinaram carona 🤝' });
   // 1 chamada pendente por pessoa por carona — chamar de novo só atualiza
   const pend = db.prepare(`SELECT id FROM ride_calls WHERE ride_id=? AND caller_id=? AND status='pending'`).get(ride.id, req.user.id);
   if (!pend) {
@@ -1338,7 +1363,7 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
   const ownerName = req.user.display_name;
   if (accept) {
     const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(party.id, req.user.id, `🤝 Combinado! ${call.caller_name} e ${ownerName} — se encontram no rolê`);
+      .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona — combinem o ponto no chat 📍`);
     const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + party.id).emit('message', msg);
   }

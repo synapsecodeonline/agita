@@ -903,9 +903,24 @@ export default function Party() {
 
   async function callRide(r) {
     const res = await api(`/parties/${id}/rides/${r.id}/call`, { method: 'POST', body: '{}' });
-    if (res.ok) flash(`🛻 Chamei ${r.display_name || 'a pessoa'} pra combinar carona!`);
+    if (res.ok) { setShowRides(false); flash(`🛻 Chamei ${r.display_name || 'a pessoa'} pra combinar carona!`); }
+    else if (res.data?.premium) navigate('/premium');
     else if (res.data?.login) openAuth();
     else flash(res.data?.error || 'Erro');
+  }
+
+  // "📍 Combinar": manda a localização atual pro chat como ponto de encontro
+  async function combineRide(otherName) {
+    if (!pos) return flash('📍 Ativa a localização pra combinar o ponto');
+    const res = await api('/parties/' + id + '/messages', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label: `🛻 Carona: encontrar ${otherName || 'a pessoa'}` }), ...geoFields() })
+    });
+    if (res.ok && res.data?.message) {
+      seenIds.current.add(res.data.message.id);
+      setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+      flash('📍 Localização enviada — se acham por aí!');
+    } else flash(res.data?.error || 'Erro');
   }
 
   async function respondCall(cid, accept) {
@@ -2174,8 +2189,14 @@ export default function Party() {
             </div>
             {rides.length === 0 && <p className="hint" style={{ marginTop: 14 }}>Ninguém de carona por aqui ainda.</p>}
             {rides.map(r => {
+              const isMine = r.user_id === user?.id;
               const myCall = (r.calls || []).find(c => c.caller_id === user?.id);
-              const pendingCalls = r.user_id === user?.id ? (r.calls || []) : [];
+              const pendingCalls = isMine ? (r.calls || []).filter(c => c.status === 'pending') : [];
+              const acceptedCall = isMine
+                ? (r.calls || []).find(c => c.status === 'accepted')
+                : (myCall?.status === 'accepted' ? myCall : null);
+              const matchedName = isMine ? acceptedCall?.caller_name : r.display_name;
+              const declined = !isMine && myCall?.status === 'declined';
               return (
               <div key={r.id} className="suitor-row" style={{ flexWrap: 'wrap' }}>
                 <span className="person-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
@@ -2187,8 +2208,14 @@ export default function Party() {
                       📞 {c.caller_name} quer combinar essa carona
                     </small>
                   ))}
-                  {myCall && r.user_id !== user?.id && (
+                  {myCall?.status === 'pending' && !isMine && (
                     <small style={{ display: 'block' }}>⏳ Esperando {r.display_name || 'a pessoa'} responder…</small>
+                  )}
+                  {declined && (
+                    <small style={{ display: 'block' }}>❌ Recusado — não dá pra chamar de novo</small>
+                  )}
+                  {acceptedCall && (
+                    <small style={{ display: 'block' }}>🤝 Combinado com {matchedName || 'a pessoa'}</small>
                   )}
                 </span>
                 {pendingCalls.map(c => (
@@ -2197,12 +2224,17 @@ export default function Party() {
                     <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
                   </span>
                 ))}
-                {r.user_id !== user?.id && !user?.is_anon && !myCall && (
-                  <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
+                {acceptedCall && (
+                  <button className="btn-primary small" onClick={() => combineRide(matchedName)}>📍 Combinar</button>
                 )}
-                {r.user_id === user?.id && (
+                {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
+                  user?.is_premium
+                    ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
+                    : <button className="btn-secondary small locked" onClick={() => navigate('/premium')} title="Chamar carona é premium">💬 Chamar 🔒</button>
+                )}
+                {isMine && (
                   <>
-                    <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Combinada</button>
+                    <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>
                     <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
                   </>
                 )}
