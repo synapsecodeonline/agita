@@ -10,6 +10,7 @@ const FEATURES = [
   ['👑', 'Prioridade de mediação', 'Sua conta logada conta dobrado na disputa pelo 👑'],
   ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
   ['🛻', 'Carona', 'Oferece ou pede carona dentro do rolê'],
+  ['📊', 'Estatísticas da noite', 'Pico, hora que bombou, msgs, fotos e estilos de cada rolê'],
 ];
 
 export default function Premium() {

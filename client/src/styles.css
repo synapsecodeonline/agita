@@ -550,6 +550,24 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .chat-tabs button.active { background: var(--accent); border-color: var(--accent); color: #1a0e08; }
 .chat-tabs .flirt-tab { color: #f472b6; }
 
+/* ---------- estatísticas da noite (Encerradas) ---------- */
+.archived-wrap { margin-bottom: 8px; }
+.archived-wrap .party-card.archived { width: 100%; }
+.night-stats {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 0 0 14px 14px; margin-top: -8px; padding: 10px 14px 12px;
+}
+.night-stats-line { font-size: .8rem; color: var(--muted); }
+.night-stats-styles { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.style-chip.mini { font-size: .68rem; padding: 3px 8px; }
+.night-stats-lock {
+  display: block; width: 100%; text-align: left;
+  background: var(--surface-2); border: 1px dashed var(--border);
+  border-radius: 0 0 14px 14px; margin-top: -8px; padding: 10px 14px;
+  color: var(--muted); font-size: .8rem; cursor: pointer;
+}
+.night-stats-lock b { color: #f472b6; }
+
 /* ---------- quem te paquerou ---------- */
 .suitor-row {
   display: flex; align-items: center; gap: 10px;

@@ -1414,7 +1414,32 @@ app.get('/api/archive', auth, (req, res) => {
       AND EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
     ORDER BY p.ended_at DESC LIMIT 50
   `).all(req.user.id);
-  res.json({ parties });
+  // estatísticas da noite: premium only — free recebe stats=null e vê o cadeado
+  if (req.user.is_premium) {
+    const msgStats = db.prepare(`
+      SELECT COUNT(*) msgs,
+        SUM(CASE WHEN kind='photo' THEN 1 ELSE 0 END) photos,
+        (SELECT CAST(strftime('%H', created_at, '-3 hours') AS INTEGER) h FROM messages
+          WHERE party_id=? GROUP BY h ORDER BY COUNT(*) DESC LIMIT 1) peak_hour
+      FROM messages WHERE party_id=?
+    `);
+    const peopleStats = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`);
+    for (const p of parties) {
+      const ms = msgStats.get(p.id, p.id);
+      p.stats = {
+        peak: p.snap_peak || p.peak_users || 0,
+        duration_min: p.duration_min || null,
+        messages: ms?.msgs || 0,
+        photos: ms?.photos || 0,
+        people: peopleStats.get(p.id)?.n || 0,
+        peak_hour: ms?.peak_hour ?? null,
+        top_styles: tallyStyles(p.style_votes),
+      };
+    }
+  } else {
+    for (const p of parties) p.stats = null;
+  }
+  res.json({ parties, premium: !!req.user.is_premium });
 });
 
 // ---------- push ----------
