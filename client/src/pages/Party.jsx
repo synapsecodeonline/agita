@@ -2216,11 +2216,8 @@ export default function Party() {
                         ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
                         : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); navigate('/premium'); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
                     )}
-                    {isMine && (
-                      <>
-                        {acceptedCall && <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>}
-                        <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
-                      </>
+                    {isMine && !acceptedCall && (
+                      <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
                     )}
                   </div>
                 </div>
@@ -2234,6 +2231,9 @@ export default function Party() {
                 {acceptedCall && !isMine && (
                   <span className="ride-status-line ok">🤝 Combinado com {matchedName || 'a pessoa'}</span>
                 )}
+                {isMine && acceptedCall && (
+                  <span className="ride-status-line ok">🤝 Carona combinada!</span>
+                )}
                 {pendingCalls.length > 0 && (
                   <div className="ride-call-strip">
                     <span className="txt">📞 {pendingCalls.map(c => c.caller_name).join(', ')} quer{pendingCalls.length > 1 ? 'em' : ''} combinar essa carona — aceita?</span>
@@ -2245,7 +2245,7 @@ export default function Party() {
                     ))}
                   </div>
                 )}
-                {acceptedCall && !isMine && (
+                {acceptedCall && (
                   <button className="btn-primary small ride-combine" onClick={() => combineRide(matchedName)}>📍 Combinar — manda minha localização</button>
                 )}
               </div>

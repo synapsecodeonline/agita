@@ -10,6 +10,23 @@ import AuthModal from './components/AuthModal.jsx';
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
+// Premium abre como modal por cima do app — ✕ ou clique fora volta pra onde estava
+function PremiumRoute() {
+  const navigate = useNavigate();
+  const close = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/');
+  };
+  return (
+    <div className="modal-backdrop premium-backdrop" onClick={close}>
+      <div className="modal premium-modal" onClick={e => e.stopPropagation()}>
+        <button className="modal-close" onClick={close} aria-label="Fechar">✕</button>
+        <Premium />
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -229,7 +246,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/festa/:id" element={<Party />} />
             <Route path="/arquivo" element={<Archive />} />
-            <Route path="/premium" element={<Premium />} />
+            <Route path="/premium" element={<PremiumRoute />} />
           </Routes>
         </main>
         {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
