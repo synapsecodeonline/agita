@@ -1522,10 +1522,10 @@ export default function Party() {
                   {active && isMediator && (
                     <button onClick={() => {
                       setMenuOpen(false);
-                      if (!user?.is_premium) { navigate('/premium'); return; }
+                      if (user?.is_anon) { openAuth(); return; }
                       coverRef.current?.click();
                     }}>
-                      {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}{!user?.is_premium ? ' 🔒' : ''}
+                      {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
                     </button>
                   )}
                   <button onClick={() => { setMenuOpen(false); setShareOpen(true); }}>↗ Compartilhar</button>
@@ -1544,7 +1544,7 @@ export default function Party() {
                   )}
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); openMedia(); }}>
-                      👥 Mídia & filtro{!user?.is_premium ? ' 🔒' : ''}
+                      👥 Mídia & filtro
                     </button>
                   )}
                   {isMediator && active && (
@@ -1700,7 +1700,7 @@ export default function Party() {
         {youHere && (
           <>
             <button className="flirt-tab" title="Quem te paquerou"
-              onClick={() => flirtInfo.premium ? setShowFlirts(true) : navigate('/premium')}>
+              onClick={() => setShowFlirts(true)}>
               😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{!flirtInfo.premium ? ' 🔒' : ''}
             </button>
             <button className="flirt-tab" title="Carona"
@@ -2017,11 +2017,11 @@ export default function Party() {
           {active && youHere && (
             live?.is_me
               ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
-              : !live && (user?.is_anon
-                ? <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra transmitir ao vivo"><Icon name="video" />🔒</button>
-                : !user?.is_premium
-                  ? <button type="button" className="btn-attach locked" onClick={() => navigate('/premium')} title="Transmitir ao vivo é premium"><Icon name="video" />🔒</button>
-                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez, premium)"><Icon name="video" /></button>)
+              : live
+                ? null
+                : user?.is_anon
+                  ? <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra transmitir ao vivo"><Icon name="video" />🔒</button>
+                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>)
           )}
         </div>
         <div className="input-row">
@@ -2163,6 +2163,19 @@ export default function Party() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowFlirts(false)}>✕</button>
             <h2>😘 Quem te paquerou</h2>
+            {!flirtInfo.premium ? (
+              <div>
+                <p className="hint">
+                  {flirtInfo.count > 0
+                    ? <><b>{flirtInfo.count}</b> pessoa{flirtInfo.count > 1 ? 's' : ''} te paquerou{flirtInfo.count > 1 ? 'aram' : ''} essa noite 🔒</>
+                    : 'Ninguém te cantou ainda — a primeira cantada é a mais difícil.'}
+                </p>
+                {flirtInfo.count > 0 && (
+                  <button className="btn-primary" onClick={() => navigate('/premium')}>⭐ Ver quem foi (Premium)</button>
+                )}
+              </div>
+            ) : (
+            <>
             {flirtInfo.suitors.length === 0 && (
               <p className="hint">Ninguém te cantou ainda — a primeira cantada é a mais difícil.</p>
             )}
@@ -2182,6 +2195,8 @@ export default function Party() {
                 </button>
               </div>
             ))}
+            </>
+            )}
           </div>
         </div>
       )}
@@ -2191,13 +2206,7 @@ export default function Party() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowMedia(false)}>✕</button>
             <h2>👥 Mídia & filtro</h2>
-            {!user?.is_premium ? (
-              <div>
-                <p className="hint">Co-mediadores e filtro de palavras são recursos premium.</p>
-                <button className="btn-primary" onClick={() => navigate('/premium')}>⭐ Ver Premium</button>
-              </div>
-            ) : (
-              <>
+            <>
                 <h3 style={{ margin: '10px 0 6px' }}>Co-mediadores</h3>
                 <p className="hint">Quem tá na mídia divide os poderes do mediador: renomear, trancar e encerrar o rolê.</p>
                 {comods.map(c => (
@@ -2223,8 +2232,7 @@ export default function Party() {
                   placeholder="ex: nome1, nome2, termo" value={bannedText}
                   onChange={e => setBannedText(e.target.value)} />
                 <button className="btn-primary" onClick={saveBanned}>Salvar filtro</button>
-              </>
-            )}
+            </>
           </div>
         </div>
       )}

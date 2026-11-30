@@ -4,16 +4,8 @@ import { api } from '../api.js';
 
 const FEATURES = [
   ['🔒', 'Rolê secreto', 'Cria rolês invisíveis no mapa — só entra quem tem o link'],
-  ['💬', 'Chat sem limites', 'Mais mensagens por minuto e enquetes ilimitadas'],
-  ['💎', 'Selo Premium', 'Badge exclusivo do lado do seu nome em qualquer rolê'],
-  ['🖼️', 'Capa personalizada', 'Põe a arte da noite nos rolês que você media'],
-  ['👑', 'Prioridade de mediação', 'Sua conta logada conta dobrado na disputa pelo 👑'],
-  ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
   ['🛻', 'Carona', 'Oferece ou pede carona dentro do rolê'],
-  ['📊', 'Estatísticas da noite', 'Pico, hora que bombou, msgs, fotos e estilos de cada rolê'],
-  ['👥', 'Co-mediadores', 'Chama a galera pra dividir a mídia do rolê'],
-  ['🚫', 'Filtro do chat', 'Bane palavras do chat — controle total do mediador'],
-  ['📸', 'Fotos em alta', 'Fotos do rolê em qualidade máxima, sem compressão agressiva'],
+  ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
 ];
 
 export default function Premium() {

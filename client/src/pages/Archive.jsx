@@ -55,7 +55,7 @@ export default function Archive() {
         </span>
         <span className="chevron">›</span>
       </button>
-      {isPremium && p.stats ? (
+      {p.stats ? (
         <div className="night-stats">
           <div className="night-stats-line">{statsLine(p.stats)}</div>
           {p.stats.top_styles?.length > 0 && (
@@ -64,10 +64,6 @@ export default function Archive() {
             </div>
           )}
         </div>
-      ) : !isPremium ? (
-        <button className="night-stats-lock" onClick={() => navigate('/premium')}>
-          📊 Estatísticas da noite <b>🔒 Premium</b>
-        </button>
       ) : null}
     </div>
   );

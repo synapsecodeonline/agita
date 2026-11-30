@@ -880,7 +880,7 @@ function requireMediator(req, res) {
   return party;
 }
 
-// co-mediadores: o mediador principal (premium) convida quem já tá no rolê
+// co-mediadores: o mediador principal convida quem já tá no rolê
 app.get('/api/parties/:id/comods', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
@@ -897,8 +897,6 @@ app.post('/api/parties/:id/comods', auth, (req, res) => {
   if (!party) return;
   if (party.mediator_id !== req.user.id)
     return res.status(403).json({ error: 'só o mediador principal convida co-mediador' });
-  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra usar premium', premium: true });
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Co-mediador é recurso premium', premium: true });
   const targetId = String(req.body?.user_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
   const target = db.prepare(`SELECT u.id, u.display_name FROM users u WHERE u.id=?`).get(targetId);
@@ -922,11 +920,10 @@ app.delete('/api/parties/:id/comods/:uid', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-// filtro de palavras do chat (premium): o mediador bane termos do rolê
+// filtro de palavras do chat: o mediador bane termos do rolê
 app.post('/api/parties/:id/banned-words', auth, async (req, res) => {
-  const party = requireMediator(req, res);
+  const party = requireModerator(req, res);
   if (!party) return;
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Filtro de palavras é recurso premium', premium: true });
   const words = Array.isArray(req.body?.words)
     ? req.body.words.map(w => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 50)
     : [];
@@ -1033,8 +1030,7 @@ app.post('/api/parties/:id/leave', auth, (req, res) => {
 app.post('/api/parties/:id/cover', auth, (req, res) => {
   const party = requireModerator(req, res);
   if (!party) return;
-  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra usar premium', premium: true });
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Capa personalizada é recurso premium', premium: true });
+  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra isso', login: true });
   const { cover } = req.body || {};
   if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
     return res.status(400).json({ error: 'capa inválida' });
@@ -1152,9 +1148,9 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {}
   }
 
-  // rate limit: anônimo 10/min, logado free 30/min, premium 120/min
+  // rate limit: anônimo 10/min, logado 30/min
   const rateLimited = ['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
-  const limit = req.user.is_anon ? 10 : (req.user.is_premium ? 120 : 30);
+  const limit = req.user.is_anon ? 10 : 30;
   const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
   if (rateLimited && recent >= limit) return res.status(429).json({ error: req.user.is_anon ? 'Modo anônimo: 10 msgs/min. Cria uma conta pra mandar mais!' : 'calma aí, muitas mensagens seguidas' });
   if (kind === 'poll' && req.user.is_anon)
@@ -1260,7 +1256,6 @@ app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Transmitir ao vivo é recurso premium', premium: true });
   const { lat, lng } = req.body || {};
   const coords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
   if (!isHere(req.user.id, party, coords))
@@ -1497,8 +1492,8 @@ app.get('/api/archive', auth, (req, res) => {
       AND EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
     ORDER BY p.ended_at DESC LIMIT 50
   `).all(req.user.id);
-  // estatísticas da noite: premium only — free recebe stats=null e vê o cadeado
-  if (req.user.is_premium) {
+  // estatísticas da noite: todo mundo que participou vê
+  {
     const msgStats = db.prepare(`
       SELECT COUNT(*) msgs,
         SUM(CASE WHEN kind='photo' THEN 1 ELSE 0 END) photos,
@@ -1519,8 +1514,6 @@ app.get('/api/archive', auth, (req, res) => {
         top_styles: tallyStyles(p.style_votes),
       };
     }
-  } else {
-    for (const p of parties) p.stats = null;
   }
   res.json({ parties, premium: !!req.user.is_premium });
 });
