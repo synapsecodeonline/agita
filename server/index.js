@@ -1343,11 +1343,9 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas', login: true });
-  // só premium pede carona — e só pode chamar se tiver um pedido aberto nesse rolê
+  // só premium chama — qualquer premium pode chamar uma oferta direto
   if (!req.user.is_premium)
     return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
-  const myRequest = db.prepare(`SELECT id FROM rides WHERE party_id=? AND user_id=? AND direction='request' AND status='open'`).get(party.id, req.user.id);
-  if (!myRequest) return res.status(400).json({ error: 'só quem pediu carona pode chamar ofertas' });
   const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });

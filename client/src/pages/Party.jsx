@@ -904,9 +904,9 @@ export default function Party() {
   async function callRide(r) {
     const res = await api(`/parties/${id}/rides/${r.id}/call`, { method: 'POST', body: '{}' });
     if (res.ok) { setShowRides(false); flash(`🛻 Chamei ${r.display_name || 'a pessoa'} pra combinar carona!`); }
-    else if (res.data?.premium) navigate('/premium');
+    else if (res.data?.premium) { flash('💎 Chamar carona é recurso premium'); navigate('/premium'); }
     else if (res.data?.login) openAuth();
-    else flash(res.data?.error || 'Erro');
+    else flash(res.data?.error || 'Erro ao chamar');
   }
 
   // "📍 Combinar": manda a localização atual pro chat como ponto de encontro
@@ -2214,7 +2214,7 @@ export default function Party() {
                   {declined && (
                     <small style={{ display: 'block' }}>❌ Recusado — não dá pra chamar de novo</small>
                   )}
-                  {acceptedCall && (
+                  {acceptedCall && !isMine && (
                     <small style={{ display: 'block' }}>🤝 Combinado com {matchedName || 'a pessoa'}</small>
                   )}
                 </span>
@@ -2224,13 +2224,13 @@ export default function Party() {
                     <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
                   </span>
                 ))}
-                {acceptedCall && (
+                {acceptedCall && !isMine && (
                   <button className="btn-primary small" onClick={() => combineRide(matchedName)}>📍 Combinar</button>
                 )}
                 {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
                   user?.is_premium
                     ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
-                    : <button className="btn-secondary small locked" onClick={() => navigate('/premium')} title="Chamar carona é premium">💬 Chamar 🔒</button>
+                    : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); navigate('/premium'); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
                 )}
                 {isMine && (
                   <>
