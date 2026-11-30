@@ -56,6 +56,8 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+    // serviço FCM próprio (AgitaMessagingService) — o plugin só expõe em runtime
+    implementation "com.google.firebase:firebase-messaging:24.1.0"
 }
 
 apply from: 'capacitor.build.gradle'
