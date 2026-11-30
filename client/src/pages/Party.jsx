@@ -861,7 +861,21 @@ export default function Party() {
     if (res.ok && accept) flash('✅ Confirmação registrada!');
   }
 
-  const flash = (m) => { setToast(m); setTimeout(() => setToast(null), 3000); };
+  const flash = (m) => {
+    // APK: NADA de mensagem dentro do app — tudo vai pra barra de notificações.
+    // Navegador: toast dentro do app.
+    if (Capacitor.isNativePlatform()) {
+      import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+        LocalNotifications.schedule({ notifications: [{
+          id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
+          title: 'Agita', body: String(m).slice(0, 180),
+          channelId: 'agita', smallIcon: 'ic_notification'
+        }] })
+      ).catch(() => {});
+      return;
+    }
+    setToast(m); setTimeout(() => setToast(null), 3000);
+  };
 
   function fetchFlirts() {
     api('/parties/' + id + '/flirts').then(r => {

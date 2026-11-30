@@ -91,8 +91,19 @@ export default function App() {
       setUser(me.data.user);
       setShowAuth(false);
       loginGrace.current = Date.now() + 10000;
-      setLoginToast('✅ Login feito — curtindo o rolê!');
-      setTimeout(() => setLoginToast(''), 4000);
+      const msg = '✅ Login feito — curtindo o rolê!';
+      // APK: notificação na barra; navegador: toast dentro do app
+      if (window.Capacitor?.isNativePlatform?.()) {
+        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+          LocalNotifications.schedule({ notifications: [{
+            id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
+            title: 'Agita', body: msg, channelId: 'agita', smallIcon: 'ic_notification'
+          }] })
+        ).catch(() => {});
+      } else {
+        setLoginToast(msg);
+        setTimeout(() => setLoginToast(''), 4000);
+      }
     }
   };
 

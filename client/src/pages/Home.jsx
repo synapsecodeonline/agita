@@ -172,10 +172,10 @@ export default function Home() {
         body: JSON.stringify(body)
       });
       if (res.ok) { navigate('/festa/' + res.data.party.id); return; }
-      if (res.data?.premium) setToast('🔒 Rolê secreto é premium — entra com sua conta e fala com o suporte');
-      else setToast(res.data.error || 'Erro ao fazer check-in');
+      if (res.data?.premium) notify('🔒 Rolê secreto é premium — entra com sua conta e fala com o suporte');
+      else notify(res.data.error || 'Erro ao fazer check-in');
     } catch (e) {
-      setToast('Sem conexão com o servidor — tenta de novo');
+      notify('Sem conexão com o servidor — tenta de novo');
     } finally {
       setChecking(false);
     }
@@ -186,7 +186,7 @@ export default function Home() {
     if (pos) { body.lat = pos[0]; body.lng = pos[1]; }
     const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
     if (res.ok) navigate('/festa/' + p.id);
-    else setToast(res.data.error || 'Erro ao confirmar presença');
+    else notify(res.data.error || 'Erro ao confirmar presença');
   }
 
   const liveCount = parties.filter(p => p.status === 'LIVE').length;
@@ -204,6 +204,9 @@ export default function Home() {
       });
     } catch {}
   }
+  // APK: avisos vão pra barra de notificações; navegador: toast dentro do app
+  const notify = (m) => { if (isNative) nativeNotify('Agita', m); else setToast(m); };
+
   function checkNewLive(list) {
     if (!isNative) return;
     list.filter(p => p.status === 'LIVE').forEach(p => {
