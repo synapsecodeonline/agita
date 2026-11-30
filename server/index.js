@@ -1120,6 +1120,12 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {
       return res.status(400).json({ error: 'paquera inválida' });
     }
+    // paquera só entre contas logadas — anônimo nem manda nem recebe
+    if (req.user.is_anon)
+      return res.status(403).json({ error: '😘 Paquera é só entre contas — cria a sua!', login: true });
+    const ft = db.prepare('SELECT is_anon FROM users WHERE id=?').get(JSON.parse(finalBody).t);
+    if (!ft || ft.is_anon)
+      return res.status(403).json({ error: '😘 Paquera é só entre contas logadas' });
   }
   if (kind === 'poll') {
     try {
@@ -1178,7 +1184,7 @@ app.get('/api/parties/:id/flirts', auth, (req, res) => {
   for (const r of rows) {
     let f = null;
     try { f = JSON.parse(r.body); } catch {}
-    if (f?.t === req.user.id && r.user_id !== req.user.id) {
+    if (f?.t === req.user.id && r.user_id !== req.user.id && !r.is_anon) {
       suitors.push({
         user_id: r.user_id, display_name: r.display_name, is_anon: r.is_anon,
         avatar: r.avatar, photo_url: r.photo_url,
@@ -1207,7 +1213,7 @@ function emitRides(partyId) {
   const payload = { party_id: partyId, rides: listRides(partyId) };
   for (const sid of room) {
     const s = io.sockets.sockets.get(sid);
-    if (s?.data?.user?.is_premium) s.emit('party:rides', payload);
+    if (s?.data?.user && !s.data.user.is_anon) s.emit('party:rides', payload);
   }
 }
 
@@ -1215,7 +1221,7 @@ app.get('/api/parties/:id/rides', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Carona é recurso premium', premium: true });
+  if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
   res.json({ rides: listRides(party.id) });
 });
 
@@ -1223,9 +1229,13 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
-  if (!req.user.is_premium) return res.status(403).json({ error: 'Carona é recurso premium', premium: true });
   const direction = req.body?.direction === 'offer' ? 'offer' : req.body?.direction === 'request' ? 'request' : null;
   if (!direction) return res.status(400).json({ error: 'direção inválida' });
+  // pedir carona = premium; oferecer carona = qualquer conta logada
+  if (req.user.is_anon)
+    return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
+  if (direction === 'request' && !req.user.is_premium)
+    return res.status(403).json({ error: 'Pedir carona é recurso premium', premium: true });
   const note = String(req.body?.note || '').trim().slice(0, 140);
   // 1 carona aberta por pessoa por rolê — repostar atualiza a anterior
   db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)

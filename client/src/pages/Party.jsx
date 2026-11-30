@@ -832,6 +832,7 @@ export default function Party() {
   }
 
   function sendFlirt(p) {
+    if (user?.is_anon) { openAuth(); return; }
     const line = FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)];
     api('/parties/' + id + '/messages', {
       method: 'POST',
@@ -1698,13 +1699,13 @@ export default function Party() {
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
         {youHere && (
           <>
-            <button className="flirt-tab" title="Quem te paquerou"
-              onClick={() => setShowFlirts(true)}>
-              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{!flirtInfo.premium ? ' 🔒' : ''}
+            <button className="flirt-tab" title={user?.is_anon ? 'Paquera é só entre contas' : 'Quem te paquerou'}
+              onClick={() => user?.is_anon ? openAuth() : setShowFlirts(true)}>
+              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{user?.is_anon ? ' 🔒' : (!flirtInfo.premium ? ' 🔒' : '')}
             </button>
-            <button className="flirt-tab" title="Carona"
-              onClick={() => user?.is_premium ? setShowRides(true) : navigate('/premium')}>
-              🛻{rides.length > 0 ? ` ${rides.length}` : ''}{!user?.is_premium ? ' 🔒' : ''}
+            <button className="flirt-tab" title={user?.is_anon ? 'Carona é só pra contas' : 'Carona'}
+              onClick={() => user?.is_anon ? openAuth() : setShowRides(true)}>
+              🛻{rides.length > 0 ? ` ${rides.length}` : ''}{user?.is_anon ? ' 🔒' : ''}
             </button>
           </>
         )}
@@ -2123,7 +2124,9 @@ export default function Party() {
             <p className="hint">Oferece ou pede carona pra quem tá no rolê — a proposta aparece no chat.</p>
             <div className="confirm-actions">
               <button className="btn-primary" onClick={() => postRide('offer')}>🚗 Posso dar carona</button>
-              <button className="btn-secondary" onClick={() => postRide('request')}>🙋 Preciso de carona</button>
+              <button className="btn-secondary" onClick={() => user?.is_premium ? postRide('request') : navigate('/premium')}>
+                🙋 Preciso de carona{!user?.is_premium ? ' 🔒' : ''}
+              </button>
             </div>
             {rides.length === 0 && <p className="hint" style={{ marginTop: 14 }}>Ninguém de carona por aqui ainda.</p>}
             {rides.map(r => (
