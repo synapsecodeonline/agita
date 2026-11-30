@@ -581,6 +581,48 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .suitor-info small { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suitor-row .btn-secondary.small { flex: 0 0 auto; padding: 6px 10px; font-size: .75rem; }
 
+/* ---------- carona ---------- */
+.rides-modal {
+  max-width: 420px; max-height: 86vh;
+  display: flex; flex-direction: column;
+}
+.rides-modal h2 { margin-bottom: 6px; }
+.rides-modal > .hint { margin-bottom: 14px; }
+.ride-actions { display: flex; gap: 8px; margin-bottom: 14px; }
+.ride-actions button { flex: 1; }
+.rides-empty { text-align: center; padding: 8px 0 4px; }
+.rides-list {
+  overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  padding-right: 2px;
+}
+.ride-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 12px 14px;
+}
+.ride-card.mine { border-color: rgba(124, 58, 237, .45); }
+.ride-head { display: flex; align-items: center; gap: 10px; }
+.ride-emoji { font-size: 1.5rem; flex: 0 0 auto; }
+.ride-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ride-main b { font-size: .92rem; }
+.ride-sub { color: var(--muted); font-size: .78rem; }
+.ride-btns { display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+.ride-note {
+  margin: 8px 0 0; font-size: .85rem; color: var(--text);
+  opacity: .85; line-height: 1.35;
+}
+.ride-status-line {
+  display: block; margin-top: 6px; font-size: .78rem; color: var(--muted);
+}
+.ride-status-line.call { color: #f472b6; font-weight: 700; }
+.ride-status-line.ok { color: #4ade80; font-weight: 700; }
+.ride-call-strip {
+  margin-top: 10px; padding: 9px 11px; border-radius: 10px;
+  background: rgba(255, 0, 255, .08); border: 1px solid rgba(255, 0, 255, .25);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.ride-call-strip .txt { flex: 1; min-width: 110px; font-size: .8rem; }
+.ride-combine { width: 100%; margin-top: 10px; }
+
 .photos-grid {
   flex: 1; min-height: 0; overflow-y: auto;
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;

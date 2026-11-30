@@ -2177,17 +2177,18 @@ export default function Party() {
 
       {showRides && (
         <div className="modal-backdrop" onClick={() => setShowRides(false)}>
-          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+          <div className="modal rides-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowRides(false)}>✕</button>
             <h2>🛻 Carona</h2>
             <p className="hint">Oferece ou pede carona pra quem tá no rolê — a proposta aparece no chat.</p>
-            <div className="confirm-actions">
+            <div className="ride-actions">
               <button className="btn-primary" onClick={() => postRide('offer')}>🚗 Posso dar carona</button>
               <button className="btn-secondary" onClick={() => user?.is_premium ? postRide('request') : navigate('/premium')}>
                 🙋 Preciso de carona{!user?.is_premium ? ' 🔒' : ''}
               </button>
             </div>
-            {rides.length === 0 && <p className="hint" style={{ marginTop: 14 }}>Ninguém de carona por aqui ainda.</p>}
+            {rides.length === 0 && <p className="hint rides-empty">Ninguém de carona por aqui ainda.</p>}
+            <div className="rides-list">
             {rides.map(r => {
               const isMine = r.user_id === user?.id;
               const myCall = (r.calls || []).find(c => c.caller_id === user?.id);
@@ -2198,32 +2199,49 @@ export default function Party() {
               const matchedName = isMine ? acceptedCall?.caller_name : r.display_name;
               const declined = !isMine && myCall?.status === 'declined';
               return (
-              <div key={r.id} className="suitor-row" style={{ flexWrap: 'wrap' }}>
-                <span className="person-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
-                <span className="suitor-info">
-                  <b>{r.display_name || 'Alguém'} {r.direction === 'offer' ? 'pode levar' : 'precisa de carona'}</b>
-                  {r.note && <small>{r.note}</small>}
-                  {isMine && <small style={{ display: 'block', opacity: .7 }}>{r.direction === 'offer' ? '🚗 Ofertado por você' : '🙋 Pedido seu'}</small>}
-                  {pendingCalls.map(c => (
-                    <small key={c.id} style={{ display: 'block', color: 'var(--accent, #f0f)', fontWeight: 700 }}>
-                      📞 {c.caller_name} quer combinar essa carona
-                    </small>
-                  ))}
-                  {myCall?.status === 'pending' && !isMine && (
-                    <small style={{ display: 'block' }}>⏳ Esperando {r.display_name || 'a pessoa'} responder…</small>
-                  )}
-                  {declined && (
-                    <small style={{ display: 'block' }}>❌ Recusado — não dá pra chamar de novo</small>
-                  )}
-                  {acceptedCall && !isMine && (
-                    <small style={{ display: 'block' }}>🤝 Combinado com {matchedName || 'a pessoa'}</small>
-                  )}
-                </span>
+              <div key={r.id} className={'ride-card' + (isMine ? ' mine' : '')}>
+                <div className="ride-head">
+                  <span className="ride-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
+                  <div className="ride-main">
+                    <b>{r.display_name || 'Alguém'}</b>
+                    <span className="ride-sub">
+                      {isMine
+                        ? (r.direction === 'offer' ? 'Ofertado por você' : 'Pedido seu')
+                        : (r.direction === 'offer' ? 'pode levar' : 'precisa de carona')}
+                    </span>
+                  </div>
+                  <div className="ride-btns">
+                    {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
+                      user?.is_premium
+                        ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
+                        : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); navigate('/premium'); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
+                    )}
+                    {isMine && (
+                      <>
+                        {acceptedCall && <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>}
+                        <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {r.note && <p className="ride-note">“{r.note}”</p>}
+                {pendingCalls.map(c => (
+                  <span key={c.id} className="ride-status-line call">📞 {c.caller_name} quer combinar essa carona</span>
+                ))}
+                {myCall?.status === 'pending' && !isMine && (
+                  <span className="ride-status-line">⏳ Esperando {r.display_name || 'a pessoa'} responder…</span>
+                )}
+                {declined && (
+                  <span className="ride-status-line">❌ Recusado — não dá pra chamar de novo</span>
+                )}
+                {acceptedCall && !isMine && (
+                  <span className="ride-status-line ok">🤝 Combinado com {matchedName || 'a pessoa'}</span>
+                )}
                 {pendingCalls.length > 0 && (
-                  <div style={{ flexBasis: '100%', display: 'flex', gap: 8, marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,0,255,.08)', border: '1px solid rgba(255,0,255,.25)' }}>
-                    <span style={{ flex: 1, alignSelf: 'center', fontSize: 13 }}>📞 Alguém quer combinar essa carona — aceitar?</span>
+                  <div className="ride-call-strip">
+                    <span className="txt">Alguém quer combinar essa carona — aceita?</span>
                     {pendingCalls.map(c => (
-                      <span key={c.id} style={{ display: 'flex', gap: 6 }}>
+                      <span key={c.id} className="ride-btns">
                         <button className="btn-primary small" onClick={() => respondCall(c.id, true)}>✅ Aceitar</button>
                         <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
                       </span>
@@ -2231,22 +2249,12 @@ export default function Party() {
                   </div>
                 )}
                 {acceptedCall && !isMine && (
-                  <button className="btn-primary small" onClick={() => combineRide(matchedName)}>📍 Combinar</button>
-                )}
-                {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
-                  user?.is_premium
-                    ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
-                    : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); navigate('/premium'); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
-                )}
-                {isMine && (
-                  <>
-                    {acceptedCall && <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>}
-                    <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
-                  </>
+                  <button className="btn-primary small ride-combine" onClick={() => combineRide(matchedName)}>📍 Combinar — manda minha localização</button>
                 )}
               </div>
               );
             })}
+            </div>
           </div>
         </div>
       )}
