@@ -31,6 +31,14 @@
                 <data android:scheme="agita" android:host="auth" />
             </intent-filter>
 
+            <!-- continuar no app: navegador vincula sessão via agita://claim?token= -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="agita" android:host="claim" />
+            </intent-filter>
+
             <!-- retorno do pagamento: agita://premium?sub=ok -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

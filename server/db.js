@@ -157,6 +157,11 @@ CREATE TABLE IF NOT EXISTS snapshots (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(party_id)
 );
+CREATE TABLE IF NOT EXISTS claim_tokens (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 // ---------- migrações leves ----------

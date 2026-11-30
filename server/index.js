@@ -1226,6 +1226,49 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   res.json({ message: msg, flirt_target_premium: flirtTargetPremium });
 });
 
+// "continuar no app": navegador gera token, app resgata e herda a sessão do anon
+function adoptUser(dst, srcId) {
+  const src = db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(srcId);
+  if (!src || !src.is_anon || src.id === dst.id) return false;
+  const srcParties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(srcId);
+  db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`).run(dst.id, srcId);
+  db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(dst.id, srcId);
+  db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(dst.id, srcId);
+  db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?) WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(srcId, dst.id, srcId);
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(srcId);
+  db.prepare('DELETE FROM users WHERE id=?').run(srcId);
+  for (const p of srcParties) postSystem(p.party_id, dst.id, `🔗 ${src.display_name} continua no app como ${dst.display_name} ✨`);
+  return true;
+}
+
+app.post('/api/claim-token', auth, (req, res) => {
+  const token = randomBytes(12).toString('hex');
+  db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(req.user.id);
+  db.prepare('INSERT INTO claim_tokens (token,user_id) VALUES (?,?)').run(token, req.user.id);
+  res.json({ token });
+});
+
+app.post('/api/claim', auth, (req, res) => {
+  const token = String(req.body?.token || '');
+  const row = db.prepare(`SELECT * FROM claim_tokens WHERE token=? AND created_at > datetime('now','-15 minutes')`).get(token);
+  if (!row) return res.status(404).json({ error: 'código expirado — gera outro no navegador' });
+  db.prepare('DELETE FROM claim_tokens WHERE token=?').run(token);
+  res.json({ ok: true, merged: adoptUser(req.user, row.user_id) });
+});
+
 // ---------- quem te paquerou (premium vê a lista; free vê só a contagem) ----------
 app.get('/api/parties/:id/flirts', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);

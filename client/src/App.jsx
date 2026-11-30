@@ -196,6 +196,16 @@ export default function App() {
               navigate(u.pathname + u.search, { replace: true });
               return;
             }
+            // continuar no app: navegador gerou token, app herda a sessão do anon
+            if (u.protocol === 'agita:' && u.host === 'claim') {
+              const t = u.searchParams.get('token');
+              if (t) {
+                api('/claim', { method: 'POST', body: JSON.stringify({ token: t }) })
+                  .finally(() => ensureAuth().then(u2 => { if (u2) setUser(u2); }));
+              }
+              navigate('/', { replace: true });
+              return;
+            }
             // retorno do pagamento: agita://premium?sub=ok
             if (u.protocol === 'agita:' && u.host === 'premium') {
               navigate('/premium' + u.search, { replace: true });
@@ -210,6 +220,13 @@ export default function App() {
               const u = new URL(url);
               if (u.protocol === 'https:' && u.host.includes('ngrok')) {
                 navigate(u.pathname + u.search, { replace: true });
+                return;
+              }
+              if (u.protocol === 'agita:' && u.host === 'claim') {
+                const t = u.searchParams.get('token');
+                if (t) api('/claim', { method: 'POST', body: JSON.stringify({ token: t }) })
+                  .finally(() => ensureAuth().then(u2 => { if (u2) setUser(u2); }));
+                navigate('/', { replace: true });
                 return;
               }
               if (u.protocol === 'agita:' && u.host === 'premium') {
@@ -277,6 +294,20 @@ export default function App() {
             </span>
             <a className="app-banner-btn" href="/Agita.apk">Baixar</a>
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
+          </div>
+        )}
+        {!isNative && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
+          <div className="app-banner">
+            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-text">
+              <b>Continuar no app</b>
+              <small>Instalou o Agita? Toca aqui pra trazer essa sessão pro app</small>
+            </span>
+            <button className="app-banner-btn" onClick={async () => {
+              const r = await api('/claim-token', { method: 'POST', body: '{}' });
+              if (r.ok && r.data?.token) window.location.href = 'agita://claim?token=' + r.data.token;
+            }}>Vincular</button>
+            <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
         )}
         {showLinkNudge && (
