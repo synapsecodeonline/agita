@@ -1671,8 +1671,8 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
       customer_email: req.user.email || undefined,
       client_reference_id: req.user.id,
       subscription_data: { metadata: { user_id: req.user.id } },
-      success_url: base + '/billing/return?sub=ok',
-      cancel_url: base + '/billing/return?sub=cancel',
+      success_url: base + '/premium?sub=ok',
+      cancel_url: base + '/premium?sub=cancel',
       locale: 'pt-BR',
     });
     res.json({ url: session.url });

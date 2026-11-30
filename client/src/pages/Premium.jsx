@@ -16,9 +16,11 @@ export default function Premium() {
   const [note, setNote] = useState('');
 
   // volta do Stripe Checkout: ?sub=ok → o webhook pode levar uns segundos
+  const [subParam, setSubParam] = useState(null);
   useEffect(() => {
     const s = new URLSearchParams(location.search).get('sub');
     if (!s) return;
+    setSubParam(s);
     history.replaceState(null, '', location.pathname);
     if (s === 'cancel') { setNote('Tudo bem — você pode assinar quando quiser.'); return; }
     setNote('🎉 Pagamento aprovado! Ativando seu Premium…');
@@ -116,6 +118,12 @@ export default function Premium() {
           </button>
         )}
         {note && <p className="hint">{note}</p>}
+        {subParam && !isNative && /android/i.test(navigator.userAgent) && (
+          <p style={{ marginTop: 10 }}>
+            <a className="btn-primary" style={{ display: 'inline-block', padding: '10px 18px', borderRadius: 12, textDecoration: 'none' }}
+              href={`agita://premium?sub=${subParam}`}>📲 Abrir no app Agita</a>
+          </p>
+        )}
         <p className="hint">Pagamento seguro via Stripe — cartão, Pix e mais.</p>
       </div>
     </div>
