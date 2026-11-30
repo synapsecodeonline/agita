@@ -882,7 +882,7 @@ function requireMediator(req, res) {
 
 // co-mediadores: o mediador principal (premium) convida quem já tá no rolê
 app.get('/api/parties/:id/comods', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const comods = db.prepare(`
     SELECT u.id, u.display_name, u.avatar, u.is_anon
@@ -897,6 +897,7 @@ app.post('/api/parties/:id/comods', auth, (req, res) => {
   if (!party) return;
   if (party.mediator_id !== req.user.id)
     return res.status(403).json({ error: 'só o mediador principal convida co-mediador' });
+  if (req.user.is_anon) return res.status(403).json({ error: 'cria uma conta pra usar premium', premium: true });
   if (!req.user.is_premium) return res.status(403).json({ error: 'Co-mediador é recurso premium', premium: true });
   const targetId = String(req.body?.user_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
@@ -1170,7 +1171,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
 
 // ---------- quem te paquerou (premium vê a lista; free vê só a contagem) ----------
 app.get('/api/parties/:id/flirts', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   const rows = db.prepare(`
@@ -1210,7 +1211,7 @@ function emitRides(partyId) {
 }
 
 app.get('/api/parties/:id/rides', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   if (!req.user.is_premium) return res.status(403).json({ error: 'Carona é recurso premium', premium: true });
@@ -1427,6 +1428,8 @@ app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
 
 // ---------- billing: Stripe Checkout (assinatura premium) ----------
 app.post('/api/billing/checkout', auth, async (req, res) => {
+  if (req.user.is_anon)
+    return res.status(403).json({ error: 'Cria uma conta pra assinar o Premium', premium: true, need_account: true });
   if (!stripe || !process.env.STRIPE_PRICE_ID)
     return res.status(503).json({ error: 'pagamento indisponível' });
   if (req.user.is_premium) return res.json({ ok: true, already: true });
@@ -1451,6 +1454,8 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
 
 // ---------- billing: portal do cliente (cancelar/trocar cartão/faturas) ----------
 app.post('/api/billing/portal', auth, async (req, res) => {
+  if (req.user.is_anon)
+    return res.status(403).json({ error: 'Cria uma conta pra gerenciar a assinatura' });
   if (!stripe) return res.status(503).json({ error: 'pagamento indisponível' });
   const customer = req.user.stripe_customer_id;
   if (!customer) return res.status(400).json({ error: 'você não tem assinatura' });

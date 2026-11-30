@@ -17,7 +17,7 @@ const FEATURES = [
 ];
 
 export default function Premium() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, openAuth } = useAuth();
   const isPremium = !!user?.is_premium;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [loading, setLoading] = useState(false);
@@ -59,6 +59,7 @@ export default function Premium() {
       location.href = res.data.url; return;
     }
     setLoading(false);
+    if (res.data?.need_account) { openAuth(); return; }
     setNote(res.data?.error || 'Não consegui abrir o pagamento — tenta de novo');
   }
 
@@ -109,6 +110,13 @@ export default function Premium() {
               {loading ? 'Abrindo…' : '💳 Gerenciar assinatura'}
             </button>
             <p className="hint">Cancelar, trocar cartão ou ver faturas — tudo no portal seguro do Stripe.</p>
+          </>
+        ) : user?.is_anon ? (
+          <>
+            <button className="btn-primary big premium-cta" onClick={openAuth}>
+              🔒 Criar conta pra assinar
+            </button>
+            <p className="hint">O Premium é só pra contas criadas — entra com Google ou cria usuário e senha.</p>
           </>
         ) : (
           <button className="btn-primary big premium-cta" onClick={subscribe} disabled={loading}>
