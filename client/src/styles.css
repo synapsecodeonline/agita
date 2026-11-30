@@ -548,6 +548,21 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   padding: 8px; border-radius: 10px; cursor: pointer;
 }
 .chat-tabs button.active { background: var(--accent); border-color: var(--accent); color: #1a0e08; }
+.chat-tabs .flirt-tab { color: #f472b6; }
+
+/* ---------- quem te paquerou ---------- */
+.suitor-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 4px; border-bottom: 1px solid var(--border);
+}
+.suitor-row:last-child { border-bottom: none; }
+.suitor-row .person-emoji { flex: 0 0 40px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+.suitor-row .person-photo { width: 40px; height: 40px; border-width: 2px; }
+.suitor-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.suitor-info b { font-size: .9rem; }
+.suitor-info small { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suitor-row .btn-secondary.small { flex: 0 0 auto; padding: 6px 10px; font-size: .75rem; }
+
 .photos-grid {
   flex: 1; min-height: 0; overflow-y: auto;
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;

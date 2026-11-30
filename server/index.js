@@ -1093,6 +1093,33 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   res.json({ message: msg });
 });
 
+// ---------- quem te paquerou (premium vê a lista; free vê só a contagem) ----------
+app.get('/api/parties/:id/flirts', auth, (req, res) => {
+  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  const rows = db.prepare(`
+    SELECT m.user_id, m.body, m.created_at,
+      u.display_name, u.is_anon, u.avatar, u.photo_url
+    FROM messages m JOIN users u ON u.id = m.user_id
+    WHERE m.party_id = ? AND m.kind = 'flirt'
+    ORDER BY m.id DESC LIMIT 300
+  `).all(party.id);
+  const suitors = [];
+  for (const r of rows) {
+    let f = null;
+    try { f = JSON.parse(r.body); } catch {}
+    if (f?.t === req.user.id && r.user_id !== req.user.id) {
+      suitors.push({
+        user_id: r.user_id, display_name: r.display_name, is_anon: r.is_anon,
+        avatar: r.avatar, photo_url: r.photo_url,
+        line: String(f.line || '').slice(0, 120), created_at: r.created_at,
+      });
+    }
+  }
+  res.json({ count: suitors.length, premium: !!req.user.is_premium, suitors: req.user.is_premium ? suitors : [] });
+});
+
 // ---------- live (1 transmissor por vez) ----------
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);

@@ -284,6 +284,8 @@ export default function Party() {
   const liveRef = useRef(null);
   useEffect(() => { liveRef.current = live; }, [live]);
   const [confirmReqs, setConfirmReqs] = useState([]);
+  const [flirtInfo, setFlirtInfo] = useState({ count: 0, suitors: [], premium: false });
+  const [showFlirts, setShowFlirts] = useState(false);
   const [confirmFor, setConfirmFor] = useState(null);
   const [personMenu, setPersonMenu] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
@@ -851,6 +853,12 @@ export default function Party() {
 
   const flash = (m) => { setToast(m); setTimeout(() => setToast(null), 3000); };
 
+  function fetchFlirts() {
+    api('/parties/' + id + '/flirts').then(r => {
+      if (r.ok) setFlirtInfo({ count: r.data.count || 0, suitors: r.data.suitors || [], premium: !!r.data.premium });
+    }).catch(() => {});
+  }
+
   function loadParty(lat, lng) {
     const q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
     api('/parties/' + id + q).then(r => {
@@ -867,6 +875,7 @@ export default function Party() {
         setLive(r.data.live || null);
         if (r.data.live?.frame) { liveFrameRef.current = r.data.live.frame; setLiveFrame(r.data.live.frame); }
         setConfirmReqs(r.data.confirm_reqs || []);
+        fetchFlirts();
         setDistance(r.data.distance_m);
         // auto check-in: dentro do raio e festa ativa → presença confirmada sozinha
         // se falhar (GPS ainda carregando, leitura torta), tenta de novo a cada 15s
@@ -1000,6 +1009,7 @@ export default function Party() {
         if (document.hidden) beep();
       }
       setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
+      if (msg.kind === 'flirt') fetchFlirts();
     });
     socket.on('message:update', msg =>
       setMessages(m => m.map(x => x.id === msg.id ? msg : x))
@@ -1590,6 +1600,12 @@ export default function Party() {
       <div className="chat-tabs">
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
+        {youHere && (
+          <button className="flirt-tab" title="Quem te paquerou"
+            onClick={() => flirtInfo.premium ? setShowFlirts(true) : navigate('/premium')}>
+            😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{!flirtInfo.premium ? ' 🔒' : ''}
+          </button>
+        )}
       </div>
 
       {view === 'photos' ? (
@@ -2001,6 +2017,34 @@ export default function Party() {
               </div>
             )}
             {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
+          </div>
+        </div>
+      )}
+
+      {showFlirts && (
+        <div className="modal-backdrop" onClick={() => setShowFlirts(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowFlirts(false)}>✕</button>
+            <h2>😘 Quem te paquerou</h2>
+            {flirtInfo.suitors.length === 0 && (
+              <p className="hint">Ninguém te cantou ainda — a primeira cantada é a mais difícil.</p>
+            )}
+            {flirtInfo.suitors.map(s => (
+              <div key={s.user_id + s.created_at} className="suitor-row">
+                <span className="person-emoji">
+                  {s.photo_url && !user?.is_anon
+                    ? <img className="person-photo" src={s.photo_url} alt="" referrerPolicy="no-referrer" />
+                    : (s.avatar || (s.is_anon ? '🎭' : '😎'))}
+                </span>
+                <span className="suitor-info">
+                  <b>{s.display_name || 'Alguém'}</b>
+                  <small>“{s.line}”</small>
+                </span>
+                <button className="btn-secondary small" onClick={() => { sendFlirt({ id: s.user_id, display_name: s.display_name }); flash('😘 Cantada devolvida!'); }}>
+                  Devolver
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

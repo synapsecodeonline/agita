@@ -8,6 +8,7 @@ const FEATURES = [
   ['💎', 'Selo Premium', 'Badge exclusivo do lado do seu nome em qualquer rolê'],
   ['🖼️', 'Capa personalizada', 'Põe a arte da noite nos rolês que você media'],
   ['👑', 'Prioridade de mediação', 'Sua conta logada conta dobrado na disputa pelo 👑'],
+  ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
 ];
 
 export default function Premium() {
