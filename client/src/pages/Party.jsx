@@ -860,7 +860,9 @@ export default function Party() {
       if (r.ok && r.data?.message) {
         seenIds.current.add(r.data.message.id);
         setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
-        flash(`😘 Cantada enviada pra ${p.display_name || 'a pessoa'}! Se for Premium, a pessoa vê quem foi e a sua mensagem 💌`);
+        flash(r.data?.flirt_target_premium
+          ? `😘 Cantada enviada pra ${p.display_name || 'a pessoa'} — já pode ver sua mensagem! 💌`
+          : `😘 Cantada enviada pra ${p.display_name || 'a pessoa'}! Se for Premium, vê quem foi e a sua mensagem`);
       } else flash(r.data?.error || 'Erro');
     });
     setFlirtFor(null); setFlirtText('');
@@ -1151,7 +1153,20 @@ export default function Party() {
         if (document.hidden) beep();
       }
       setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
-      if (msg.kind === 'flirt') fetchFlirts();
+      if (msg.kind === 'flirt') {
+        fetchFlirts();
+        // cantada recebida → notifica de verdade (premium vê quem+texto, free vê genérico)
+        if (msg.user_id !== user?.id) {
+          try {
+            const f = JSON.parse(msg.body || '{}');
+            if (f.t === user?.id) {
+              flash(user?.is_premium
+                ? `😘 ${f.n || msg.display_name || 'Alguém'} te mandou uma cantada${f.line ? `: “${f.line}”` : ''}`
+                : '😘 Alguém te cantou! Seja Premium pra ver quem foi 💌');
+            }
+          } catch {}
+        }
+      }
     });
     socket.on('party:rides', d => { if (d.party_id === id) setRides(d.rides || []); });
     // alguém chamou você pra combinar carona → aviso na barra (APK) ou na tela (web)

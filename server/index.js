@@ -1187,6 +1187,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   io.to('party:' + party.id).emit('message', msg);
 
   // push pro APK de quem tá no rolê (navegador não recebe — toast in-app via socket)
+  let flirtTargetPremium = null;
   if (finalKind !== 'system') {
     const url = '/festa/' + party.id;
     if (finalKind === 'flirt') {
@@ -1194,6 +1195,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
         const f = JSON.parse(finalBody);
         // paquera de free é anônima: push não pode entregar nome nem texto
         const tgt = db.prepare('SELECT is_premium FROM users WHERE id=?').get(f.t);
+        flirtTargetPremium = !!tgt?.is_premium;
         sendFcmToUser(f.t, tgt?.is_premium ? {
           title: '😘 Paquera!',
           body: `${req.user.display_name}: “${String(f.line || '').slice(0, 80)}”`,
@@ -1217,7 +1219,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
       pushPartyUsers(party.id, req.user.id, { title: req.user.display_name, body: snippet, url });
     }
   }
-  res.json({ message: msg });
+  res.json({ message: msg, flirt_target_premium: flirtTargetPremium });
 });
 
 // ---------- quem te paquerou (premium vê a lista; free vê só a contagem) ----------
