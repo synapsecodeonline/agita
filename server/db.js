@@ -28,13 +28,6 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS saved_chats (
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
-  saved_at TEXT NOT NULL DEFAULT (datetime('now')),
-  PRIMARY KEY (user_id, party_id)
-);
-
 -- quem já abriu o link de uma festa secreta — libera ela na lista de chats
 CREATE TABLE IF NOT EXISTS party_access (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

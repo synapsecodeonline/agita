@@ -315,7 +315,7 @@ app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const hist = aiPromptHistory.get(party.id) || [];
   const recent = hist.slice(-15);
   const sys = 'Você escreve prompts de quebra-gelo para o chat de rolês de música eletrônica no app Agita (Brasil — feito em Brasília/DF, público 22-38). Estilo: inteligente, elegante e espirituoso — como um DJ veterano puxando assunto com classe, nada brega, nada de meme forçado, nada de "kkk". Português brasileiro com vocabulário real da cena eletrônica (grave, drop, set, b2b, lineup, after, open air, dance) e tempero de Brasília/DF quando natural ("candango", "tá ligado", "suave", "da hora", "brabo", "manda ver", "trem", "doideira") — sem forçar. O evento é SEMPRE "rolê" — nunca "festa", "festança" ou "pista". Tom adulto e provocante com classe: pode insinuar tensão e paquera, NUNCA explícito/vulgar. Perguntas devem ser respondíveis por qualquer pessoa do rolê e fazer sentido no contexto: o set/DJ tocando, a estrutura do rolê, a galera, ou o clima da noite. 1 frase só, máximo 100 caracteres, no máximo 1 emoji, cada frase ÚNICA — varie ângulo e vocabulário a cada resposta.';
-  const base = `Contexto do rolê: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}, tocando agora: ${party.now_playing || 'não informado'}.`;
+  const base = `Contexto do rolê: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}.`;
   const avoid = recent.length ? ` Frases JÁ USADAS neste rolê — NÃO repita nem faça variações delas: ${recent.join(' | ')}.` : '';
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
@@ -562,7 +562,6 @@ function claimAnonFor(user, device_id) {
     db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(user.id, anon.id);
     db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
     db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('DELETE FROM sessions WHERE user_id=?').run(anon.id);
     db.prepare('DELETE FROM users WHERE id=?').run(anon.id);
     // avisa no chat de cada festa: "Fulano virou Beltrano"
@@ -754,7 +753,7 @@ app.get('/api/parties', auth, (req, res) => {
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
       FROM parties p
       WHERE p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?
-        AND p.status != 'ARCHIVED'
+        AND p.status NOT IN ('ENDED','ARCHIVED')
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
       LIMIT 50
@@ -766,7 +765,7 @@ app.get('/api/parties', auth, (req, res) => {
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
-      FROM parties p WHERE p.status != 'ARCHIVED'
+      FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED')
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
     `).all(req.user.id).map(partyWithLastMsg);
@@ -848,33 +847,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
       WHERE cr.party_id = ? AND cr.target_id = ? AND cr.status = 'pending'
       ORDER BY cr.created_at DESC LIMIT 5
     `).all(party.id, req.user.id),
-    saved: !!db.prepare('SELECT 1 FROM saved_chats WHERE user_id=? AND party_id=?').get(req.user.id, party.id),
   });
-});
-
-// ---------- salvar chat (bookmark pessoal) ----------
-app.post('/api/parties/:id/save', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const ex = db.prepare('SELECT 1 FROM saved_chats WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
-  if (ex) {
-    db.prepare('DELETE FROM saved_chats WHERE user_id=? AND party_id=?').run(req.user.id, party.id);
-    return res.json({ ok: true, saved: false });
-  }
-  db.prepare(`INSERT INTO saved_chats (user_id, party_id, saved_at) VALUES (?,?,datetime('now'))`)
-    .run(req.user.id, party.id);
-  res.json({ ok: true, saved: true });
-});
-
-app.get('/api/me/saved', auth, (req, res) => {
-  const parties = db.prepare(`
-    SELECT p.id, p.name, p.status, p.ended_at, p.party_type, p.is_private, s.saved_at,
-      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id) AS msg_count
-    FROM saved_chats s JOIN parties p ON p.id = s.party_id
-    WHERE s.user_id = ?
-    ORDER BY s.saved_at DESC LIMIT 100
-  `).all(req.user.id);
-  res.json({ parties });
 });
 
 // ---------- mediador (dinâmico: primeiro logado presente) ----------
@@ -968,103 +941,6 @@ app.post('/api/parties/:id/style', auth, (req, res) => {
   res.json({ ok: true, your_style: votes[req.user.id] || null });
 });
 
-// ---------- reconhecimento de música (IA ouve o áudio e identifica) ----------
-const recognizeLast = new Map();
-// transcodifica qualquer áudio (webm/mp4/ogg) pra WAV 16kHz mono — Gemini aceita WAV direto
-function ffmpegWav(input) {
-  return new Promise((resolve, reject) => {
-    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-af', 'loudnorm', '-ar', '16000', '-ac', '1', '-f', 'wav', 'pipe:1'],
-      { encoding: 'buffer', maxBuffer: 30 * 1024 * 1024 },
-      (err, stdout, stderr) => err ? reject(new Error(String(stderr || err.message).slice(0, 200))) : resolve(stdout)
-    ).stdin.end(input);
-  });
-}
-app.post('/api/parties/:id/recognize', auth, async (req, res) => {
-  console.log('[recognize] hit', req.user?.id?.slice(0, 8), 'party', String(req.params.id).slice(0, 8));
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
-  if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
-  const now = Date.now();
-  if (now - (recognizeLast.get(req.user.id) || 0) < 30_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
-  recognizeLast.set(req.user.id, now);
-  const audio = String(req.body?.audio || '');
-  if (!audio || audio.length > 9_000_000) return res.status(400).json({ error: 'áudio inválido' });
-  // mime vem do MediaRecorder do cliente — whitelist pro Gemini
-  const ALLOWED_MIME = ['audio/wav', 'audio/mp4', 'audio/x-m4a', 'audio/webm', 'audio/ogg', 'audio/mpeg'];
-  const mime = ALLOWED_MIME.includes(req.body?.mime) ? req.body.mime : 'audio/mp4';
-  console.log('[recognize]', req.user.id.slice(0, 8), 'audio_b64_len=' + audio.length, 'mime=' + mime);
-  let audioB64 = audio, sendMime = mime;
-  try {
-    const wav = await ffmpegWav(Buffer.from(audio, 'base64'));
-    audioB64 = wav.toString('base64'); sendMime = 'audio/wav';
-    fs.writeFileSync('/tmp/last-recognize.wav', wav); // debug: dá pra medir volume depois
-    console.log('[recognize] transcoded -> wav len=' + audioB64.length);
-  } catch (e) {
-    console.log('[recognize] ffmpeg falhou, manda original:', e.message);
-  }
-  // fallback de modelos: tenta o configurado, depois 3.5-flash (provado) e 2.5-flash
-  const models = [...new Set([process.env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'])];
-  let text = '', usedModel = '';
-  for (const model of models) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [
-            { inline_data: { mime_type: sendMime, data: audioB64 } },
-            { text: 'Este é um trecho de áudio gravado dentro de um rolê de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
-          ]}],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
-        }),
-        signal: AbortSignal.timeout(40000)
-      });
-      const j = await r.json();
-      const cand = j?.candidates?.[0];
-      // modelos novos podem devolver partes de "thought" — pega só o texto final
-      const t = (cand?.content?.parts || [])
-        .filter(p => typeof p.text === 'string' && !p.thought)
-        .map(p => p.text).join(' ').trim().replace(/^['"“”]+|['"“”]+$/g, '');
-      console.log(`[recognize] ${model} http=${r.status} disse:`, JSON.stringify(t.slice(0, 120)) || '(vazio)');
-      if (t && !/unknown|não sei|nao sei/i.test(t)) { text = t; usedModel = model; break; }
-      // UNKNOWN/erro/vazio → tenta o próximo modelo
-    } catch (e) {
-      console.log(`[recognize] ${model} falhou:`, e.message);
-    }
-  }
-  try {
-    if (!text) return res.json({ track: null });
-    const track = text.split('\n')[0].slice(0, 120);
-    db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track, party.id);
-    postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} identificou: ${track}`);
-    broadcastParty(party.id);
-    res.json({ track });
-  } catch (e) {
-    console.error('recognize:', e.message);
-    res.json({ track: null, error: 'falha na identificação' });
-  }
-});
-
-app.post('/api/parties/:id/now-playing', auth, (req, res) => {
-  // no estúdio qualquer um presente pode marcar o som — é sessão colaborativa
-  let party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (party.party_type !== 'estudio') {
-    party = requireMediator(req, res);
-    if (!party) return;
-  }
-  const track = String(req.body?.track || '').trim().slice(0, 120);
-  db.prepare('UPDATE parties SET now_playing = ? WHERE id = ?').run(track || null, party.id);
-  if (track) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(party.id, req.user.id, `🎵 ${req.user.display_name} marcou: ${track}`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
-    io.to('party:' + party.id).emit('message', msg);
-  }
-  broadcastParty(party.id);
-  res.json({ ok: true, now_playing: track || null });
-});
 
 app.post('/api/parties/:id/leave', auth, (req, res) => {
   const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
@@ -1405,9 +1281,10 @@ app.get('/api/archive', auth, (req, res) => {
   const parties = db.prepare(`
     SELECT p.*, s.duration_min, s.peak_users AS snap_peak, s.total_messages
     FROM parties p LEFT JOIN snapshots s ON s.party_id = p.id
-    WHERE p.status IN ('ENDED','ARCHIVED') AND p.is_private = 0
+    WHERE p.status IN ('ENDED','ARCHIVED')
+      AND EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
     ORDER BY p.ended_at DESC LIMIT 50
-  `).all();
+  `).all(req.user.id);
   res.json({ parties });
 });
 

@@ -93,8 +93,8 @@ const TYPE_TIPS = {
   festinha: ['Rolê íntimo: quem chega depois entra por quem já tá dentro', '📍 marca onde tá rolando pra galera se achar', '🛡️ confirmação de encontro: prova de que você avisou alguém'],
   after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática — saiu do rolê, some do chat', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
   openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
-  rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎵 mediador marca o set atual — ninguém perde palco', '🛡️ em multidão, confirmação de encontro salva'],
-  estudio: ['Sessão colaborativa: qualquer um marca o que tá tocando 🎵', '🎲 prompts falam de sample, BPM e reference track', '🛡️ confirmação de encontro: quem saiu da sessão avisa alguém'],
+  rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎧 playlist do rolê define o clima — respeita o set', '🛡️ em multidão, confirmação de encontro salva'],
+  estudio: ['Sessão colaborativa: o set é construído em conjunto', '🎲 prompts falam de sample, BPM e reference track', '🛡️ confirmação de encontro: quem saiu da sessão avisa alguém'],
 };
 
 const NAME_COLORS = ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'];
@@ -611,13 +611,11 @@ export default function Party() {
   // com templates — milhares de combinações possíveis, sempre filtrando as já usadas
   function localPrompt() {
     const style = party?.top_styles?.[0] || 'techno';
-    const track = party?.now_playing;
     const tlabel = (partyTypes?.[party?.party_type]?.label || 'rolê').toLowerCase();
     const h = new Date().getHours();
     const late = h >= 1 && h < 6;
     const pick = a => a[Math.floor(Math.random() * a.length)];
     const ctx = [
-      track ? `com "${track}" no ar` : null,
       `nessa energia de ${style}`,
       `nesse ${tlabel}`,
       late ? 'de madrugada' : null,
@@ -701,61 +699,6 @@ export default function Party() {
     for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(s);
   }
-  const [listenUI, setListenUI] = useState(null); // { phase: 'rec'|'ai', left } — overlay do 🎧
-  async function listenTrack() {
-    let stream;
-    try {
-      stream = await ensureMic();
-    } catch (e) {
-      flash(micErrorMsg(e));
-      return;
-    }
-    setListenUI({ phase: 'rec', left: 7 });
-    const countdown = setInterval(() => {
-      setListenUI(u => (u?.phase === 'rec' ? { ...u, left: Math.max(0, u.left - 1) } : u));
-    }, 1000);
-    try {
-      // MediaRecorder: mesma API das mensagens de voz — funciona em todo WebView,
-      // sem AudioContext/ScriptProcessor/AudioWorklet (que falhavam no APK)
-      if (typeof MediaRecorder === 'undefined') throw new Error('sem MediaRecorder');
-      const mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
-        : MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
-        : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '';
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      const chunks = [];
-      rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
-      const stopped = new Promise(res => { rec.onstop = res; });
-      rec.start(250);
-      await new Promise(r => setTimeout(r, 7000));
-      rec.stop();
-      stream.getTracks().forEach(t => t.stop());
-      await stopped;
-      clearInterval(countdown);
-      setListenUI({ phase: 'ai', left: 0 });
-      const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/mp4' });
-      const buf = await blob.arrayBuffer();
-      if (!buf.byteLength) throw new Error('sem_audio');
-      const res = await api('/parties/' + id + '/recognize', {
-        method: 'POST', body: JSON.stringify({ audio: b64encode(buf), mime: blob.type, ...geoFields() }),
-        signal: timeoutSignal(130000)
-      });
-      if (res.status === 403 && res.data?.login) { setListenUI(null); openAuth(); return; }
-      if (res.ok && res.data?.track) flash('🎧 ' + res.data.track);
-      else flash(res.data?.error || 'Não consegui identificar — tenta de novo');
-      setListenUI(null);
-    } catch (e) {
-      clearInterval(countdown);
-      setListenUI(null);
-      stream?.getTracks().forEach(t => t.stop());
-      flash(e?.name === 'TimeoutError' || e?.name === 'AbortError'
-        ? '🎧 A IA demorou demais — tenta de novo'
-        : e?.message === 'sem_audio'
-          ? '🎧 Não captei áudio — confere se o microfone tá liberado'
-          : '🎧 Erro: ' + String(e?.message || e?.name || e).slice(0, 60));
-    }
-  }
-
   // ---------- mensagem de voz ----------
   const [voice, setVoice] = useState(null); // { secs }
   const [playingVoice, setPlayingVoice] = useState(null);
@@ -874,14 +817,6 @@ export default function Party() {
         setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
       } else flash(r.data?.error || 'Erro');
     });
-  }
-
-  async function toggleSave() {
-    const res = await api(`/parties/${id}/save`, { method: 'POST', body: '{}' });
-    if (res.ok) {
-      setParty(p => ({ ...p, saved: res.data.saved }));
-      flash(res.data.saved ? '💾 Chat salvo — tá em Arquivo → Salvos' : 'Chat tirado dos salvos');
-    } else flash(res.data.error || 'Erro');
   }
 
   function sendFlirt(p) {
@@ -1117,7 +1052,7 @@ export default function Party() {
       if (d.id !== id) return;
       setParty(p => {
         if (!p) return p;
-        const next = { ...p, top_styles: d.top_styles ?? p.top_styles, now_playing: d.now_playing ?? p.now_playing, status: d.status || p.status, mediator_id: d.mediator_id ?? p.mediator_id, chat_locked: d.chat_locked ?? p.chat_locked };
+        const next = { ...p, top_styles: d.top_styles ?? p.top_styles, status: d.status || p.status, mediator_id: d.mediator_id ?? p.mediator_id, chat_locked: d.chat_locked ?? p.chat_locked };
         if ((d.mediator_id !== undefined && d.mediator_id !== p.mediator_id) ||
             (d.chat_locked !== undefined && !!d.chat_locked !== !!p.chat_locked)) {
           setTimeout(() => pos ? loadParty(pos.lat, pos.lng) : loadParty(), 300);
@@ -1459,7 +1394,6 @@ export default function Party() {
             {' '}· {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui agora
             {party.party_type && partyTypes[party.party_type] ? ` · ${partyTypes[party.party_type].label}` : ''}
           </p>
-          {party.now_playing && <p className="now-playing">🎵 {party.now_playing}</p>}
           {mediator && (
             <p className="party-styles-line">
               👑 {mediator.avatar ? mediator.avatar + ' ' : ''}{mediator.display_name}
@@ -1482,9 +1416,6 @@ export default function Party() {
                     </button>
                   )}
                   <button onClick={() => { setMenuOpen(false); setShareOpen(true); }}>↗ Compartilhar</button>
-                  <button onClick={() => { setMenuOpen(false); toggleSave(); }}>
-                    {party.saved ? '💾 Chat salvo ✓' : '💾 Salvar chat'}
-                  </button>
                   <button onClick={() => { setMenuOpen(false); setShowTypeInfo(true); }}>ℹ️ Sobre esse rolê</button>
                   {(party.status === 'CANDIDATE' || party.status === 'LIVE') && (
                     <button onClick={() => { setMenuOpen(false); flag(); }}>✋ Não tá rolando</button>
@@ -1625,18 +1556,6 @@ export default function Party() {
                 ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>
           )}
-        </div>
-      )}
-
-      {listenUI && (
-        <div className="listen-overlay">
-          <div className="listen-card">
-            <div className="listen-eq">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ animationDelay: (i * 0.13) + 's' }} />)}</div>
-            <div className="listen-title">{listenUI.phase === 'rec' ? '🎧 Ouvindo a música…' : '✨ A IA tá analisando…'}</div>
-            <div className="listen-sub">{listenUI.phase === 'rec'
-              ? `Aponta o celular pra caixa de som — ${listenUI.left}s`
-              : 'Só um instante…'}</div>
-          </div>
         </div>
       )}
 
@@ -1952,9 +1871,6 @@ export default function Party() {
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {!youHere && (
             <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
-          )}
-          {youHere && (
-            <button type="button" className="btn-attach" onClick={listenTrack} title="Ouvir e identificar a música tocando"><Icon name="music" /></button>
           )}
           {youHere && user?.is_anon ? (
             <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra fazer enquetes"><Icon name="poll" />🔒</button>

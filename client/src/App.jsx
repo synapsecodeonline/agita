@@ -169,7 +169,7 @@ export default function App() {
           <NavLink to="/" className="brand">Agita<span className="brand-dot">.</span></NavLink>
           <nav>
             <NavLink to="/" end>Mapa</NavLink>
-            <NavLink to="/arquivo">Arquivo</NavLink>
+            <NavLink to="/arquivo">Encerradas</NavLink>
             <NavLink to="/premium">💎</NavLink>
           </nav>
           <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
