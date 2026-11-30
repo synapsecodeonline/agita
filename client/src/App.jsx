@@ -78,7 +78,7 @@ export default function App() {
       setUser(me.data.user);
       setShowAuth(false);
       loginGrace.current = Date.now() + 10000;
-      setLoginToast('✅ Login feito — curtindo a festa!');
+      setLoginToast('✅ Login feito — curtindo o rolê!');
       setTimeout(() => setLoginToast(''), 4000);
     }
   };
@@ -155,7 +155,7 @@ export default function App() {
     }
   }, []);
 
-  if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando a festa...</p></div>;
+  if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando o rolê...</p></div>;
 
   return (
     <AuthCtx.Provider value={{ user, setUser, openAuth }}>

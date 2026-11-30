@@ -30,31 +30,32 @@ export const STYLES = [
 // cada tipo define: rótulo, ícone, raio de detecção e prompts de quebra-gelo próprios
 export const PARTY_TYPES = {
   festinha: {
-    label: 'Festinha', icon: '🎉', radius: 300,
-    desc: 'Casa, quintal, rolê íntimo',
+    label: 'Rolê íntimo', icon: '🎉', radius: 300,
+    desc: 'Casa, quintal, roda de amigos — o rolê mais próximo',
     prompts: [
-      '🏠 Casa cheia: quem aqui é da família e quem é visita?',
-      '🎧 O rolê mais insano que essa festinha já copiou?',
-      '😎 Saideira ou a noite inteira? Honestidade total',
-      '🎶 Se essa festa fosse uma faixa, qual o BPM do clima?',
+      '🏠 Casa cheia: quem é da família e quem é visita?',
+      '🎧 O rolê mais insano que essa casa já copiou?',
+      '🍾 Saideira ou a noite inteira? Responde com sinceridade',
+      '🎶 Se esse rolê fosse uma faixa, qual o BPM do clima?',
       '✨ O que ninguém da galera sabe que você faz?',
-      '🥂 Brinde coletivo: o que você tá bebendo hoje?',
-      '🎧 DJ de quintal: quem assume o comando do som?',
-      '🔥 Maior "deu ruim" que essa festinha já viu? Conta',
+      '🥂 Brinde pra abrir a noite — o que tá no copo?',
+      '🎧 Quem assume o comando do som hoje?',
+      '🔥 O pior "deu ruim" desse rolê — e como sobreviveu?',
+      '🤠 E aí, candango: quem aqui é do DF nesse rolê?',
     ],
   },
   after: {
     label: 'After / Madrugada', icon: '🌙', radius: 400,
     desc: 'Depois do evento, alta madrugada',
     prompts: [
-      '🌙 Madrugada viva: quem dorme 4h e volta pra pista?',
-      '☕ Esquenta pro after ou direto na pista?',
+      '🌙 Madrugada viva: quem aguenta até o sol nascer?',
+      '☕ Esquenta pro after ou direto pro drop?',
       '🎧 O set que tá segurando essa madrugada',
-      '🔥 Sobrevivência ou festa? Qual o plano real?',
+      '🔥 Sobrevivência ou tem mais? Qual o plano real?',
       '🥤 Água e café: o que tá te mantendo de pé?',
       '🎶 Qual track só toca depois das 4h? Nomeia',
       '🌅 Quem vai até o pôr do sol — ou além dele?',
-      '💜 O after que você nunca vai esquecer',
+      '💜 O after mais marcante que você já viveu',
     ],
   },
   openair: {
@@ -62,13 +63,13 @@ export const PARTY_TYPES = {
     desc: 'Evento ao ar livre, parque, praia',
     prompts: [
       '🌳 Sol na cara e grave no peito: status do rolê?',
-      '📍 Ponto de encontro marcado com a galera? 📍',
-      '🎧 Artista que tinha que tá no lineup desse open air',
+      '📍 Ponto de encontro marcado com a galera?',
+      '🎧 Artista que tinha que tá no lineup desse rolê',
       '🥤 Hidratação check — no open air, água é lei',
-      '📸 Melhor spot da pista pra foto ou vídeo?',
+      '📸 Melhor spot do rolê pra foto ou vídeo?',
       '🎶 O som que tá marcando esse dia',
       '😎 Look mais insano da galera — descreve',
-      '🔥 Melhor open air da tua vida?',
+      '🔥 Melhor rolê ao ar livre da tua vida?',
     ],
   },
   rave: {
@@ -77,12 +78,12 @@ export const PARTY_TYPES = {
     prompts: [
       '🎆 Festival mode: qual palco é o teu hoje?',
       '🎧 Set que vai ser lembrado daqui 10 anos?',
-      '👥 Grupo de sobrevivência montado? 🫂',
+      '👥 Grupo de sobrevivência montado?',
       '💧 Água check — o grave não para, a hidratação também',
       '🎶 Artista que tinha que fechar o festival',
       '📍 Ponto oficial do grupo marcado?',
       '🔥 Melhor rave ou festival da tua vida?',
-      '✨ O que te fez vir nesse evento?',
+      '✨ O que te fez vir nesse rolê?',
     ],
   },
   estudio: {
@@ -97,6 +98,7 @@ export const PARTY_TYPES = {
       '🎶 Reference track do momento — manda',
       '🎧 Quem aqui produz também?',
       '🔥 Projeto que você tem vergonha (mas ama)?',
+      '🤠 E aí, candango: quem aqui é do DF nessa sessão?',
     ],
   },
 };
@@ -110,16 +112,16 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const PARTY_NAMES = {
   festinha: [
     'Sextou no Quintal', 'Churras & Sintonia', 'Cerveja no Jardim', 'Quintal Sonoro',
-    'Festa da Esquina', 'Domingo de Farra', 'Aniversário Surpresa', 'Sofá & Sintonia',
+    'Rolê da Esquina', 'Domingo de Farra', 'Aniversário Surpresa', 'Sofá & Sintonia',
     'Rola na Varanda', 'Bagunça Boa', 'Ciranda no Quintal', 'A casa tá cheia',
   ],
   after: [
     'Madrugada Eterna', 'After Off', '4h da Manhã Club', 'Noite que Não Acaba',
-    'Resenha da Madrugada', 'Sol nascendo na pista', 'Coffee & Bass',
-    'Sobrevivência Noturna', 'O depois da festa', 'Turno da madrugada',
+    'Resenha da Madrugada', 'Sol nascendo no Rolê', 'Coffee & Bass',
+    'Sobrevivência Noturna', 'O depois do Rolê', 'Turno da madrugada',
   ],
   openair: [
-    'Open Air na Praça', 'Pôr do Sol & Grave', 'Festa a Céu Aberto', 'Praça Sonora',
+    'Open Air na Praça', 'Pôr do Sol & Grave', 'Rolê a Céu Aberto', 'Praça Sonora',
     'Rolê ao Ar Livre', 'Grama & Grave', 'Piquenique Eletrônico', 'Sol, areia e drop',
   ],
   rave: [
@@ -133,7 +135,7 @@ const PARTY_NAMES = {
 };
 const SECRET_NAMES = [
   'Encontro Secreto', 'Círculo Fechado', 'Só Convida', 'Porta dos Fundos',
-  'Lista VIP', 'Quem Sabe, Sabe', 'Clube do Segredo', 'Festa Fantasma',
+  'Lista VIP', 'Quem Sabe, Sabe', 'Clube do Segredo', 'Rolê Fantasma',
 ];
 const TIME_FLAVOR = [
   [0, 5, ['Madrugada', 'Alta Madrugada', 'Madrugadão']],
@@ -169,7 +171,7 @@ export const ANON_NOUN = [
   'Musher','Shaman','Totem','Sinal','Vetor','Pulso','Onda','Frequência',
   'Vibe','Ritmo','Batida','Drop','Build','Riser','Bass','Kick',
   'Snare','Synth','Vinil','Fita','Walkman','Rolê','Rave','Booth',
-  'Pista','Cabine','After','Open','Air','Set','Mix','Master',
+  'Cipher','Cabine','After','Open','Air','Set','Mix','Master',
 ];
 export function anonName() {
   const a = ANON_ADJ[Math.floor(Math.random() * ANON_ADJ.length)];

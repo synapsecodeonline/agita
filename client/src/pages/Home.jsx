@@ -17,7 +17,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 const STATUS_STYLE = {
   LIVE: { color: '#22c55e', label: 'AO VIVO', emoji: '🎉' },
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
-  CANDIDATE: { color: '#a78bfa', label: 'COMEÇANDO', emoji: '✨' },
+  CANDIDATE: { color: '#a78bfa', label: 'ACENDENDO', emoji: '✨' },
 };
 
 function liveAge(liveSince) {
@@ -40,7 +40,7 @@ function msgTime(s) {
 }
 
 function lastMsgPreview(m) {
-  if (!m) return 'Ninguém agitou ainda — entra e puxa o primeiro';
+  if (!m) return 'Ninguém agitou ainda — a primeira batida é sua';
   const prefix = m.kind === 'system' ? '' : `${m.name}: `;
   const body = m.kind === 'photo' ? '📷 Foto' : m.body;
   return prefix + (body.length > 60 ? body.slice(0, 60) + '…' : body);
@@ -79,7 +79,7 @@ export default function Home() {
   useEffect(() => {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
   }, []);
-  const typeInfo = (t) => partyTypes[t] || { label: 'Festinha', icon: '🎉' };
+  const typeInfo = (t) => partyTypes[t] || { label: 'Rolê íntimo', icon: '🎉' };
 
   // geolocalização — watch contínuo mantém o ponto atualizado
   const [geoRetry, setGeoRetry] = useState(0);
@@ -92,7 +92,7 @@ export default function Home() {
       id = navigator.geolocation.watchPosition(
         p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
         () => {
-          setGeoErr('📍 Ativa a localização do celular pra usar o Agita');
+          setGeoErr('📍 Liga a localização pra entrar no rolê');
           // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
           if (alive && !retryTimer) retryTimer = setTimeout(() => {
             retryTimer = null;
@@ -152,7 +152,7 @@ export default function Home() {
     socket.on('party:new', load);
     socket.on('party:live', ({ id, name, people }) => {
       // aviso é só por notificação do sistema (push/nativa) — nada dentro do app
-      if (isNative) nativeNotify('🎉 Festa rolando!', `${name} — ${people} pessoas agitando`);
+      if (isNative) nativeNotify('🎧 O rolê acendeu!', `${name} — ${people} pessoas no rolê`);
       load();
     });
     socket.on('party:state', load);
@@ -172,7 +172,7 @@ export default function Home() {
         body: JSON.stringify(body)
       });
       if (res.ok) { navigate('/festa/' + res.data.party.id); return; }
-      if (res.data?.premium) setToast('🔒 Festa secreta é premium — entra com sua conta e fala com o suporte');
+      if (res.data?.premium) setToast('🔒 Rolê secreto é premium — entra com sua conta e fala com o suporte');
       else setToast(res.data.error || 'Erro ao fazer check-in');
     } catch (e) {
       setToast('Sem conexão com o servidor — tenta de novo');
@@ -191,7 +191,7 @@ export default function Home() {
 
   async function enablePush() {
     const r = await subscribePush();
-    if (r === 'ok') setToast('🔔 Avisos ativados! Você fica sabendo quando tiver festa rolando');
+    if (r === 'ok') setToast('🔔 Avisos ligados — você fica sabendo quando um rolê acender');
     else if (r === 'denied') setToast('Notificações bloqueadas — libera nas configurações do navegador');
     else if (r === 'ios-browser') setToast('📱 No iPhone, primeiro adiciona o Agita à Tela de Início (Safari → Compartilhar)');
     else if (r === 'unsupported') setToast('Esse navegador não suporta notificações push');
@@ -225,7 +225,7 @@ export default function Home() {
       if (!seenLive.current.has(p.id)) {
         seenLive.current.add(p.id);
         try { localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300))); } catch {}
-        nativeNotify('🎉 Festa rolando!', `${p.name} — toca pra entrar no chat`);
+        nativeNotify('🎧 O rolê acendeu!', `${p.name} — toca pra entrar no rolê`);
       }
     });
   }
@@ -241,8 +241,8 @@ export default function Home() {
       if (d <= (p.radius_m || 300) + 200 && now - (pings[p.id] || 0) > 6 * 3600e3) {
         pings[p.id] = now; dirty = true;
         const dist = d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`;
-        const title = '🎉 Festa perto de você!';
-        const body = `${p.name} — a ${dist}. Chega no chat!`;
+        const title = '🎧 Rolê perto de você!';
+        const body = `${p.name} — a ${dist}. Vem sentir o grave.`;
         if (isNative) nativeNotify(title, body);
         else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try { new Notification(title, { body }); } catch {}
@@ -260,16 +260,16 @@ export default function Home() {
         <div className="hero-top">
           <h1>O rolê é agora.</h1>
           <p>{liveCount > 0
-            ? `🔥 ${liveCount} festa${liveCount > 1 ? 's' : ''} rolando agora`
-            : 'Seja o primeiro a agitar!'}</p>
+            ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
+            : 'O rolê ainda não começou — seja o primeiro a agitar'}</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Tô agitando aqui'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Tô no rolê'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
-            title="Festa invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreta</button>
-          <button className="btn-secondary" onClick={enablePush} title="Avisar quando tiver festa">🔔</button>
+            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
+          <button className="btn-secondary" onClick={enablePush} title="Avisar quando tiver rolê">🔔</button>
         </div>
         <div className="type-picker">
           {Object.entries(partyTypes).map(([key, t]) => (
@@ -291,7 +291,7 @@ export default function Home() {
 
       {iosHint && (
         <div className="ios-hint">
-          <span>💡 No iPhone, pra receber avisos de festa: toca em <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> e abre por lá</span>
+          <span>💡 No iPhone, pra receber avisos de rolê: toca em <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> e abre por lá</span>
           <button onClick={() => { localStorage.setItem('agita_ios_hint', '1'); setIosHint(false); }}>✕</button>
         </div>
       )}
@@ -314,7 +314,7 @@ export default function Home() {
                   eventHandlers={{ click: () => navigate('/festa/' + p.id) }}>
                   <Popup>
                     <b>{st.emoji} {p.name}</b><br />
-                    {st.label} · {p.people || 0} pessoas
+                    {st.label} · {p.people || 0} no rolê
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                   </Popup>
                 </CircleMarker>
@@ -326,8 +326,8 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
-        <h2>🎧 Festanças rolando</h2>
-        {parties.length === 0 && <p className="empty">Nenhuma festa por perto ainda. Bota o som e clica em "Tô agitando aqui"!</p>}
+        <h2>🎧 Rolês no ar</h2>
+        {parties.length === 0 && <p className="empty">Nenhum rolê por perto ainda. Bota o som e abre o primeiro!</p>}
         {parties.map(p => {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (
@@ -344,7 +344,7 @@ export default function Home() {
                 <span className="chat-meta">
                   <span style={{ color: st.color }}>● {st.label}</span>
                   {p.status === 'LIVE' && p.live_since ? ` ${liveAge(p.live_since)}` : ''}
-                  {' '}· {p.people || 0} aqui
+                  {' '}· {p.people || 0} no rolê
                   {p.top_styles?.length ? ` · ${p.top_styles.slice(0, 2).join(' + ')}` : ''}
                   {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
                 </span>

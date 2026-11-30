@@ -3,10 +3,10 @@ import { useAuth } from '../App.jsx';
 import { api } from '../api.js';
 
 const FEATURES = [
-  ['🔒', 'Festa secreta', 'Cria festinhas invisíveis no mapa — só entra quem tiver o link'],
+  ['🔒', 'Rolê secreto', 'Cria rolês invisíveis no mapa — só entra quem tem o link'],
   ['💬', 'Chat sem limites', 'Mais mensagens por minuto e enquetes ilimitadas'],
-  ['💎', 'Selo Premium', 'Badge exclusivo do lado do seu nome em qualquer festa'],
-  ['🖼️', 'Capa personalizada', 'Coloca a arte da noite na festa que você mediou'],
+  ['💎', 'Selo Premium', 'Badge exclusivo do lado do seu nome em qualquer rolê'],
+  ['🖼️', 'Capa personalizada', 'Põe a arte da noite nos rolês que você media'],
   ['👑', 'Prioridade de mediação', 'Sua conta logada conta dobrado na disputa pelo 👑'],
 ];
 
@@ -59,7 +59,7 @@ export default function Premium() {
       <div className="premium-card">
         <div className="premium-gem">💎</div>
         <h1>Agita Premium</h1>
-        <p className="premium-tag">Pra quem vive a pista</p>
+        <p className="premium-tag">Pra quem vive o rolê</p>
 
         <div className="premium-price">
           <span className="price-now">R$ 9,90</span>

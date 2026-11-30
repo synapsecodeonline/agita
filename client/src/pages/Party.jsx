@@ -68,7 +68,7 @@ function distLabel(km) {
 }
 
 const STATUS_LABEL = {
-  CANDIDATE: 'Começando',
+  CANDIDATE: 'Acendendo',
   LIVE: 'AO VIVO',
   COOLING: 'Esfriando',
   ENDED: 'Acabou',
@@ -77,14 +77,15 @@ const STATUS_LABEL = {
 const REACTIONS = ['👍', '🔥', '❤️', '😂', '😮', '🥶', '😘', '🥵', '👀'];
 const QUICK_REACTIONS = ['❤️', '😂', '🔥', '👏', '🙌', '😮'];
 const FLIRT_LINES = [
-  'bora ver o que o grave promete hoje? 😉', 'esse look combinou demais com a pista — quero te conhecer melhor',
-  'tô sentindo uma conexão dançante entre a gente', 'bora sair dessa pista e tomar um drink?',
-  'seu sorriso vale mais que o drop', 'bora dançar até o grave parar?',
+  'esse look combinou demais com o rolê — quero te conhecer melhor',
+  'tô sentindo uma conexão dançante entre a gente', 'bora sair dessa roda e tomar um drink?',
+  'seu sorriso vale mais que o drop', 'bora dançar até o grave parar de vez?',
   'tô afim de te tirar pra dançar agora', 'e aí, bora dividir o mesmo groove?',
   'sua energia tá contagiante — bora curtir junto?', 'tô imaginando a gente no after, sem pressa',
   'bora trocar uma ideia depois do set? ☕', 'fica comigo nesse drop — depois a gente conversa',
   'tô afim de algo mais que só dançar com você', 'bora aproveitar a noite inteira juntos?',
-  'sua companhia já animou minha noite — bora mais?', 'topa um depois da festa? tô afim de você',
+  'sua companhia já animou minha noite — bora mais?', 'depois do último set, a noite ainda tem muito a dizer — bora ver?',
+  'o rolê inteiro mexe, mas meu foco é você 😉', 'esse drop tem nome — e acho que o seu também. bora dançar?',
 ];
 
 // guia rápido por tipo de rolê — pra explicar o app e usar o que cada um tem de essencial
@@ -334,7 +335,7 @@ export default function Party() {
       videoRef.current = v;
       await v.play();
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: JSON.stringify(geoFields()) });
-      if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo'); return; }
+      if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo — tenta de novo'); return; }
       setLive(l => ({ ...(l || {}), is_me: true }));
       // JPEG fallback barato: 640x360 q0.72 — CPU do transmissor agradece
       const canvas = document.createElement('canvas');
@@ -540,7 +541,7 @@ export default function Party() {
             pc.close(); myRtc.current = null;
             attempt();
           } else if (myRtc.current === pc && pc.connectionState === 'failed') {
-            setRtcDiag('conexão falhou (NAT?)');
+            setRtcDiag('A conexão caiu — tenta de novo');
           }
         }, 4000);
       } catch {}
@@ -611,50 +612,50 @@ export default function Party() {
   function localPrompt() {
     const style = party?.top_styles?.[0] || 'techno';
     const track = party?.now_playing;
-    const tlabel = (partyTypes?.[party?.party_type]?.label || 'festa').toLowerCase();
+    const tlabel = (partyTypes?.[party?.party_type]?.label || 'rolê').toLowerCase();
     const h = new Date().getHours();
     const late = h >= 1 && h < 6;
     const pick = a => a[Math.floor(Math.random() * a.length)];
     const ctx = [
-      track ? `com "${track}" tocando` : null,
-      `nessa pista de ${style}`,
+      track ? `com "${track}" no ar` : null,
+      `nessa energia de ${style}`,
       `nesse ${tlabel}`,
       late ? 'de madrugada' : null,
-      people > 3 ? `com ${people} pessoas` : null,
+      people > 3 ? `com ${people} pessoas na roda` : null,
       party?.top_styles?.length > 1 ? `misturando ${party.top_styles.slice(0, 2).join(' com ')}` : null,
     ].filter(Boolean);
     const c = pick(ctx);
     const templates = [
-      x => `🎧 ${x} — o set tá carregado ou já tá no piloto automático?`,
-      x => `🎶 ${x} — qual transição do set pegou vocês de surpresa hoje?`,
-      x => `💿 ${x} — o som que tá salvando a noite`,
+      x => `🎧 ${x} — o set tá carregado ou já entrou no piloto automático?`,
+      x => `🎶 ${x} — qual transição do set pegou vocês de surpresa?`,
+      x => `💿 ${x} — o som que tá segurando essa noite`,
       x => `🥁 ${x} — quem sente o grave no peito agora? Levanta a mão`,
       x => `🎵 ${x} — se essa noite fosse uma faixa, qual seria o nome?`,
       x => `🌙 ${x} — closing time: o que não pode faltar no final do set?`,
       x => `💜 ${x} — quem aqui já se entregou completamente num drop?`,
       x => `🫂 ${x} — quem veio sozinho e já fez companhia pra alguém?`,
-      x => `😎 ${x} — o look mais memorável da galera até agora`,
-      x => `🎚️ ${x} — a pista pede mais grave ou mais melodia?`,
+      x => `😎 ${x} — o look mais memorável da roda até agora`,
+      x => `🎚️ ${x} — o rolê pede mais grave ou mais melodia?`,
       x => `⚡ ${x} — a energia tá alta ou já entrou no automático?`,
       x => `🎲 ${x} — a maior fria (ou maior brisa) dessa noite`,
       x => `🕺 ${x} — quem tá vivendo o momento sem celular na mão?`,
       x => `🌅 ${x} — o plano é aguentar até o fim ou já pensar no after?`,
-      x => `🎧 ${x} — set que vai ficar na memória daqui uns anos`,
+      x => `🎧 ${x} — o set que vai ficar na memória daqui uns anos`,
       x => `🏆 ${x} — o momento mais forte da noite até agora`,
       x => `🎤 ${x} — se você pilotasse o som, o que abriria o set?`,
       x => `💧 ${x} — água, pausa e sobrevivência: quem tá cuidando de si?`,
-      x => `🔥 ${x} — a pista tá vibrando ou só balançando?`,
+      x => `🎧 ${x} — o rolê tá vibrando ou só balançando?`,
       x => `🎧 ${x} — b2b do momento: quem tá dividindo o comando?`,
-      x => `🎶 ${x} — a próxima faixa que a pista precisa ouvir`,
+      x => `🎶 ${x} — a próxima faixa que a noite precisa ouvir`,
       x => `😏 ${x} — quem tá afim de algo mais que música hoje? Sinceridade`,
-      x => `💋 ${x} — o crush da pista: quem chamou atenção primeiro?`,
+      x => `💋 ${x} — o crush da noite: quem chamou atenção primeiro?`,
       x => `🥂 ${x} — o drink que tá definindo o clima da noite`,
       x => `🚽 ${x} — real talk: como tá a situação do banheiro?`,
-      x => `🎚️ ${x} — o DJ tá no controle ou a pista que manda?`,
-      x => `🌡️ ${x} — a temperatura da pista: quente, morna ou fria?`,
+      x => `🎚️ ${x} — o DJ tá no controle ou o rolê que manda?`,
+      x => `🌡️ ${x} — a temperatura do rolê: quente, morna ou fria?`,
       x => `🕺 ${x} — quem já dançou com um desconhecido hoje? Como foi?`,
       x => `🍾 ${x} — sua escolha da noite: o que te deixa mais à vontade?`,
-      x => `🤫 ${x} — a confissão mais ousada que essa pista já ouviu`,
+      x => `🤫 ${x} — a confissão mais ousada que essa noite já ouviu`,
       x => `🎧 ${x} — a faixa que tá na cabeça de todo mundo agora`,
       x => `👀 ${x} — quem já trocou um olhar que durou mais que o drop?`,
     ];
@@ -879,7 +880,7 @@ export default function Party() {
     const res = await api(`/parties/${id}/save`, { method: 'POST', body: '{}' });
     if (res.ok) {
       setParty(p => ({ ...p, saved: res.data.saved }));
-      flash(res.data.saved ? '💾 Chat salvo — tá em Arquivo → Meus salvos' : 'Chat tirado dos salvos');
+      flash(res.data.saved ? '💾 Chat salvo — tá em Arquivo → Salvos' : 'Chat tirado dos salvos');
     } else flash(res.data.error || 'Erro');
   }
 
@@ -1011,8 +1012,8 @@ export default function Party() {
     const onVis = () => {
       if (document.hidden) {
         if (Notification.permission === 'granted' && !stayNotif.current) {
-          stayNotif.current = new Notification('📍 Você ainda está no chat', {
-            body: `${party?.name || 'Festa'} — pra sair de vez, arrasta o app pra fora da memória`,
+          stayNotif.current = new Notification('📍 Você ainda tá no rolê', {
+            body: `${party?.name || 'Rolê'} — pra sair de vez, arrasta o app pra fora da memória`,
             tag: 'agita-stay-' + id,
             requireInteraction: true,
           });
@@ -1267,14 +1268,14 @@ export default function Party() {
   }
 
   async function endParty() {
-    if (!confirm('Encerrar a festa? Ela vira arquivo com o resumo da noite.')) return;
+    if (!confirm('Encerrar o rolê? A noite vira arquivo com o resumo.')) return;
     const res = await api(`/parties/${id}/end`, { method: 'POST', body: '{}' });
     if (res.ok) setParty(p => ({ ...p, status: 'ENDED' }));
     else flash(res.data.error || 'Erro');
   }
 
   async function renameParty() {
-    const name = prompt('Nome da festa:', party.name);
+    const name = prompt('Nome do rolê:', party.name);
     if (!name || name === party.name) return;
     const res = await api(`/parties/${id}/name`, { method: 'POST', body: JSON.stringify({ name }) });
     if (res.ok) setParty(p => ({ ...p, name: res.data.name }));
@@ -1302,7 +1303,7 @@ export default function Party() {
 
   async function flag() {
     await api(`/parties/${id}/flag`, { method: 'POST', body: '{}' });
-    flash('Valeu pelo toque — o Agita vai reavaliar essa festa');
+    flash('Valeu pelo toque — o Agita vai reavaliar esse rolê');
   }
 
   async function leaveChat() {
@@ -1311,7 +1312,7 @@ export default function Party() {
   }
 
   const [shareOpen, setShareOpen] = useState(false);
-  const shareText = () => `Bora agitar? ${party?.name || 'Festa no Agita'} — ${window.location.origin}/festa/${id}`;
+  const shareText = () => `Bora agitar? ${party?.name || 'Rolê no Agita'} — ${window.location.origin}/festa/${id}`;
   const shareUrl = () => window.location.origin + '/festa/' + id;
 
   async function shareTo(app) {
@@ -1355,7 +1356,7 @@ export default function Party() {
   async function createPoll(e) {
     e.preventDefault();
     const options = pollOpts.map(o => o.trim()).filter(Boolean);
-    if (!pollQ.trim() || options.length < 2) { flash('Enquete precisa de pergunta e 2 opções'); return; }
+    if (!pollQ.trim() || options.length < 2) { flash('A enquete precisa de pergunta e 2 opções'); return; }
     const res = await api(`/parties/${id}/messages`, {
       method: 'POST',
       body: JSON.stringify({ body: JSON.stringify({ q: pollQ.trim(), options }), kind: 'poll', ...geoFields() })
@@ -1369,7 +1370,7 @@ export default function Party() {
 
   if (!party) return (
     <div className="loading">
-      <p>Entrando na festa...</p>
+      <p>Entrando no rolê...</p>
       {loadErr && <p style={{ color: '#f97316', fontSize: 13, maxWidth: 320, wordBreak: 'break-word' }}>{loadErr}</p>}
     </div>
   );
@@ -1446,7 +1447,7 @@ export default function Party() {
   return (
     <div className="party-page">
       {toast && <div className="toast">{toast}</div>}
-      {party.cover && <img className="party-cover" src={party.cover} alt="capa da festa" />}
+      {party.cover && <img className="party-cover" src={party.cover} alt="capa do rolê" />}
       <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickCover} />
       <div className="party-header">
         <button className="back" onClick={() => navigate(-1)}>‹</button>
@@ -1490,7 +1491,7 @@ export default function Party() {
                   )}
                   {isMediator && active && <div className="menu-sep" />}
                   {isMediator && active && (
-                    <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear festa</button>
+                    <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear rolê</button>
                   )}
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); toggleLock(); }}>
@@ -1498,7 +1499,7 @@ export default function Party() {
                     </button>
                   )}
                   {isMediator && active && (
-                    <button className="menu-danger" onClick={() => { setMenuOpen(false); endParty(); }}>⏹ Encerrar festa</button>
+                    <button className="menu-danger" onClick={() => { setMenuOpen(false); endParty(); }}>⏹ Encerrar rolê</button>
                   )}
                 </div>
               </>
@@ -1511,10 +1512,10 @@ export default function Party() {
       {active && geoState !== 'ok' && (
         <button className="geo-banner" onClick={requestGeo}>
           📍 {geoState === 'denied'
-            ? 'Localização bloqueada — toca pra liberar e entrar no chat'
+            ? 'Localização bloqueada — toca pra liberar e entrar no rolê'
             : geoState === 'pending'
               ? 'Localizando...'
-              : 'Ativar localização pra entrar no chat'}
+              : 'Ativar localização pra entrar no rolê'}
         </button>
       )}
 
@@ -1549,8 +1550,8 @@ export default function Party() {
                 title={p.id === user?.id ? 'Esse é você' : 'Toca pra opções'}
                 onClick={() => {
                   if (p.id === user?.id) return flash('😉 Esse é você');
-                  if (!active) return flash('A festa já encerrou');
-                  if (!youHere && !tooFar) return flash('📍 Ativa a localização pra entrar no chat');
+                  if (!active) return flash('Esse rolê já acabou');
+                  if (!youHere && !tooFar) return flash('📍 Ativa a localização pra entrar no rolê');
                   setPersonMenu(p);
                 }}>
                 <span className="chip-face">
@@ -1631,7 +1632,7 @@ export default function Party() {
         <div className="listen-overlay">
           <div className="listen-card">
             <div className="listen-eq">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ animationDelay: (i * 0.13) + 's' }} />)}</div>
-            <div className="listen-title">{listenUI.phase === 'rec' ? '🎧 Ouvindo a música…' : '✨ A IA tão analisando…'}</div>
+            <div className="listen-title">{listenUI.phase === 'rec' ? '🎧 Ouvindo a música…' : '✨ A IA tá analisando…'}</div>
             <div className="listen-sub">{listenUI.phase === 'rec'
               ? `Aponta o celular pra caixa de som — ${listenUI.left}s`
               : 'Só um instante…'}</div>
@@ -1656,11 +1657,11 @@ export default function Party() {
 
       {view === 'photos' ? (
         <div className="photos-grid">
-          {photos.length === 0 && <p className="empty">Nenhuma foto ainda — seja o primeiro a postar 📸</p>}
+          {photos.length === 0 && <p className="empty">Nenhuma foto ainda — registra o primeiro momento 📸</p>}
           {photos.map(m => (
             <a key={m.id} href={m.body} target="_blank" rel="noreferrer"
               onClick={ev => { ev.preventDefault(); openExternal(m.body); }}>
-              <img src={m.body} alt="foto da festa" loading="lazy" />
+              <img src={m.body} alt="foto do rolê" loading="lazy" />
             </a>
           ))}
         </div>
@@ -1668,7 +1669,7 @@ export default function Party() {
       <div className="chat">
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
-            <p>Chat quieto ainda...</p>
+            <p>O chat tá em silêncio...</p>
             <p className="hint">Manda um "cheguei", fala do som, da galera...</p>
           </div>
         )}
@@ -1814,7 +1815,7 @@ export default function Party() {
                   {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
                 </span>}
                 {isPhoto
-                  ? <img className="msg-img" src={m.body} alt="foto da festa" loading="lazy" />
+                  ? <img className="msg-img" src={m.body} alt="foto do rolê" loading="lazy" />
                   : <>
                       {m.kind === 'reply' && m.ref_id && (() => {
                         const target = messages.find(x => x.id === m.ref_id);
@@ -1864,7 +1865,7 @@ export default function Party() {
 
       {tooFar && (
         <div className="chat-notice geo">
-          📍 Você tá a {(distance / 1000).toFixed(1)} km dessa festa — o chat tá liberado mesmo de longe
+          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — o chat tá liberado mesmo de longe
         </div>
       )}
       {chatLocked && (
@@ -1893,7 +1894,7 @@ export default function Party() {
       )}
       {!canPost && !tooFar && (
         <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}>
-          <input disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no chat'} />
+          <input disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no rolê'} />
           <button type="submit" className="btn-send" disabled>➤</button>
         </form>
       )}
@@ -1971,7 +1972,7 @@ export default function Party() {
             value={text}
             onChange={e => { setText(e.target.value); onType(); }}
             onFocus={onType}
-            placeholder="Manda energia no chat..."
+            placeholder="Joga a energia no chat..."
             maxLength={500}
           />
           <button type="submit" className="btn-send" disabled={!text.trim()}>➤</button>
@@ -2006,8 +2007,8 @@ export default function Party() {
         <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
           <div className="modal share-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShareOpen(false)}>✕</button>
-            <h2>↗ Compartilhar festa</h2>
-            <p className="hint">Manda o link pra galera entrar junto</p>
+            <h2>↗ Compartilhar rolê</h2>
+            <p className="hint">Manda o link pra galera entrar junto no rolê</p>
             <div className="share-grid">
               <button className="share-app wa" onClick={() => shareTo('whatsapp')}>
                 <span className="share-ico">💬</span>WhatsApp
@@ -2053,7 +2054,7 @@ export default function Party() {
             <p className="hint">
               {personMenu.photo_url && user?.is_anon
                 ? '📸 Essa pessoa tem foto — cria uma conta pra ver'
-                : 'Participante da festa'}
+                : 'No rolê'}
             </p>
             {youHere && (
               <div className="confirm-actions">
@@ -2065,7 +2066,7 @@ export default function Party() {
                 </button>
               </div>
             )}
-            {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá na festa</p>}
+            {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
           </div>
         </div>
       )}

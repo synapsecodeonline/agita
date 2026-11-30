@@ -300,7 +300,7 @@ const aiPromptLast = new Map();
 const aiPromptHistory = new Map(); // party_id -> frases já usadas (dedup)
 app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   // throttle: 1 chamada a cada 8s por usuário
   const now = Date.now();
   if (now - (aiPromptLast.get(req.user.id) || 0) < 8000) return res.json({ prompt: null });
@@ -314,9 +314,9 @@ app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const styles = tallyStyles(party.style_votes);
   const hist = aiPromptHistory.get(party.id) || [];
   const recent = hist.slice(-15);
-  const sys = 'Você escreve prompts de quebra-gelo para o chat de festas de música eletrônica no app Agita (Brasil, público 22-38). Estilo: sério, elegante e espirituoso — como um DJ veterano fazendo uma pergunta de pista, nada brega, nada de meme forçado, nada de "kkk". Português brasileiro com vocabulário real da cena (grave, pista, drop, set, b2b, lineup, after). Tom adulto e provocante com classe: pode insinuar tensão e paquera ("quem tá afim de algo mais que música?"), NUNCA explícito/vulgar. Perguntas devem ser respondíveis por qualquer pessoa da festa e fazer sentido no contexto: o set/DJ tocando, a estrutura (pista, drinks, som), a galera, ou o clima do rolê. 1 frase só, máximo 100 caracteres, no máximo 1 emoji, cada frase ÚNICA — varie ângulo e vocabulário a cada resposta.';
-  const base = `Contexto da festa: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}, tocando agora: ${party.now_playing || 'não informado'}.`;
-  const avoid = recent.length ? ` Frases JÁ USADAS nesta festa — NÃO repita nem faça variações delas: ${recent.join(' | ')}.` : '';
+  const sys = 'Você escreve prompts de quebra-gelo para o chat de rolês de música eletrônica no app Agita (Brasil — feito em Brasília/DF, público 22-38). Estilo: inteligente, elegante e espirituoso — como um DJ veterano puxando assunto com classe, nada brega, nada de meme forçado, nada de "kkk". Português brasileiro com vocabulário real da cena eletrônica (grave, drop, set, b2b, lineup, after, open air, dance) e tempero de Brasília/DF quando natural ("candango", "tá ligado", "suave", "da hora", "brabo", "manda ver", "trem", "doideira") — sem forçar. O evento é SEMPRE "rolê" — nunca "festa", "festança" ou "pista". Tom adulto e provocante com classe: pode insinuar tensão e paquera, NUNCA explícito/vulgar. Perguntas devem ser respondíveis por qualquer pessoa do rolê e fazer sentido no contexto: o set/DJ tocando, a estrutura do rolê, a galera, ou o clima da noite. 1 frase só, máximo 100 caracteres, no máximo 1 emoji, cada frase ÚNICA — varie ângulo e vocabulário a cada resposta.';
+  const base = `Contexto do rolê: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}, tocando agora: ${party.now_playing || 'não informado'}.`;
+  const avoid = recent.length ? ` Frases JÁ USADAS neste rolê — NÃO repita nem faça variações delas: ${recent.join(' | ')}.` : '';
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
     let clean = '';
@@ -664,14 +664,14 @@ app.post('/api/checkin', auth, async (req, res) => {
   if (!hasCoords && !party_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
-    return res.status(403).json({ error: 'Festa secreta é recurso premium', premium: true });
+    return res.status(403).json({ error: 'Rolê secreto é recurso premium', premium: true });
 
   let party;
   if (party_id) {
     party = db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
-    if (!party) return res.status(404).json({ error: 'festa não existe' });
+    if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
     if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200)
-      return res.status(400).json({ error: 'longe demais da festa' });
+      return res.status(400).json({ error: 'longe demais desse rolê' });
   } else {
     // acha festa próxima ou cria uma nova
     // auto-join só em ponto praticamente igual (<=200m) — antes era
@@ -716,7 +716,7 @@ app.post('/api/checkin', auth, async (req, res) => {
       party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
       // festa nova = chat iniciado → push pra todo mundo (secreta nunca notifica)
-      if (!isPrivate) sendPushToAll('🎉 Nova festa no Agita!', partyName_, '/festa/' + id);
+      if (!isPrivate) sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
     }
   }
 
@@ -730,7 +730,7 @@ app.post('/api/checkin', auth, async (req, res) => {
     VALUES (?,?,?,?,datetime('now'),?)
     ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, install_id=excluded.install_id
   `).run(req.user.id, party.id, effLat, effLng, install_id || null);
-  if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou na festa`);
+  if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou no rolê`);
 
   const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
   refreshMediator(party.id, io);
@@ -855,7 +855,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
 // ---------- salvar chat (bookmark pessoal) ----------
 app.post('/api/parties/:id/save', auth, (req, res) => {
   const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const ex = db.prepare('SELECT 1 FROM saved_chats WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
   if (ex) {
     db.prepare('DELETE FROM saved_chats WHERE user_id=? AND party_id=?').run(req.user.id, party.id);
@@ -880,7 +880,7 @@ app.get('/api/me/saved', auth, (req, res) => {
 // ---------- mediador (dinâmico: primeiro logado presente) ----------
 function requireMediator(req, res) {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) { res.status(404).json({ error: 'festa não existe' }); return null; }
+  if (!party) { res.status(404).json({ error: 'esse rolê não existe mais' }); return null; }
   if (party.mediator_id !== req.user.id) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
   return party;
 }
@@ -896,11 +896,11 @@ app.post('/api/parties/:id/end', auth, (req, res) => {
       p.peak_users,
       (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id),
       (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id AND m.kind='photo'),
-      'Festa encerrada pelo mediador.'
+      'O mediador encerrou o rolê.'
     FROM parties p WHERE p.id = ?
   `).run(party.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `🏁 ${req.user.display_name} encerrou a festa — valeu por agitar!`);
+    .run(party.id, req.user.id, `🏁 ${req.user.display_name} fechou o rolê — valeu por agitar!`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.emit('party:state', { id: party.id, status: 'ENDED' });
@@ -915,7 +915,7 @@ app.post('/api/parties/:id/name', auth, (req, res) => {
   if (!name) return res.status(400).json({ error: 'nome vazio' });
   db.prepare('UPDATE parties SET name = ? WHERE id = ?').run(name, party.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `✏️ Festa renomeada pra "${name}"`);
+    .run(party.id, req.user.id, `✏️ Rolê renomeado pra "${name}"`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   broadcastParty(party.id);
@@ -956,7 +956,7 @@ app.post('/api/parties/:id/lock', auth, (req, res) => {
 app.post('/api/parties/:id/style', auth, (req, res) => {
   const { style } = req.body || {};
   const party = db.prepare('SELECT id, style_votes FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (style !== null && style !== undefined && !STYLES.includes(style))
     return res.status(400).json({ error: 'estilo inválido' });
   let votes = {};
@@ -982,8 +982,8 @@ function ffmpegWav(input) {
 app.post('/api/parties/:id/recognize', auth, async (req, res) => {
   console.log('[recognize] hit', req.user?.id?.slice(0, 8), 'party', String(req.params.id).slice(0, 8));
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'presença necessária' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   if (!process.env.GEMINI_API_KEY) return res.json({ track: null, error: 'ia indisponível' });
   const now = Date.now();
   if (now - (recognizeLast.get(req.user.id) || 0) < 30_000) return res.status(429).json({ error: 'espera um pouco antes de ouvir de novo' });
@@ -1014,7 +1014,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
         body: JSON.stringify({
           contents: [{ parts: [
             { inline_data: { mime_type: sendMime, data: audioB64 } },
-            { text: 'Este é um trecho de áudio gravado dentro de uma festa de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
+            { text: 'Este é um trecho de áudio gravado dentro de um rolê de música eletrônica, possivelmente com barulho e gente falando. Identifique a música que está tocando. Se houver música, responda APENAS no formato "Artista - Título" com o palpite mais provável, mesmo com pouca confiança. Se realmente não houver música reconhecível, responda exatamente UNKNOWN.' }
           ]}],
           generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
         }),
@@ -1049,7 +1049,7 @@ app.post('/api/parties/:id/recognize', auth, async (req, res) => {
 app.post('/api/parties/:id/now-playing', auth, (req, res) => {
   // no estúdio qualquer um presente pode marcar o som — é sessão colaborativa
   let party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.party_type !== 'estudio') {
     party = requireMediator(req, res);
     if (!party) return;
@@ -1068,7 +1068,7 @@ app.post('/api/parties/:id/now-playing', auth, (req, res) => {
 
 app.post('/api/parties/:id/leave', auth, (req, res) => {
   const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
   refreshMediator(party.id, io);
   if (r.changes) io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
@@ -1096,7 +1096,7 @@ app.delete('/api/parties/:id/messages/:mid', auth, (req, res) => {
 
 app.post('/api/parties/:id/flag', auth, (req, res) => {
   const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   db.prepare('UPDATE parties SET flag_count = flag_count + 1 WHERE id = ?').run(party.id);
   res.json({ ok: true });
 });
@@ -1118,7 +1118,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   const maxLen = kind === 'photo' ? 4_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
   if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
   // chat de longe: sem presença verificada (check-in + posição no raio)
@@ -1129,7 +1129,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   const present = isHere(req.user.id, party, msgCoords);
   const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
   if (!present && !FAR_OK.includes(kind))
-    return res.status(403).json({ error: '📍 Isso só quem tá na festa pode mandar', presence: true });
+    return res.status(403).json({ error: '📍 Isso é só pra quem tá no rolê', presence: true });
   // modo anônimo: recursos limitados — sem foto nem ponto de encontro
   if (req.user.is_anon && ['photo', 'meetup', 'voice'].includes(kind))
     return res.status(403).json({ error: 'Modo anônimo: cria uma conta pra fotos, áudio e ponto de encontro', login: true });
@@ -1205,11 +1205,11 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
 // ---------- live (1 transmissor por vez) ----------
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const { lat, lng } = req.body || {};
   const coords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
   if (!isHere(req.user.id, party, coords))
-    return res.status(403).json({ error: '📍 Transmitir ao vivo só pra quem tá na festa', presence: true });
+    return res.status(403).json({ error: '📍 Transmitir ao vivo só pra quem tá no rolê', presence: true });
   const liveFresh = party.live_started &&
     (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
   if (liveFresh && party.live_by && party.live_by !== req.user.id)
@@ -1217,7 +1217,7 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
   db.prepare(`UPDATE parties SET live_by=?, live_started=datetime('now'), live_frame=NULL WHERE id=?`)
     .run(req.user.id, party.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `📡 ${req.user.display_name} entrou AO VIVO`);
+    .run(party.id, req.user.id, `📡 ${req.user.display_name} entrou ao vivo`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: req.user.id, live_started: new Date().toISOString() });
@@ -1226,11 +1226,11 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
 
 app.post('/api/parties/:id/live/stop', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
   db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do AO VIVO`);
+    .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do ao vivo`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
@@ -1241,7 +1241,7 @@ const lastFrameAt = new Map();
 app.post('/api/parties/:id/live/frame', auth, (req, res) => {
   const { data } = req.body || {};
   const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
   if (typeof data !== 'string' || data.length > 800_000 || !data.startsWith('data:image'))
     return res.status(400).json({ error: 'frame inválido' });
@@ -1273,14 +1273,14 @@ function reqUser(u) {
 
 app.post('/api/parties/:id/confirm', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
-  if (!party) return res.status(404).json({ error: 'festa não existe' });
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const targetId = String(req.body?.target_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
   // requester precisa tá na festa (check-in + posição no raio)
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'confirma presença primeiro' });
+  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'confirma presença no rolê primeiro' });
   // target precisa tá na festa
   const target = db.prepare(`SELECT u.id, u.display_name, u.is_anon, u.avatar FROM users u WHERE u.id=?`).get(targetId);
-  if (!target || !isHere(targetId, party)) return res.status(404).json({ error: 'pessoa não tá na festa' });
+  if (!target || !isHere(targetId, party)) return res.status(404).json({ error: 'essa pessoa não tá no rolê' });
   const dup = db.prepare(`SELECT id FROM confirm_requests WHERE party_id=? AND requester_id=? AND target_id=? AND status='pending'`).get(party.id, req.user.id, targetId);
   if (dup) return res.status(409).json({ error: 'pedido já enviado' });
   const id = uuid();
@@ -1574,7 +1574,7 @@ io.on('connection', (socket) => {
     `).run(socket.data.user.id, party_id, lat, lng, install_id || null);
     if (!had && !isQuietJoin(socket.data.user.id)) {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
-      postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou na festa`);
+      postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);
     }
     notifyNearby(party_id, socket.data.user.id, lat, lng, io);
   });
@@ -1628,20 +1628,20 @@ function notifyNearby(party_id, user_id, lat, lng, io) {
 // ---------- enquetes automáticas: surgem de vez em quando nas festas ativas ----------
 const AUTO_POLLS = [
   { q: '🔥 Se o grave pudesse falar, o que ele diria agora?', options: ['"não para"', '"sobe"', '"é sexta"', '"respeita"'] },
-  { q: '😏 Quem aqui tá afim de algo mais que só música hoje?', options: ['Eu 🙋', 'Só a pista', 'Depende do drop', 'Shhh'] },
-  { q: '🥂 Drink da noite: o que tá salvando a pista?', options: ['Agua (responsável)', 'Cerva', 'Destilado', 'Energy drink kkk'] },
+  { q: '😏 Quem aqui veio pelo som — e ficou pela companhia?', options: ['Eu 🙋', 'Só a música', 'Depende do drop', 'Modo low profile'] },
+  { q: '🥂 O que tá segurando a noite — drink ou água?', options: ['Drink', 'Água (responsável)', 'Os dois', 'Só o grave'] },
   { q: '🎧 Qual faixa do set tá na cabeça de todo mundo?', options: ['A que abriu', 'O drop do meio', 'A próxima', 'Sei lá, tô fora 😵'] },
-  { q: '👀 Quem já foi pego no cantinho da pista hoje?', options: ['Eu 😏', 'Vi acontecer', 'Só dancei', 'Pista lotada'] },
-  { q: '💋 Crush na pista: aponta o mais bonito/bonita agora', options: ['Eu mesmo(a)', 'Tem vários', 'Tô focado(a) na música', 'Não reparei'] },
+  { q: '👀 Quem já foi pego dançando sozinho hoje?', options: ['Eu 😏', 'Vi acontecer', 'Só observei', 'A roda tava cheia'] },
+  { q: '💋 Olha de soslaio: quem tá merecendo uma atenção agora?', options: ['Eu mesmo(a)', 'Tem vários', 'Tô focado(a) na música', 'Não reparei'] },
   { q: '🚽 Banheiro: zona de guerra ou tranquilo?', options: ['Guerra total', 'Deu sorte', 'Nem fui ainda', 'Fila eterna'] },
-  { q: '🌡️ A pista tá quente ou congelando?', options: ['Pegando fogo 🔥', 'Morna', 'Fria demais', 'Perfeita'] },
+  { q: '🌡️ O rolê tá quente ou já esfriou?', options: ['Pegando fogo 🔥', 'Morno', 'Frio demais', 'Perfeito'] },
   { q: '🍾 Champanhe ou cerveja? Escolhe seu veneno', options: ['Champanhe 🥂', 'Cerva gelada', 'Os dois', 'Só água'] },
-  { q: '🕺 Quem já arrumou par pra dançar hoje? Conta como foi', options: ['Eu!', 'Quase', 'Só observei', 'Pista dominada'] },
+  { q: '🕺 Quem já arrumou par pra dançar hoje? Conta como foi', options: ['Eu!', 'Quase', 'Só observei', 'A roda dominada'] },
   { q: '🎚️ Volume: no talo ou no ponto?', options: ['No talo 🔊', 'No ponto', 'Quero mais grave', 'Tá bom assim'] },
-  { q: '💧 Água check: quem hidratou hoje?', options: ['Eu 💪', 'Vou agora', 'Esqueci kk', 'Suco conta?'] },
-  { q: '😈 Maior fria da noite até agora?', options: ['Tropecei na pista', 'Chorei no drop', 'Perdi o grupo', 'Nenhuma, tá perfeito'] },
+  { q: '💧 Água check: quem hidratou hoje?', options: ['Eu 💪', 'Vou agora', 'Esqueci', 'Suco conta?'] },
+  { q: '😈 Maior fria da noite até agora?', options: ['Tropecei na roda', 'Chorei no drop', 'Perdi o grupo', 'Nenhuma, tá perfeito'] },
   { q: '🌙 Plano pro depois ou só sobrevivência?', options: ['After já', 'Casa amanhã cedo', 'Depende do ânimo', 'Mais uma!'] },
-  { q: '🏆 Melhor momento da noite até agora?', options: ['O drop do DJ', 'A galera inteira', 'Meu crush', 'Ainda vai vir o melhor'] },
+  { q: '🏆 Melhor momento da noite até agora?', options: ['O drop do DJ', 'A roda inteira', 'Meu crush', 'Ainda vai vir o melhor'] },
 ];
 setInterval(() => {
   const live = db.prepare(`SELECT id FROM parties WHERE status='LIVE'`).all();
@@ -1664,7 +1664,7 @@ server.listen(PORT, () => {
   console.log(`🎉 Agita rodando em http://localhost:${PORT}`);
   startEngine(io, (t) => {
     if (t.to === 'LIVE' && !t.party.is_private) {
-      sendPushToAll('🎉 Festa rolando!', `${t.party.name} — ${t.people} pessoas agitando`, `/festa/${t.party.id}`);
+      sendPushToAll('🎧 O rolê acendeu!', `${t.party.name} — ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
     }
   });
 });

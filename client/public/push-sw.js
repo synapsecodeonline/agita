@@ -1,6 +1,6 @@
 // Push notifications handler — carregado dentro do SW gerado pelo Workbox
 self.addEventListener('push', (event) => {
-  let data = { title: 'Agita 🎉', body: 'Tem festa rolando perto de você!', url: '/' };
+  let data = { title: 'Agita 🎉', body: 'Tem rolê rolando perto de você!', url: '/' };
   try { data = { ...data, ...event.data.json() }; } catch (e) {}
   event.waitUntil(
     self.registration.showNotification(data.title, {

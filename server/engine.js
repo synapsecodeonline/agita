@@ -34,7 +34,7 @@ const q = {
       p.peak_users,
       (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id),
       0,
-      'Festa rolou por ' || CAST((julianday(COALESCE(p.ended_at, datetime('now'))) - julianday(p.live_since)) * 24 * 60 AS INTEGER) || ' min com pico de ' || p.peak_users || ' pessoas.'
+      'O rolê durou ' || CAST((julianday(COALESCE(p.ended_at, datetime('now'))) - julianday(p.live_since)) * 24 * 60 AS INTEGER) || ' min com pico de ' || p.peak_users || ' pessoas.'
     FROM parties p WHERE p.id = ?
   `),
 };
@@ -62,7 +62,7 @@ export function refreshMediator(partyId, io) {
 
   if (!newMed) {
     db.prepare(`UPDATE parties SET mediator_id=NULL, pinned_message_id=NULL, chat_locked=0 WHERE id=?`).run(partyId);
-    sysMsg('😶 O mediador saiu — a festa segue sem mediação');
+    sysMsg('😶 O mediador saiu — o rolê segue sem mediação');
     io?.to('party:' + partyId).emit('party:pin', { party_id: partyId, message: null });
     io?.emit('party:update', { id: partyId, mediator_id: null, chat_locked: 0, limited: true });
   } else {

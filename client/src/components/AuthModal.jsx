@@ -132,7 +132,7 @@ export default function AuthModal({ onClose }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose}>✕</button>
-        <h2>{mode === 'login' ? 'Entrar' : 'Como você aparece na festa'}</h2>
+        <h2>{mode === 'login' ? 'Entrar' : 'Como você aparece no rolê'}</h2>
         <div className="mode-tabs">
           <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Entrar</button>
           <button className={mode === 'profile' ? 'active' : ''} onClick={() => setMode('profile')}>Apelido</button>
@@ -202,7 +202,7 @@ export default function AuthModal({ onClose }) {
               <p className="hint">Login social indisponível no momento — usa o modo anônimo por enquanto 🎭</p>
             )}
             {error && <p className="error">{error}</p>}
-            <p className="hint">Sem senha, sem cadastro — é só tocar e entrar. Anônimo também participa de tudo.</p>
+            <p className="hint">Sem senha, sem cadastro — toca e entra. Anônimo também curte o rolê inteiro.</p>
             </>)}
           </div>
         )}

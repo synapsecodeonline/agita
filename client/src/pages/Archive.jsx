@@ -27,8 +27,8 @@ export default function Archive() {
 
   return (
     <div className="archive">
-      <h1>Arquivo de festas</h1>
-      <p className="hint">Cada festa vira memória pra sempre — como foi a noite, quantas pessoas, quanto durou.</p>
+      <h1>Arquivo de rolês</h1>
+      <p className="hint">Toda noite que passou fica guardada aqui — quem foi, quanto durou, como terminou.</p>
 
       {saved.length > 0 && (
         <>
@@ -36,7 +36,7 @@ export default function Archive() {
           {saved.map(p => card(p,
             TYPE_ICONS[p.party_type] || '💾',
             [
-              p.status === 'LIVE' ? '● rolando agora' : p.status === 'CANDIDATE' ? 'começando' : p.status === 'COOLING' ? 'esfriando' : 'encerrada',
+              p.status === 'LIVE' ? 'ao vivo' : p.status === 'CANDIDATE' ? 'acendendo' : p.status === 'COOLING' ? 'esfriando' : 'encerrado',
               p.msg_count ? `${p.msg_count} msgs` : null,
               `salvo ${new Date(p.saved_at + 'Z').toLocaleDateString('pt-BR')}`,
             ].filter(Boolean).join(' · ')
@@ -45,7 +45,7 @@ export default function Archive() {
       )}
 
       <h2 className="archive-sub">Histórico público</h2>
-      {parties.length === 0 && saved.length === 0 && <p className="empty">Nenhuma festa arquivada ainda. A primeira história tá por vir ✨</p>}
+      {parties.length === 0 && saved.length === 0 && <p className="empty">Nenhum rolê arquivado ainda. A primeira história tá por vir ✨</p>}
       {parties.map(p => card(p, '◷',
         [
           p.ended_at ? new Date(p.ended_at + 'Z').toLocaleDateString('pt-BR') : '',
