@@ -244,6 +244,11 @@ ADMIN_TOKEN · PUBLIC_URL
     Mudanças de JS não exigem reinstalar; só nativo sim (foi o caso do
     AgitaMessagingService — APK novo já gerado).
   - Diagnóstico: POST /api/push/fcm-log grava eventos no log do container.
+- **AgitaApplication limpa o cache do WebView a cada boot** — nunca servir
+  UI velha de cache. Ao gerar APK SEMPRE rodar
+  `C:\Users\tisom\build-apk-full.ps1` (vite build → cap sync → gradle →
+  copia p/ client/Agita.apk e ~/Agita.apk → docker rebuild) e conferir o
+  MD5 do /Agita.apk servido vs o build.
 
 ## Premium — features implementadas
 
