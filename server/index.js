@@ -1665,8 +1665,8 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
       customer_email: req.user.email || undefined,
       client_reference_id: req.user.id,
       subscription_data: { metadata: { user_id: req.user.id } },
-      success_url: base + '/premium?sub=ok',
-      cancel_url: base + '/premium?sub=cancel',
+      success_url: base + '/billing/return?sub=ok',
+      cancel_url: base + '/billing/return?sub=cancel',
       locale: 'pt-BR',
     });
     res.json({ url: session.url });
@@ -1798,6 +1798,21 @@ if (isPopup && token) {
     location.href = next;
   }, 1200);
 }
+</script></body></html>`);
+});
+
+// retorno do checkout Stripe: tenta abrir o app via deep link agita://;
+// se não tiver app (web desktop), cai na tela /premium depois de 2.5s
+app.get('/billing/return', (req, res) => {
+  const sub = req.query.sub === 'ok' ? 'ok' : 'cancel';
+  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita</title>
+<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a{color:#ff8a5f}</style></head>
+<body><h2>${sub === 'ok' ? '✅ Pagamento confirmado!' : 'Pagamento cancelado'}</h2>
+<p>Voltando pro app…</p>
+<p style="margin-top:30px"><a href="agita://premium?sub=${sub}">Abrir no Agita</a></p>
+<script>
+  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 2500);
+  location.href='agita://premium?sub=${sub}';
 </script></body></html>`);
 });
 

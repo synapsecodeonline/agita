@@ -176,9 +176,14 @@ export default function App() {
         listener = App.addListener('appUrlOpen', ({ url }) => {
           try {
             const u = new URL(url);
-            // App Link https (link do rolê, retorno do pagamento): abre a rota direto no app
+            // App Link https (link do rolê): abre a rota direto no app
             if (u.protocol === 'https:' && u.host.includes('ngrok')) {
               navigate(u.pathname + u.search, { replace: true });
+              return;
+            }
+            // retorno do pagamento: agita://premium?sub=ok
+            if (u.protocol === 'agita:' && u.host === 'premium') {
+              navigate('/premium' + u.search, { replace: true });
               return;
             }
             handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
@@ -190,6 +195,10 @@ export default function App() {
               const u = new URL(url);
               if (u.protocol === 'https:' && u.host.includes('ngrok')) {
                 navigate(u.pathname + u.search, { replace: true });
+                return;
+              }
+              if (u.protocol === 'agita:' && u.host === 'premium') {
+                navigate('/premium' + u.search, { replace: true });
                 return;
               }
               if (url?.startsWith('agita://')) {

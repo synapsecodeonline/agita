@@ -31,6 +31,14 @@
                 <data android:scheme="agita" android:host="auth" />
             </intent-filter>
 
+            <!-- retorno do pagamento: agita://premium?sub=ok -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="agita" android:host="premium" />
+            </intent-filter>
+
             <!-- App Links verificados: links https do app abrem direto no Agita
                  (requer /.well-known/assetlinks.json no servidor) -->
             <intent-filter android:autoVerify="true">
