@@ -223,21 +223,46 @@ ADMIN_TOKEN · PUBLIC_URL
 
 ## Push / Notificações (estado final)
 
-- Desktop/PWA: web push (VAPID) → notificação do Chrome. Serviço: push_subs + /api/push/subscribe.
-- APK Android: FCM nativo via @capacitor/push-notifications → aparece como app "Agita".
-  - Token em fcm_tokens (POST /api/push/fcm); envio via firebase-admin (sendFcmToAll dentro de sendPushToAll).
-  - Credenciais: FIREBASE_SERVICE_ACCOUNT_JSON no .env; google-services.json em client/android/app/.
-  - Canal 'agita' é criado no boot (initFcmPush) — sem ele o Android descarta o push.
-  - App em foreground: pushNotificationReceived → converte em LocalNotification (FCM não mostra sozinho).
-  - Permissão de notificação é pedida DEPOIS da de localização, em sequência
-    rígida: App.jsx dispara SÓ localização → Home.jsx confirma por polling
-    (a promessa do plugin pode nunca resolver no cold boot) → pede notificação
-    → liga GPS. Pedidos simultâneos = Android mostra só um diálogo.
-    GPS usa navigator.geolocation + retry a cada 6s (plugin nativo travava
-    no primeiro boot — foi revertido)
-  - **APK NÃO registra service worker** (main.jsx detecta
-    Capacitor.isNativePlatform e desregistra todos): o WebView servia o
-    precache velho do sw.js e o app abria sempre a versão antiga. Push no
-    APK vai por FCM, não precisa de SW. Browser/PWA continua com SW normal
-  - Diagnóstico: POST /api/push/fcm-log grava eventos do app no log do container.
-- APK carrega UI do servidor (server.url) — mudanças de JS não exigem reinstalar; só plugin/nativo sim.
+- **Navegador: ZERO push.** Web push/VAPID removido — eventos aparecem só
+  como mensagem dentro do app (toast/banner). Sem subscribe, sem SW de push.
+- APK Android: FCM nativo via **serviço próprio `AgitaMessagingService`**
+  (não o do plugin) — payload é DATA-ONLY (sem bloco `notification`) pra
+  forçar `onMessageReceived`, que monta a notificação com botões de ação.
+  - Confirmação de encontro: notificação na barra com "✅ Confirmo" /
+    "❌ Não confirmo" — `ConfirmActionReceiver` chama
+    `POST /api/push/confirm-action` (sem login; token HMAC
+    `actionToken(reqId,userId)` no campo `action_token` do payload).
+  - Toque na notif abre o app via deep-link `agita://` (MainActivity
+    onNewIntent → App.jsx escuta e navega).
+  - Token em fcm_tokens (POST /api/push/fcm); envio via firebase-admin
+    (sendFcmToUser/sendFcmToAll). Credenciais: FIREBASE_SERVICE_ACCOUNT_JSON
+    no .env; google-services.json em client/android/app/.
+  - Canal 'agita' criado no serviço nativo; foreground → LocalNotifications.
+  - Permissão de notificação pedida DEPOIS da de localização, em sequência
+    rígida (polling no Home.jsx) → GPS via navigator.geolocation + retry.
+  - **APK NÃO registra service worker** — WebView servia precache velho.
+    Mudanças de JS não exigem reinstalar; só nativo sim (foi o caso do
+    AgitaMessagingService — APK novo já gerado).
+  - Diagnóstico: POST /api/push/fcm-log grava eventos no log do container.
+
+## Premium — features implementadas
+
+- 😘 Quem te paquerou: free vê contagem, premium vê lista + responde
+  (`GET /api/parties/:id/flirts`, modal 😘 na tab bar)
+- 🛻 Carona: `rides` table + `GET/POST /api/parties/:id/rides` +
+  `/rides/:rid/close` — premium-only, isHere; 1 open ride por usuário
+- 📊 Estatísticas da noite: `/api/archive` retorna `stats` (peak,
+  duration_min, messages, photos, people, peak_hour, top_styles) só pra
+  premium — card `.night-stats` em Encerradas, 🔒 pro free
+- 👥 Co-mediadores: `party_cmods` table; mediador principal (premium)
+  convida/remove quem tá no rolê — `isModerator()` = mediador OU comod,
+  cobre rename/lock/end/cover; UI "👥 Mídia & filtro" no menu da engrenagem
+- 🚫 Filtro do chat: `parties.banned_words` (JSON); mediador premium bane
+  termos via `POST /api/parties/:id/banned-words`; msgs text/reply/flirt/
+  poll com palavra banida → 400
+- 📸 Fotos: chat 1600px@0.85, capa 1600px@0.85 (era 1000/1200 @0.7) —
+  todos, não é premium
+- Removidos: "ouvir/identificar música", "marcar o que tá tocando",
+  "chats salvos" (tabela saved_chats + endpoints + seção Arquivo)
+- Aba Arquivo → **Encerradas**: só rolês encerrados onde o usuário tem
+  check-in; Home lista só status ativos
