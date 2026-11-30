@@ -1192,9 +1192,15 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     if (finalKind === 'flirt') {
       try {
         const f = JSON.parse(finalBody);
-        sendFcmToUser(f.t, {
+        // paquera de free é anônima: push não pode entregar nome nem texto
+        const tgt = db.prepare('SELECT is_premium FROM users WHERE id=?').get(f.t);
+        sendFcmToUser(f.t, tgt?.is_premium ? {
           title: '😘 Paquera!',
           body: `${req.user.display_name}: “${String(f.line || '').slice(0, 80)}”`,
+          url
+        } : {
+          title: '😘 Paquera!',
+          body: 'Alguém te mandou uma cantada! Seja Premium pra ver quem foi 💌',
           url
         }).catch(() => {});
       } catch {}
@@ -1300,6 +1306,13 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
   if (direction === 'request' && !req.user.is_premium)
     return res.status(403).json({ error: 'Pedir carona é recurso premium', premium: true });
   const note = String(req.body?.note || '').trim().slice(0, 140);
+  // quem tem carona combinada não pode postar oferta nem pedido — desfaz o combinado antes
+  const hasCombo = db.prepare(`
+    SELECT c.id FROM ride_calls c JOIN rides r ON r.id=c.ride_id
+    WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
+  `).get(party.id, req.user.id, req.user.id);
+  if (hasCombo)
+    return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra oferecer de novo', combined: true });
   // 1 carona aberta por pessoa por rolê — repostar cancela a anterior
   // e a mensagem antiga no chat é marcada como cancelada (nada de info velha)
   const olds = db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`)
@@ -1346,6 +1359,13 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   // só premium chama — qualquer premium pode chamar uma oferta direto
   if (!req.user.is_premium)
     return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
+  // quem já tem carona combinada não chama outra — desfaz o combinado antes
+  const hasCombo = db.prepare(`
+    SELECT c.id FROM ride_calls c JOIN rides r ON r.id=c.ride_id
+    WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
+  `).get(party.id, req.user.id, req.user.id);
+  if (hasCombo)
+    return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra chamar de novo', combined: true });
   const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
@@ -1421,6 +1441,41 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
     url: '/festa/' + party.id
   }).catch(() => {});
   res.json({ ok: true, accepted: accept });
+});
+
+// "Desfazer combinado": rollback lógico — some o post de carona dos dois lados,
+// cancela a chamada e libera os dois. Mensagens antigas do chat ficam.
+app.post('/api/parties/:id/rides/uncombine', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  const call = db.prepare(`
+    SELECT c.id, c.ride_id, c.caller_id, r.user_id AS owner_id
+    FROM ride_calls c JOIN rides r ON r.id = c.ride_id
+    WHERE r.party_id = ? AND c.status = 'accepted' AND (c.caller_id = ? OR r.user_id = ?)
+  `).get(party.id, req.user.id, req.user.id);
+  if (!call) return res.status(404).json({ error: 'não tem carona combinada' });
+  const caller = db.prepare('SELECT display_name FROM users WHERE id=?').get(call.caller_id);
+  const owner = db.prepare('SELECT display_name FROM users WHERE id=?').get(call.owner_id);
+  // cancela a oferta (ride dona da chamada) marcando a msg do chat
+  const offerRide = db.prepare('SELECT msg_id FROM rides WHERE id=?').get(call.ride_id);
+  db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(call.ride_id);
+  if (offerRide?.msg_id)
+    db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(offerRide.msg_id);
+  // cancela o pedido do chamador nesse rolê, se existir
+  const reqRide = db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`).get(party.id, call.caller_id);
+  if (reqRide) {
+    db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(reqRide.id);
+    if (reqRide.msg_id)
+      db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(reqRide.msg_id);
+  }
+  db.prepare(`UPDATE ride_calls SET status='cancelled' WHERE id=?`).run(call.id);
+  // aviso no chat
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, req.user.id, `🛻 ${caller.display_name} e ${owner.display_name} desfizeram a combinação de carona`);
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+  emitRides(party.id);
+  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
 });
 
 // ---------- live (1 transmissor por vez) ----------

@@ -304,6 +304,10 @@ export default function Party() {
   const [personMenu, setPersonMenu] = useState(null);
   const [flirtFor, setFlirtFor] = useState(null);
   const [flirtText, setFlirtText] = useState('');
+  const [meetupDraft, setMeetupDraft] = useState(false);
+  const [meetupLabel, setMeetupLabel] = useState('');
+  const [rideDraft, setRideDraft] = useState(null);
+  const [rideNote, setRideNote] = useState('');
   const [partyTypes, setPartyTypes] = useState({});
   const [showTypeInfo, setShowTypeInfo] = useState(false);
   const [incomingConfirm, setIncomingConfirm] = useState(null);
@@ -830,11 +834,15 @@ export default function Party() {
   }
   function sendMeetup() {
     if (!pos) return flash('📍 Ativa a localização pra marcar o ponto de encontro');
-    const label = prompt('Nome do lugar + referência (ex: portão azul, perto do palco, camping 3)', 'Ponto de encontro');
-    if (label === null) return;
+    setMeetupLabel(''); setMeetupDraft(d => !d);
+  }
+  function submitMeetup() {
+    if (!pos) return;
+    const label = meetupLabel.trim() || 'Ponto de encontro';
+    setMeetupDraft(false);
     api('/parties/' + id + '/messages', {
       method: 'POST',
-      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label: label || '' }), ...geoFields() })
+      body: JSON.stringify({ kind: 'meetup', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, label }), ...geoFields() })
     }).then(r => {
       if (r.ok && r.data?.message) {
         setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
@@ -902,13 +910,11 @@ export default function Party() {
     }).catch(() => {});
   }
 
-  async function postRide(direction) {
-    const note = prompt(direction === 'offer' ? 'Onde você pode deixar? (ex: Plano Piloto, Saída Sul)' : 'Pra onde você precisa? (opcional)', '');
-    if (note === null) return;
+  async function postRide(direction, note) {
     const res = await api('/parties/' + id + '/rides', {
-      method: 'POST', body: JSON.stringify({ direction, note })
+      method: 'POST', body: JSON.stringify({ direction, note: (note || '').trim() })
     });
-    if (res.ok) { setRides(res.data.rides || []); flash(direction === 'offer' ? '🛻 Carona publicada!' : '🛻 Pedido de carona no ar!'); }
+    if (res.ok) { setRides(res.data.rides || []); setRideDraft(null); setRideNote(''); flash(direction === 'offer' ? '🛻 Carona publicada!' : '🛻 Pedido de carona no ar!'); }
     else if (res.data?.premium) openPremium();
     else flash(res.data?.error || 'Erro');
   }
@@ -948,6 +954,13 @@ export default function Party() {
       method: 'POST', body: JSON.stringify({ status: done ? 'done' : 'cancelled' })
     });
     if (res.ok) setRides(res.data.rides || []);
+    else flash(res.data?.error || 'Erro');
+  }
+
+  // "Desfazer combinado": rollback — some a carona dos dois lados e libera tudo
+  async function uncombineRide() {
+    const res = await api(`/parties/${id}/rides/uncombine`, { method: 'POST', body: '{}' });
+    if (res.ok) { setRides(res.data.rides || []); flash('🛻 Combinação desfeita — carona liberada de novo!'); }
     else flash(res.data?.error || 'Erro');
   }
 
@@ -1501,6 +1514,9 @@ export default function Party() {
   });
   // paquera não aparece no chat — só conta no "😘 Quem te paquerou"
   const visibleMessages = messages.filter(m => m.kind !== 'reaction' && m.kind !== 'flirt');
+  // quem tem carona combinada fica travado: não oferta, não pede, não chama
+  const hasCombined = rides.some(r => (r.calls || []).some(c =>
+    c.status === 'accepted' && (r.user_id === user?.id || c.caller_id === user?.id)));
 
   // chips com contagem das reações — renderiza em TODO tipo de mensagem
   function reactionChips(m) {
@@ -2045,6 +2061,17 @@ export default function Party() {
         </form>
       )}
 
+      {canPost && youHere && meetupDraft && (
+        <form className="poll-form" onSubmit={e => { e.preventDefault(); submitMeetup(); }}>
+          <input className="text-input" value={meetupLabel} onChange={e => setMeetupLabel(e.target.value)}
+            placeholder="Nome do lugar + referência (ex: portão azul, perto do palco)" maxLength={140} autoFocus />
+          <div className="poll-form-actions">
+            <button type="submit" className="btn-mini">📍 Marcar ponto</button>
+            <button type="button" className="btn-mini ghost" onClick={() => setMeetupDraft(false)}>✕</button>
+          </div>
+        </form>
+      )}
+
       {canPost && (
       <form className="chat-input" onSubmit={send}>
         <input
@@ -2216,12 +2243,26 @@ export default function Party() {
             <button className="modal-close" onClick={() => setShowRides(false)}>✕</button>
             <h2>🛻 Carona</h2>
             <p className="hint">Oferece ou pede carona pra quem tá no rolê — a proposta aparece no chat.</p>
+            {rideDraft ? (
+              <form className="poll-form" onSubmit={e => { e.preventDefault(); postRide(rideDraft, rideNote); }}>
+                <input className="text-input" value={rideNote} onChange={e => setRideNote(e.target.value)}
+                  placeholder={rideDraft === 'offer' ? 'Onde você pode deixar? (ex: Plano Piloto, Saída Sul)' : 'Pra onde você precisa? (opcional)'}
+                  maxLength={140} autoFocus />
+                <div className="poll-form-actions">
+                  <button type="submit" className="btn-mini">{rideDraft === 'offer' ? '🚗 Publicar oferta' : '🙋 Publicar pedido'}</button>
+                  <button type="button" className="btn-mini ghost" onClick={() => { setRideDraft(null); setRideNote(''); }}>✕</button>
+                </div>
+              </form>
+            ) : hasCombined ? (
+              <p className="hint">🚗 Você já tem carona combinada — desfaz o combinado no card pra oferecer de novo.</p>
+            ) : (
             <div className="ride-actions">
-              <button className="btn-primary" onClick={() => postRide('offer')}>🚗 Posso dar carona</button>
-              <button className="btn-secondary" onClick={() => user?.is_premium ? postRide('request') : openPremium()}>
+              <button className="btn-primary" onClick={() => { setRideDraft('offer'); setRideNote(''); }}>🚗 Posso dar carona</button>
+              <button className="btn-secondary" onClick={() => user?.is_premium ? (setRideDraft('request'), setRideNote('')) : openPremium()}>
                 🙋 Preciso de carona{!user?.is_premium ? ' 🔒' : ''}
               </button>
             </div>
+            )}
             {rides.length === 0 && <p className="hint rides-empty">Ninguém de carona por aqui ainda.</p>}
             <div className="rides-list">
             {rides.map(r => {
@@ -2246,7 +2287,7 @@ export default function Party() {
                     </span>
                   </div>
                   <div className="ride-btns">
-                    {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
+                    {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && !hasCombined && (
                       user?.is_premium
                         ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
                         : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); openPremium(); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
@@ -2282,6 +2323,9 @@ export default function Party() {
                 )}
                 {acceptedCall && (
                   <button className="btn-primary small ride-combine" onClick={() => combineRide(matchedName)}>📍 Combinar — manda minha localização</button>
+                )}
+                {acceptedCall && (
+                  <button className="btn-secondary small ride-uncombine" onClick={uncombineRide}>↩️ Desfazer combinado</button>
                 )}
               </div>
               );

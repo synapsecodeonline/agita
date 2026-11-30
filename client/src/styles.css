@@ -634,6 +634,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .ride-call-strip .ride-btns { display: flex; gap: 8px; width: 100%; }
 .ride-call-strip .ride-btns button { flex: 1; }
 .ride-combine { width: 100%; margin-top: 10px; }
+.ride-uncombine { width: 100%; margin-top: 6px; opacity: .75; }
 
 .photos-grid {
   flex: 1; min-height: 0; overflow-y: auto;
