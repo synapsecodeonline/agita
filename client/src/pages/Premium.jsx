@@ -47,7 +47,17 @@ export default function Premium() {
   async function subscribe() {
     setLoading(true); setNote('');
     const res = await api('/billing/checkout', { method: 'POST', body: '{}' });
-    if (res.ok && res.data.url) { location.href = res.data.url; return; }
+    if (res.ok && res.data.url) {
+      // no APK abre no navegador do celular — checkout do Stripe fica mais
+      // confiável fora do WebView e volta pro app pelo deep link
+      if (isNative) {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: res.data.url });
+        setLoading(false);
+        return;
+      }
+      location.href = res.data.url; return;
+    }
     setLoading(false);
     setNote(res.data?.error || 'Não consegui abrir o pagamento — tenta de novo');
   }
@@ -56,7 +66,14 @@ export default function Premium() {
     setLoading(true); setNote('');
     const res = await api('/billing/portal', { method: 'POST', body: '{}' });
     setLoading(false);
-    if (res.ok && res.data.url) { location.href = res.data.url; return; }
+    if (res.ok && res.data.url) {
+      if (isNative) {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: res.data.url });
+        return;
+      }
+      location.href = res.data.url; return;
+    }
     setNote(res.data?.error || 'Não consegui abrir o portal de assinatura');
   }
 
@@ -92,15 +109,6 @@ export default function Premium() {
               {loading ? 'Abrindo…' : '💳 Gerenciar assinatura'}
             </button>
             <p className="hint">Cancelar, trocar cartão ou ver faturas — tudo no portal seguro do Stripe.</p>
-          </>
-        ) : isNative ? (
-          // Play Store proíbe pagamento de bem digital fora do Google Play Billing
-          // dentro do app — a assinatura pelo APK volta quando o Billing estiver integrado
-          <>
-            <button className="btn-primary big premium-cta" disabled>
-              Assinatura no app em breve
-            </button>
-            <p className="hint">Por enquanto, o Premium pode ser assinado pelo site no navegador — o app está se adequando às regras da Play Store.</p>
           </>
         ) : (
           <button className="btn-primary big premium-cta" onClick={subscribe} disabled={loading}>
