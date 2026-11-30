@@ -2240,7 +2240,7 @@ export default function Party() {
                 )}
                 {isMine && (
                   <>
-                    <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>
+                    {acceptedCall && <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Feita</button>}
                     <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
                   </>
                 )}
