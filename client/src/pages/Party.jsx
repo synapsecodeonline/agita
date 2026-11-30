@@ -2203,8 +2203,9 @@ export default function Party() {
                 <span className="suitor-info">
                   <b>{r.display_name || 'Alguém'} {r.direction === 'offer' ? 'pode levar' : 'precisa de carona'}</b>
                   {r.note && <small>{r.note}</small>}
+                  {isMine && <small style={{ display: 'block', opacity: .7 }}>{r.direction === 'offer' ? '🚗 Ofertado por você' : '🙋 Pedido seu'}</small>}
                   {pendingCalls.map(c => (
-                    <small key={c.id} style={{ display: 'block', color: 'var(--accent, #f0f)' }}>
+                    <small key={c.id} style={{ display: 'block', color: 'var(--accent, #f0f)', fontWeight: 700 }}>
                       📞 {c.caller_name} quer combinar essa carona
                     </small>
                   ))}
@@ -2218,12 +2219,17 @@ export default function Party() {
                     <small style={{ display: 'block' }}>🤝 Combinado com {matchedName || 'a pessoa'}</small>
                   )}
                 </span>
-                {pendingCalls.map(c => (
-                  <span key={c.id} style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn-primary small" onClick={() => respondCall(c.id, true)}>✅ Aceitar</button>
-                    <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
-                  </span>
-                ))}
+                {pendingCalls.length > 0 && (
+                  <div style={{ flexBasis: '100%', display: 'flex', gap: 8, marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,0,255,.08)', border: '1px solid rgba(255,0,255,.25)' }}>
+                    <span style={{ flex: 1, alignSelf: 'center', fontSize: 13 }}>📞 Alguém quer combinar essa carona — aceitar?</span>
+                    {pendingCalls.map(c => (
+                      <span key={c.id} style={{ display: 'flex', gap: 6 }}>
+                        <button className="btn-primary small" onClick={() => respondCall(c.id, true)}>✅ Aceitar</button>
+                        <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {acceptedCall && !isMine && (
                   <button className="btn-primary small" onClick={() => combineRide(matchedName)}>📍 Combinar</button>
                 )}
