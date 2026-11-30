@@ -1260,6 +1260,7 @@ app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (!req.user.is_premium) return res.status(403).json({ error: 'Transmitir ao vivo é recurso premium', premium: true });
   const { lat, lng } = req.body || {};
   const coords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
   if (!isHere(req.user.id, party, coords))

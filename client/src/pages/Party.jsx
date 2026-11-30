@@ -342,7 +342,12 @@ export default function Party() {
       videoRef.current = v;
       await v.play();
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: JSON.stringify(geoFields()) });
-      if (!res.ok) { stopLiveLocal(); flash(res.data?.error || 'Não deu pra entrar ao vivo — tenta de novo'); return; }
+      if (!res.ok) {
+        stopLiveLocal();
+        if (res.data?.premium) { navigate('/premium'); return; }
+        flash(res.data?.error || 'Não deu pra entrar ao vivo — tenta de novo');
+        return;
+      }
       setLive(l => ({ ...(l || {}), is_me: true }));
       // JPEG fallback barato: 640x360 q0.72 — CPU do transmissor agradece
       const canvas = document.createElement('canvas');
@@ -1981,11 +1986,6 @@ export default function Party() {
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
           ) : null}
-          {active && youHere && (
-            live?.is_me
-              ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
-              : !live && <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
-          )}
           <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {!youHere && (
             <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
@@ -2000,6 +2000,15 @@ export default function Party() {
           ) : youHere ? (
             <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
           ) : null}
+          {active && youHere && (
+            live?.is_me
+              ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
+              : !live && (user?.is_anon
+                ? <button type="button" className="btn-attach locked" onClick={openAuth} title="Cria uma conta pra transmitir ao vivo"><Icon name="video" />🔒</button>
+                : !user?.is_premium
+                  ? <button type="button" className="btn-attach locked" onClick={() => navigate('/premium')} title="Transmitir ao vivo é premium"><Icon name="video" />🔒</button>
+                  : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez, premium)"><Icon name="video" /></button>)
+          )}
         </div>
         <div className="input-row">
           <input
