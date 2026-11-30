@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { api, getToken, timeoutSignal, getInstallId } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
@@ -66,6 +66,9 @@ function distLabel(km) {
   if (km < 1) return `a ${Math.round(km * 1000)} m de você`;
   return `a ${km.toFixed(1)} km de você`;
 }
+// SQLite devolve 'YYYY-MM-DD HH:MM:SS' — 'espaço'+'Z' é formato inválido e
+// browsers de desktop retornam Invalid Date (NaN quebrava a barra de progresso)
+function dbDate(s) { return new Date(String(s || '').replace(' ', 'T') + 'Z'); }
 
 const STATUS_LABEL = {
   CANDIDATE: 'Acendendo',
@@ -180,7 +183,7 @@ const MEETUP_PIN_SECONDS = 30;
 function MeetupBanner({ lm, pos }) {
   const [left, setLeft] = useState(MEETUP_PIN_SECONDS);
   useEffect(() => {
-    const created = new Date(lm.created_at + 'Z').getTime();
+    const created = dbDate(lm.created_at).getTime();
     const tick = () => setLeft(Math.max(0, MEETUP_PIN_SECONDS - (Date.now() - created) / 1000));
     tick();
     const t = setInterval(tick, 250);
@@ -210,6 +213,12 @@ function MeetupBanner({ lm, pos }) {
 export default function Party() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // guarda a tela atual pra volta do Premium (e do Stripe) retornar pro chat
+  const openPremium = () => {
+    try { sessionStorage.setItem('agita_premium_from', location.pathname); } catch {}
+    navigate('/premium');
+  };
   const { user, openAuth } = useAuth();
   const [party, setParty] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -293,6 +302,8 @@ export default function Party() {
   const [comods, setComods] = useState([]);
   const [bannedText, setBannedText] = useState('');
   const [personMenu, setPersonMenu] = useState(null);
+  const [flirtFor, setFlirtFor] = useState(null);
+  const [flirtText, setFlirtText] = useState('');
   const [partyTypes, setPartyTypes] = useState({});
   const [showTypeInfo, setShowTypeInfo] = useState(false);
   const [incomingConfirm, setIncomingConfirm] = useState(null);
@@ -344,7 +355,7 @@ export default function Party() {
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: JSON.stringify(geoFields()) });
       if (!res.ok) {
         stopLiveLocal();
-        if (res.data?.premium) { navigate('/premium'); return; }
+        if (res.data?.premium) { openPremium(); return; }
         flash(res.data?.error || 'Não deu pra entrar ao vivo — tenta de novo');
         return;
       }
@@ -831,9 +842,9 @@ export default function Party() {
     });
   }
 
-  function sendFlirt(p) {
+  function sendFlirt(p, customText) {
     if (user?.is_anon) { openAuth(); return; }
-    const line = FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)];
+    const line = (customText || '').trim().slice(0, 140) || FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)];
     api('/parties/' + id + '/messages', {
       method: 'POST',
       body: JSON.stringify({ kind: 'flirt', body: JSON.stringify({ t: p.id, n: p.display_name, line }), ...geoFields() })
@@ -841,9 +852,10 @@ export default function Party() {
       if (r.ok && r.data?.message) {
         seenIds.current.add(r.data.message.id);
         setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
+        flash(`😘 Cantada enviada pra ${p.display_name || 'a pessoa'}! Se for Premium, a pessoa vê quem foi e a sua mensagem 💌`);
       } else flash(r.data?.error || 'Erro');
     });
-    setPersonMenu(null);
+    setFlirtFor(null); setFlirtText('');
   }
 
   async function askConfirm(target, chat) {
@@ -897,14 +909,14 @@ export default function Party() {
       method: 'POST', body: JSON.stringify({ direction, note })
     });
     if (res.ok) { setRides(res.data.rides || []); flash(direction === 'offer' ? '🛻 Carona publicada!' : '🛻 Pedido de carona no ar!'); }
-    else if (res.data?.premium) navigate('/premium');
+    else if (res.data?.premium) openPremium();
     else flash(res.data?.error || 'Erro');
   }
 
   async function callRide(r) {
     const res = await api(`/parties/${id}/rides/${r.id}/call`, { method: 'POST', body: '{}' });
     if (res.ok) { setShowRides(false); flash(`🛻 Chamei ${r.display_name || 'a pessoa'} pra combinar carona!`); }
-    else if (res.data?.premium) { flash('💎 Chamar carona é recurso premium'); navigate('/premium'); }
+    else if (res.data?.premium) { flash('💎 Chamar carona é recurso premium'); openPremium(); }
     else if (res.data?.login) openAuth();
     else flash(res.data?.error || 'Erro ao chamar');
   }
@@ -952,7 +964,7 @@ export default function Party() {
       method: 'POST', body: JSON.stringify({ user_id: p.id })
     });
     if (res.ok) { setComods(c => [...c, { id: p.id, display_name: p.display_name, avatar: p.avatar, is_anon: p.is_anon }]); flash('👥 ' + (p.display_name || 'Alguém') + ' agora é da mídia!'); }
-    else if (res.data?.premium) navigate('/premium');
+    else if (res.data?.premium) openPremium();
     else flash(res.data?.error || 'Erro');
   }
 
@@ -971,7 +983,7 @@ export default function Party() {
       setParty(p => ({ ...p, banned_words: res.data.words || [] }));
       flash(words.length ? '🚫 Filtro atualizado!' : '🚫 Filtro liberado');
     }
-    else if (res.data?.premium) navigate('/premium');
+    else if (res.data?.premium) openPremium();
     else flash(res.data?.error || 'Erro');
   }
 
@@ -1801,7 +1813,7 @@ export default function Party() {
                   </span>
                   {renderPoll(m)}
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1820,7 +1832,7 @@ export default function Party() {
                   </span>
                   <span className="msg-body">{m.body}</span>
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1850,7 +1862,7 @@ export default function Party() {
                     <span className="meetup-go">Ir ›</span>
                   </a>
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1866,7 +1878,7 @@ export default function Party() {
                   </span>
                   <span className="msg-body">🚗 {m.body}</span>
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1887,7 +1899,7 @@ export default function Party() {
                     😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
                   </span>
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1915,7 +1927,7 @@ export default function Party() {
                     </span>
                   ) : <span className="msg-body">🎤 áudio indisponível</span>}
                   <span className="msg-time">
-                    {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 {reactionChips(m)}{quickReacts(m)}
@@ -1944,7 +1956,7 @@ export default function Party() {
                       <span className="msg-body">{m.body}</span>
                     </>}
                 <span className="msg-time">
-                  {new Date(m.created_at + 'Z').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
               {reactionChips(m)}{quickReacts(m)}
@@ -2162,7 +2174,7 @@ export default function Party() {
             <p className="hint">No rolê</p>
             {youHere && (
               <div className="confirm-actions">
-                <button className="btn-secondary" onClick={() => sendFlirt(personMenu)}>
+                <button className="btn-secondary" onClick={() => { setFlirtFor(personMenu); setFlirtText(''); setPersonMenu(null); }}>
                   😘 Paquerar
                 </button>
                 <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
@@ -2175,6 +2187,27 @@ export default function Party() {
         </div>
       )}
 
+      {flirtFor && (
+        <div className="modal-backdrop" onClick={() => setFlirtFor(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setFlirtFor(null)}>✕</button>
+            <h2>😘 Cantada pra {flirtFor.display_name || 'a pessoa'}</h2>
+            <p className="hint">Escreve sua cantada ou deixa vazio pra uma surpresa 🎲</p>
+            <textarea
+              className="text-input" rows={3} maxLength={140}
+              placeholder="Ex: seu sorriso tá comprometendo a pista inteira"
+              value={flirtText} onChange={e => setFlirtText(e.target.value)}
+              style={{ width: '100%', resize: 'none' }}
+            />
+            <div className="confirm-actions" style={{ marginTop: 12 }}>
+              <button className="btn-secondary" onClick={() => setFlirtText(FLIRT_LINES[Math.floor(Math.random() * FLIRT_LINES.length)])}>🎲 Surpreenda-me</button>
+              <button className="btn-primary" onClick={() => sendFlirt(flirtFor, flirtText)}>💌 Enviar</button>
+            </div>
+            <p className="hint" style={{ marginTop: 10 }}>Se a pessoa for Premium, ela vê quem foi e a sua mensagem — free vê só a contagem 😘</p>
+          </div>
+        </div>
+      )}
+
       {showRides && (
         <div className="modal-backdrop" onClick={() => setShowRides(false)}>
           <div className="modal rides-modal" onClick={e => e.stopPropagation()}>
@@ -2183,7 +2216,7 @@ export default function Party() {
             <p className="hint">Oferece ou pede carona pra quem tá no rolê — a proposta aparece no chat.</p>
             <div className="ride-actions">
               <button className="btn-primary" onClick={() => postRide('offer')}>🚗 Posso dar carona</button>
-              <button className="btn-secondary" onClick={() => user?.is_premium ? postRide('request') : navigate('/premium')}>
+              <button className="btn-secondary" onClick={() => user?.is_premium ? postRide('request') : openPremium()}>
                 🙋 Preciso de carona{!user?.is_premium ? ' 🔒' : ''}
               </button>
             </div>
@@ -2214,7 +2247,7 @@ export default function Party() {
                     {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && (
                       user?.is_premium
                         ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
-                        : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); navigate('/premium'); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
+                        : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); openPremium(); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
                     )}
                     {isMine && !acceptedCall && (
                       <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
@@ -2269,7 +2302,7 @@ export default function Party() {
                     : 'Ninguém te cantou ainda — a primeira cantada é a mais difícil.'}
                 </p>
                 {flirtInfo.count > 0 && (
-                  <button className="btn-primary" onClick={() => navigate('/premium')}>⭐ Ver quem foi (Premium)</button>
+                  <button className="btn-primary" onClick={() => openPremium()}>⭐ Ver quem foi (Premium)</button>
                 )}
               </div>
             ) : (
@@ -2288,7 +2321,7 @@ export default function Party() {
                   <b>{s.display_name || 'Alguém'}</b>
                   <small>“{s.line}”</small>
                 </span>
-                <button className="btn-secondary small" onClick={() => { sendFlirt({ id: s.user_id, display_name: s.display_name }); flash('😘 Cantada devolvida!'); }}>
+                <button className="btn-secondary small" onClick={() => { setFlirtFor({ id: s.user_id, display_name: s.display_name }); setFlirtText(''); }}>
                   Devolver
                 </button>
               </div>

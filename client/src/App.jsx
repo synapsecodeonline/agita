@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
-import { Routes, Route, NavLink, useNavigate } from 'react-router-dom';
+import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { ensureAuth, setToken, api, claimDevice } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
@@ -14,8 +14,10 @@ export const useAuth = () => useContext(AuthCtx);
 function PremiumRoute() {
   const navigate = useNavigate();
   const close = () => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate('/');
+    // volta pra tela que abriu o Premium (chat, mapa...) — nunca pra página do Stripe
+    let from = null;
+    try { from = sessionStorage.getItem('agita_premium_from'); sessionStorage.removeItem('agita_premium_from'); } catch {}
+    navigate(from || '/', { replace: true });
   };
   return (
     <div className="modal-backdrop premium-backdrop" onClick={close}>
@@ -33,6 +35,7 @@ export default function App() {
   const [showAuth, setShowAuth] = useState(false);
   const [loginToast, setLoginToast] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -211,7 +214,7 @@ export default function App() {
           <nav>
             <NavLink to="/" end>Mapa</NavLink>
             <NavLink to="/arquivo">Encerradas</NavLink>
-            <NavLink to="/premium">💎</NavLink>
+            <NavLink to="/premium" onClick={() => { try { sessionStorage.setItem('agita_premium_from', location.pathname); } catch {} }}>💎</NavLink>
           </nav>
           <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
             {user?.photo_url
