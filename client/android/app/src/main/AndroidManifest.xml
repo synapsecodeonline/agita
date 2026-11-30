@@ -31,6 +31,15 @@
                 <data android:scheme="agita" android:host="auth" />
             </intent-filter>
 
+            <!-- App Links verificados: links https do app abrem direto no Agita
+                 (requer /.well-known/assetlinks.json no servidor) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="slicer-rebel-catering.ngrok-free.dev" />
+            </intent-filter>
+
         </activity>
 
         <provider

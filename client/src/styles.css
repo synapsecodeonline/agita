@@ -466,6 +466,16 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   transition: border-color .15s;
 }
 .modal input:focus { border-color: var(--accent); }
+
+/* caixa de texto padrão (chat, paquera, enquetes) — mesmo visual da cantada */
+.text-input, .chat-input input, .poll-form input, .geo-off input {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 13px 16px; color: var(--text);
+  font-family: 'Nunito', sans-serif; font-size: 16px; outline: none;
+  transition: border-color .15s; width: 100%; box-sizing: border-box;
+}
+.text-input:focus, .chat-input input:focus, .poll-form input:focus, .geo-off input:focus { border-color: var(--accent); }
+textarea.text-input { resize: vertical; min-height: 44px; }
 .modal .btn-primary.big { margin-top: 6px; width: 100%; }
 
 /* ---------- toast / misc ---------- */

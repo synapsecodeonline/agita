@@ -2011,6 +2011,7 @@ export default function Party() {
       {!canPost && tooFar && active && !chatLocked && (
         <form className="chat-input geo-off" onSubmit={sendEta}>
           <input
+            className="text-input"
             value={text}
             onChange={e => setText(e.target.value)}
             placeholder={`📍 Tô a caminho — avisa quando chega (ex: chego em 20min)`}
@@ -2021,16 +2022,16 @@ export default function Party() {
       )}
       {!canPost && !tooFar && (
         <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}>
-          <input disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no rolê'} />
+          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no rolê'} />
           <button type="submit" className="btn-send" disabled>➤</button>
         </form>
       )}
 
       {canPost && youHere && showPoll && (
         <form className="poll-form" onSubmit={createPoll}>
-          <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pergunta da enquete..." maxLength={140} />
+          <input className="text-input" value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pergunta da enquete..." maxLength={140} />
           {pollOpts.map((o, i) => (
-            <input key={i} value={o} onChange={e => {
+            <input className="text-input" key={i} value={o} onChange={e => {
               const next = [...pollOpts]; next[i] = e.target.value; setPollOpts(next);
             }} placeholder={`Opção ${i + 1}`} maxLength={60} />
           ))}
@@ -2089,6 +2090,7 @@ export default function Party() {
         </div>
         <div className="input-row">
           <input
+            className="text-input"
             value={text}
             onChange={e => { setText(e.target.value); onType(); }}
             onFocus={onType}
@@ -2321,7 +2323,7 @@ export default function Party() {
                   <b>{s.display_name || 'Alguém'}</b>
                   <small>“{s.line}”</small>
                 </span>
-                <button className="btn-secondary small" onClick={() => { setFlirtFor({ id: s.user_id, display_name: s.display_name }); setFlirtText(''); }}>
+                <button className="btn-secondary small" onClick={() => { setShowFlirts(false); setFlirtFor({ id: s.user_id, display_name: s.display_name }); setFlirtText(''); }}>
                   Devolver
                 </button>
               </div>

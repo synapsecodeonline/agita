@@ -176,14 +176,25 @@ export default function App() {
         listener = App.addListener('appUrlOpen', ({ url }) => {
           try {
             const u = new URL(url);
+            // App Link https (link do rolê, retorno do pagamento): abre a rota direto no app
+            if (u.protocol === 'https:' && u.host.includes('ngrok')) {
+              navigate(u.pathname + u.search, { replace: true });
+              return;
+            }
             handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
           } catch {}
         });
         App.getLaunchUrl().then(({ url }) => {
-          if (url?.startsWith('agita://')) {
+          if (url) {
             try {
               const u = new URL(url);
-              handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
+              if (u.protocol === 'https:' && u.host.includes('ngrok')) {
+                navigate(u.pathname + u.search, { replace: true });
+                return;
+              }
+              if (url?.startsWith('agita://')) {
+                handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
+              }
             } catch {}
           }
         });

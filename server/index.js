@@ -1746,6 +1746,18 @@ if (isPopup && token) {
 </script></body></html>`);
 });
 
+// App Links: prova pro Android que este domínio pertence ao app Agita
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  res.type('application/json').send([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: 'com.agita.app',
+      sha256_cert_fingerprints: ['46:BF:C9:D7:41:6B:56:E9:53:89:4B:5F:3C:BF:2A:7E:33:33:A9:EA:73:94:0E:FF:D4:56:F1:DA:8E:BE:23:0B']
+    }
+  }]);
+});
+
 // ---------- static (frontend build) ----------
 const dist = path.join(__dirname, '..', 'client', 'dist');
 app.get('/Agita.apk', (req, res) => {
