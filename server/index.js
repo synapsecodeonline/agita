@@ -1808,13 +1808,21 @@ if (isPopup && token) {
 app.get('/billing/return', (req, res) => {
   const sub = req.query.sub === 'ok' ? 'ok' : 'cancel';
   res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita</title>
-<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a{color:#ff8a5f}</style></head>
+<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a{color:#ff8a5f;display:inline-block;margin-top:16px;padding:12px 22px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700}p{color:#c9b8ad}</style></head>
 <body><h2>${sub === 'ok' ? '✅ Pagamento confirmado!' : 'Pagamento cancelado'}</h2>
 <p>Voltando pro app…</p>
-<p style="margin-top:30px"><a href="agita://premium?sub=${sub}">Abrir no Agita</a></p>
+<p style="margin-top:24px"><a id="openapp" href="agita://premium?sub=${sub}">Abrir no Agita</a></p>
+<p class="hint">Se não abrir sozinho, toca no botão acima.</p>
 <script>
-  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 2500);
-  location.href='agita://premium?sub=${sub}';
+  // tenta abrir o app via iframe — não navega a página, evita ERR_UNKNOWN_URL_SCHEME
+  try {
+    var f = document.createElement('iframe');
+    f.style.display = 'none';
+    f.src = 'agita://premium?sub=${sub}';
+    document.body.appendChild(f);
+  } catch (e) {}
+  // fallback: se continuou visível (app não abriu), vai pra versão web
+  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 3500);
 </script></body></html>`);
 });
 
