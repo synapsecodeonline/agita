@@ -4,3 +4,4 @@ dist/
 .env
 prints/
 client/android/app/*firebase-adminsdk*.json
+.sk.tmp
