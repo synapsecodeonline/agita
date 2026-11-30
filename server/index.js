@@ -579,6 +579,7 @@ function claimAnonFor(user, device_id) {
     db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(user.id, anon.id);
     // caronas, acessos a rolês secretos e tokens de push também migram
     db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(user.id, anon.id);
     db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(user.id, anon.id);
@@ -1205,13 +1206,22 @@ app.get('/api/parties/:id/flirts', auth, (req, res) => {
 
 // ---------- carona (premium): oferecer ou pedir carona dentro do rolê ----------
 function listRides(partyId) {
-  return db.prepare(`
+  const rides = db.prepare(`
     SELECT r.id, r.direction, r.note, r.status, r.created_at,
       u.id AS user_id, u.display_name, u.is_anon, u.avatar
     FROM rides r JOIN users u ON u.id = r.user_id
     WHERE r.party_id = ? AND r.status = 'open'
     ORDER BY r.created_at DESC LIMIT 50
   `).all(partyId);
+  // chamadas pendentes de cada carona — o dono vê quem quer combinar
+  const calls = db.prepare(`
+    SELECT c.id, c.ride_id, c.caller_id, c.status, u.display_name AS caller_name
+    FROM ride_calls c JOIN users u ON u.id = c.caller_id
+    WHERE c.status = 'pending'
+      AND c.ride_id IN (SELECT id FROM rides WHERE party_id=? AND status='open')
+  `).all(partyId);
+  for (const r of rides) r.calls = calls.filter(c => c.ride_id === r.id);
+  return rides;
 }
 function emitRides(partyId) {
   // carona é premium: o emit vai só pros sockets de quem é premium —
@@ -1272,8 +1282,8 @@ app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const ride = db.prepare(`SELECT * FROM rides WHERE id=? AND party_id=? AND status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe' });
-  if (ride.user_id !== req.user.id && party.mediator_id !== req.user.id)
-    return res.status(403).json({ error: 'só quem postou (ou o mediador) pode fechar' });
+  if (ride.user_id !== req.user.id)
+    return res.status(403).json({ error: 'só quem postou pode fechar a carona' });
   const status = req.body?.status === 'done' ? 'done' : 'cancelled';
   db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
   if (ride.msg_id)
@@ -1292,6 +1302,14 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // 1 chamada pendente por pessoa por carona — chamar de novo só atualiza
+  const pend = db.prepare(`SELECT id FROM ride_calls WHERE ride_id=? AND caller_id=? AND status='pending'`).get(ride.id, req.user.id);
+  if (!pend) {
+    db.prepare(`INSERT INTO ride_calls (ride_id, caller_id) VALUES (?,?)`).run(ride.id, req.user.id);
+  } else {
+    db.prepare(`UPDATE ride_calls SET status='pending', created_at=datetime('now') WHERE id=?`).run(pend.id);
+  }
+  emitRides(party.id);
   // aviso no chat + ping direto pro dono da carona
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝`);
@@ -1302,6 +1320,35 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
     to_id: ride.user_id, ride_id: ride.id, direction: ride.direction,
   });
   res.json({ ok: true });
+});
+
+// dono da carona responde à chamada: aceitou = combinada, recusou = declined
+app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  const call = db.prepare(`
+    SELECT c.*, r.user_id AS owner_id, r.status AS ride_status, u.display_name AS caller_name
+    FROM ride_calls c JOIN rides r ON r.id = c.ride_id JOIN users u ON u.id = c.caller_id
+    WHERE c.id = ? AND r.party_id = ?
+  `).get(req.params.cid, party.id);
+  if (!call || call.status !== 'pending') return res.status(404).json({ error: 'chamada não existe' });
+  if (call.owner_id !== req.user.id) return res.status(403).json({ error: 'só o dono da carona responde' });
+  const accept = req.body?.accept === true;
+  db.prepare(`UPDATE ride_calls SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', call.id);
+  const ownerName = req.user.display_name;
+  if (accept) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(party.id, req.user.id, `🤝 Combinado! ${call.caller_name} e ${ownerName} — se encontram no rolê`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + party.id).emit('message', msg);
+  }
+  emitRides(party.id);
+  io.to('party:' + party.id).emit('ride:call_result', {
+    party_id: party.id, call_id: call.id, ride_id: call.ride_id,
+    accepted: accept, caller_id: call.caller_id, caller_name: call.caller_name,
+    owner_id: call.owner_id, owner_name: ownerName,
+  });
+  res.json({ ok: true, accepted: accept });
 });
 
 // ---------- live (1 transmissor por vez) ----------

@@ -99,6 +99,16 @@ CREATE TABLE IF NOT EXISTS rides (
 );
 CREATE INDEX IF NOT EXISTS idx_rides_party ON rides(party_id, status);
 
+-- chamada de carona: quem vê a carona do outro chama pra combinar
+CREATE TABLE IF NOT EXISTS ride_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+  caller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending',   -- pending | accepted | declined
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_ride_calls_ride ON ride_calls(ride_id, status);
+
 -- co-mediadores do rolê (premium): o mediador divide os poderes
 CREATE TABLE IF NOT EXISTS party_cmods (
   party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,

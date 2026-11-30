@@ -908,6 +908,14 @@ export default function Party() {
     else flash(res.data?.error || 'Erro');
   }
 
+  async function respondCall(cid, accept) {
+    const res = await api(`/parties/${id}/rides/calls/${cid}/respond`, {
+      method: 'POST', body: JSON.stringify({ accept })
+    });
+    if (res.ok) flash(accept ? '🤝 Combinado! Se encontram no rolê.' : 'Chamada recusada.');
+    else flash(res.data?.error || 'Erro');
+  }
+
   async function closeRide(rid, done) {
     const res = await api(`/parties/${id}/rides/${rid}/close`, {
       method: 'POST', body: JSON.stringify({ status: done ? 'done' : 'cancelled' })
@@ -1110,6 +1118,21 @@ export default function Party() {
     socket.on('ride:call', d => {
       if (d.party_id !== id || d.to_id !== user?.id) return;
       const msg = `🛻 ${d.from_name || 'Alguém'} te chamou pra combinar carona!`;
+      if (window.Capacitor?.isNativePlatform?.()) {
+        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+          LocalNotifications.schedule({ notifications: [{
+            id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
+            title: 'Carona', body: msg, channelId: 'agita', smallIcon: 'ic_notification'
+          }] })
+        ).catch(() => {});
+      } else flash(msg);
+    });
+    // dono aceitou/recusou sua chamada de carona
+    socket.on('ride:call_result', d => {
+      if (d.party_id !== id || d.caller_id !== user?.id) return;
+      const msg = d.accepted
+        ? `🤝 ${d.owner_name || 'A pessoa'} aceitou — combinados pra carona!`
+        : `❌ ${d.owner_name || 'A pessoa'} não pode agora`;
       if (window.Capacitor?.isNativePlatform?.()) {
         import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
           LocalNotifications.schedule({ notifications: [{
@@ -2150,24 +2173,42 @@ export default function Party() {
               </button>
             </div>
             {rides.length === 0 && <p className="hint" style={{ marginTop: 14 }}>Ninguém de carona por aqui ainda.</p>}
-            {rides.map(r => (
-              <div key={r.id} className="suitor-row">
+            {rides.map(r => {
+              const myCall = (r.calls || []).find(c => c.caller_id === user?.id);
+              const pendingCalls = r.user_id === user?.id ? (r.calls || []) : [];
+              return (
+              <div key={r.id} className="suitor-row" style={{ flexWrap: 'wrap' }}>
                 <span className="person-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
                 <span className="suitor-info">
                   <b>{r.display_name || 'Alguém'} {r.direction === 'offer' ? 'pode levar' : 'precisa de carona'}</b>
                   {r.note && <small>{r.note}</small>}
+                  {pendingCalls.map(c => (
+                    <small key={c.id} style={{ display: 'block', color: 'var(--accent, #f0f)' }}>
+                      📞 {c.caller_name} quer combinar essa carona
+                    </small>
+                  ))}
+                  {myCall && r.user_id !== user?.id && (
+                    <small style={{ display: 'block' }}>⏳ Esperando {r.display_name || 'a pessoa'} responder…</small>
+                  )}
                 </span>
-                {r.user_id !== user?.id && !user?.is_anon && (
+                {pendingCalls.map(c => (
+                  <span key={c.id} style={{ display: 'flex', gap: 6 }}>
+                    <button className="btn-primary small" onClick={() => respondCall(c.id, true)}>✅ Aceitar</button>
+                    <button className="btn-secondary small" onClick={() => respondCall(c.id, false)}>Recusar</button>
+                  </span>
+                ))}
+                {r.user_id !== user?.id && !user?.is_anon && !myCall && (
                   <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
                 )}
                 {r.user_id === user?.id && (
-                  <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
-                )}
-                {r.user_id !== user?.id && isMediator && (
-                  <button className="btn-secondary small" onClick={() => closeRide(r.id, true)}>Fechar</button>
+                  <>
+                    <button className="btn-primary small" onClick={() => closeRide(r.id, true)}>✅ Combinada</button>
+                    <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
+                  </>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
