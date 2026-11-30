@@ -36,6 +36,19 @@ export default function App() {
     setShowAuth(true);
   };
 
+  // deep link do APK: notificação tocada injeta window.__agitaDeepLink
+  // (MainActivity espera este ready pra não perder o link no cold start)
+  useEffect(() => {
+    window.__agitaReady = true;
+    const go = () => {
+      const u = window.__agitaDeepLink;
+      if (u) { window.__agitaDeepLink = null; navigate(u); }
+    };
+    window.addEventListener('agita-deeplink', go);
+    go();
+    return () => window.removeEventListener('agita-deeplink', go);
+  }, []);
+
   useEffect(() => {
     // app nativo: só dispara o pedido de localização aqui — a sequência
     // completa (localização → notificação → GPS) é feita no Home.jsx,

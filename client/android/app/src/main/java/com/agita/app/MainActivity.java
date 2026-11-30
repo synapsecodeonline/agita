@@ -1,14 +1,56 @@
 package com.agita.app;
 
+import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private static final String TAG = "AgitaDeepLink";
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MicPermissionPlugin.class);
         registerPlugin(CameraPermissionPlugin.class);
         super.onCreate(savedInstanceState);
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    // notificação tocada → abre o app já na tela do rolê.
+    // O React pode ainda não ter montado: injeta __agitaDeepLink quando
+    // window.__agitaReady ficar true (polling de ~30s no máximo)
+    private void handleIntent(Intent intent) {
+        String url = intent != null ? intent.getStringExtra("agita_url") : null;
+        if (url == null || url.isEmpty() || !url.startsWith("/")) return;
+        deliverDeepLink(url, 0);
+    }
+
+    private void deliverDeepLink(final String url, final int attempt) {
+        if (attempt > 75) { Log.w(TAG, "React não ficou pronto — deep link descartado"); return; }
+        WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
+        if (wv == null) { handler.postDelayed(() -> deliverDeepLink(url, attempt + 1), 400); return; }
+        wv.evaluateJavascript("window.__agitaReady===true", res -> {
+            if (!"true".equals(res)) {
+                handler.postDelayed(() -> deliverDeepLink(url, attempt + 1), 400);
+                return;
+            }
+            String jsUrl = url.replace("\\", "\\\\").replace("'", "\\'");
+            wv.evaluateJavascript(
+                    "window.__agitaDeepLink='" + jsUrl + "';window.dispatchEvent(new Event('agita-deeplink'))",
+                    null);
+            Log.i(TAG, "deep link entregue: " + url);
+        });
     }
 }

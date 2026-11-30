@@ -8,7 +8,7 @@ import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
-import webpush from 'web-push';
+import { createHmac } from 'crypto';
 import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -106,19 +106,17 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
 
 app.use(express.json({ limit: '5mb' }));
 
-// ---------- web push (VAPID) ----------
-// dentro de data/ (volume persistente) — se ficar fora, cada rebuild troca as
-// chaves e TODAS as inscrições push viram inválidas (erro 403 no send)
-const VAPID_FILE = path.join(__dirname, 'data', 'vapid.json');
-let vapid = null;
-if (fs.existsSync(VAPID_FILE)) {
-  vapid = JSON.parse(fs.readFileSync(VAPID_FILE));
-} else {
-  vapid = webpush.generateVAPIDKeys();
-  fs.mkdirSync(path.dirname(VAPID_FILE), { recursive: true });
-  fs.writeFileSync(VAPID_FILE, JSON.stringify(vapid));
+// segredo dos action buttons de confirmação (HMAC) — gerado 1x e persistido
+const PUSH_SECRET_FILE = path.join(__dirname, 'data', 'push_secret');
+let PUSH_SECRET;
+try { PUSH_SECRET = fs.readFileSync(PUSH_SECRET_FILE, 'utf8').trim(); } catch {}
+if (!PUSH_SECRET || PUSH_SECRET.length < 32) {
+  PUSH_SECRET = uuid() + uuid();
+  fs.mkdirSync(path.dirname(PUSH_SECRET_FILE), { recursive: true });
+  fs.writeFileSync(PUSH_SECRET_FILE, PUSH_SECRET);
 }
-webpush.setVapidDetails('mailto:agita@local.dev', vapid.publicKey, vapid.privateKey);
+const actionToken = (reqId, userId) =>
+  createHmac('sha256', PUSH_SECRET).update(reqId + ':' + userId).digest('hex');
 
 // migração única: todos os anônimos atuais viram alias aleatório de cena (roda 1x só)
 (function renameLegacyAnons() {
@@ -139,14 +137,11 @@ webpush.setVapidDetails('mailto:agita@local.dev', vapid.publicKey, vapid.private
   if (olds.length) console.log(`🎭 ${olds.length} anônimos renomeados`);
 })();
 
+// tudo vai por FCM data-only: o serviço nativo do APK monta a notificação
+// (inclusive botões de ação). Navegador não recebe push — eventos chegam
+// in-app via socket/polling.
 function sendPushToAll(title, body, url) {
-  const subs = db.prepare('SELECT * FROM push_subs').all();
-  const payload = JSON.stringify({ title, body, url });
-  for (const s of subs) {
-    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload)
-      .catch(() => db.prepare('DELETE FROM push_subs WHERE id=?').run(s.id));
-  }
-  sendFcmToAll(title, body, url).catch(() => {});
+  sendFcmToAll({ title, body, url: url || '/' }).catch(() => {});
 }
 
 // ---------- FCM (push nativo do APK → aparece como app "Agita", não Chrome) ----------
@@ -163,15 +158,35 @@ try {
   }
 } catch (e) { console.warn('FCM init falhou:', e.message); }
 
-async function sendFcmToAll(title, body, url) {
+async function sendFcmToAll(data) {
   if (!fcmMessaging) return;
   const tokens = db.prepare('SELECT token FROM fcm_tokens').all().map(t => t.token);
   if (!tokens.length) return;
+  // data-only: garante que onMessageReceived rode no app (notification+data
+  // em background é exibida pelo FCM sem passar pelo nosso serviço)
+  const payload = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')]));
   const res = await fcmMessaging.sendEachForMulticast({
     tokens,
-    notification: { title, body },
-    data: { url: url || '/' },
-    android: { priority: 'high', notification: { channelId: 'agita', sound: 'default' } }
+    data: payload,
+    android: { priority: 'high' }
+  }).catch(() => null);
+  if (!res) return;
+  res.responses.forEach((r, i) => {
+    const code = r.error?.code;
+    if (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code))
+      db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
+  });
+}
+
+async function sendFcmToUser(userId, data) {
+  if (!fcmMessaging) return;
+  const tokens = db.prepare('SELECT token FROM fcm_tokens WHERE user_id = ?').all(userId).map(t => t.token);
+  if (!tokens.length) return;
+  const payload = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')]));
+  const res = await fcmMessaging.sendEachForMulticast({
+    tokens,
+    data: payload,
+    android: { priority: 'high' }
   }).catch(() => null);
   if (!res) return;
   res.responses.forEach((r, i) => {
@@ -1147,6 +1162,32 @@ function reqUser(u) {
   return u ? { id: u.id, display_name: u.display_name, avatar: u.avatar, is_anon: u.is_anon } : null;
 }
 
+// aplica accept/decline de um pedido — usado pelo endpoint autenticado e
+// pelo action button da notificação nativa (sem sessão, só o HMAC vale)
+function resolveConfirmRequest(cr, accept, actor) {
+  db.prepare(`UPDATE confirm_requests SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', cr.id);
+  const requester = db.prepare('SELECT id, display_name, is_anon, avatar FROM users WHERE id=?').get(cr.requester_id);
+  if (!accept) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(cr.party_id, actor.id, `🚫 ${actor.display_name} não confirmou encontro com ${requester?.display_name || 'alguém'}`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + cr.party_id).emit('message', msg);
+    io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: false });
+    return { ok: true, accepted: false };
+  }
+  const cid = uuid();
+  db.prepare(`INSERT INTO confirmations (id, party_id, requester_id, confirmer_id, requester_name, confirmer_name) VALUES (?,?,?,?,?,?)`)
+    .run(cid, cr.party_id, cr.requester_id, actor.id, requester?.display_name || '', actor.display_name);
+  if (cr.chat_posted) {
+    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      .run(cr.party_id, actor.id, `🛡️ ${actor.display_name} confirmou encontro com ${requester?.display_name || 'alguém'}`);
+    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + cr.party_id).emit('message', msg);
+  }
+  io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: true, confirmation_id: cid });
+  return { ok: true, accepted: true };
+}
+
 app.post('/api/parties/:id/confirm', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
@@ -1171,6 +1212,17 @@ app.post('/api/parties/:id/confirm', auth, (req, res) => {
     request_id: id, party_id: party.id, target_id: targetId,
     from: reqUser(req.user), created_at: new Date().toISOString(),
   });
+  // push pro alvo: no APK vira notificação com botões ✅/❌ na barra do sistema
+  sendFcmToUser(targetId, {
+    type: 'confirm_req',
+    title: '🛡️ Confirmação de encontro',
+    body: `${req.user.display_name} pediu confirmação — toca pra responder`,
+    url: '/festa/' + party.id,
+    request_id: id,
+    party_id: party.id,
+    from_name: req.user.display_name,
+    action_token: actionToken(id, targetId),
+  }).catch(() => {});
   res.json({ ok: true });
 });
 
@@ -1178,28 +1230,20 @@ app.post('/api/parties/:id/confirm/:reqId', auth, (req, res) => {
   const cr = db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND party_id=? AND status='pending'`).get(req.params.reqId, req.params.id);
   if (!cr) return res.status(404).json({ error: 'pedido não existe' });
   if (cr.target_id !== req.user.id) return res.status(403).json({ error: 'só a pessoa convidada pode responder' });
-  const accept = !!req.body?.accept;
-  db.prepare(`UPDATE confirm_requests SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', cr.id);
-  const requester = db.prepare('SELECT id, display_name, is_anon, avatar FROM users WHERE id=?').get(cr.requester_id);
-  if (!accept) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(cr.party_id, req.user.id, `🚫 ${req.user.display_name} não confirmou encontro com ${requester?.display_name || 'alguém'}`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
-    io.to('party:' + cr.party_id).emit('message', msg);
-    io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: false });
-    return res.json({ ok: true, accepted: false });
-  }
-  const cid = uuid();
-  db.prepare(`INSERT INTO confirmations (id, party_id, requester_id, confirmer_id, requester_name, confirmer_name) VALUES (?,?,?,?,?,?)`)
-    .run(cid, cr.party_id, cr.requester_id, req.user.id, requester?.display_name || '', req.user.display_name);
-  if (cr.chat_posted) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(cr.party_id, req.user.id, `🛡️ ${req.user.display_name} confirmou encontro com ${requester?.display_name || 'alguém'}`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
-    io.to('party:' + cr.party_id).emit('message', msg);
-  }
-  io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: true, confirmation_id: cid });
-  res.json({ ok: true, accepted: true });
+  res.json(resolveConfirmRequest(cr, !!req.body?.accept, req.user));
+});
+
+// action button da notificação nativa: sem sessão — o HMAC prova que o
+// pedido é real e que quem responde é o alvo do pedido
+app.post('/api/push/confirm-action', (req, res) => {
+  const { request_id, action, token } = req.body || {};
+  const cr = db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND status='pending'`).get(String(request_id || ''));
+  if (!cr) return res.status(404).json({ error: 'pedido não existe' });
+  if (!token || token !== actionToken(cr.id, cr.target_id)) return res.status(403).json({ error: 'token inválido' });
+  if (action !== 'accept' && action !== 'decline') return res.status(400).json({ error: 'ação inválida' });
+  const target = db.prepare('SELECT id, display_name FROM users WHERE id=?').get(cr.target_id);
+  if (!target) return res.status(404).json({ error: 'usuário não existe' });
+  res.json(resolveConfirmRequest(cr, action === 'accept', target));
 });
 
 app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
@@ -1289,18 +1333,6 @@ app.get('/api/archive', auth, (req, res) => {
 });
 
 // ---------- push ----------
-app.get('/api/push/vapid', (req, res) => res.json({ publicKey: vapid.publicKey }));
-
-app.post('/api/push/subscribe', auth, (req, res) => {
-  const { endpoint, keys } = req.body || {};
-  if (!endpoint || !keys?.p256dh || !keys?.auth) return res.status(400).json({ error: 'payload inválido' });
-  db.prepare(`
-    INSERT INTO push_subs (user_id, endpoint, p256dh, auth) VALUES (?,?,?,?)
-    ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth
-  `).run(req.user.id, endpoint, keys.p256dh, keys.auth);
-  res.json({ ok: true });
-});
-
 // log de diagnóstico do fluxo FCM no app (sem token — só eventos)
 app.post('/api/push/fcm-log', auth, (req, res) => {
   console.log('📱 fcm-log:', req.user?.id?.slice(0, 8), req.body?.event);

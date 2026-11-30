@@ -8,7 +8,6 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
-        importScripts: ['push-sw.js'],
         // SW novo assume na hora e pega os clientes — sem isso o app ficava
         // preso na versão antiga do precache pra sempre
         skipWaiting: true,

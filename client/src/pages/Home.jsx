@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, subscribePush, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
+import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -140,10 +140,9 @@ export default function Home() {
     });
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
-  // web/PWA inscreve push já; no APK o pedido de notificação espera a
-  // permissão de localização resolver (dois diálogos juntos = Android mostra só um)
+  // registra o token FCM no APK; no navegador é no-op (eventos chegam in-app)
   useEffect(() => {
-    if (!window.Capacitor?.isNativePlatform?.()) ensurePushSubscription();
+    ensurePushSubscription();
   }, []);
 
   useEffect(() => {
@@ -151,8 +150,9 @@ export default function Home() {
     socketRef.current = socket;
     socket.on('party:new', load);
     socket.on('party:live', ({ id, name, people }) => {
-      // aviso é só por notificação do sistema (push/nativa) — nada dentro do app
+      // APK: notificação do sistema. Navegador: mensagem dentro do app.
       if (isNative) nativeNotify('🎧 O rolê acendeu!', `${name} — ${people} pessoas no rolê`);
+      else setToast(`🎧 ${name} acendeu — ${people} pessoas no rolê`);
       load();
     });
     socket.on('party:state', load);
@@ -189,24 +189,9 @@ export default function Home() {
     else setToast(res.data.error || 'Erro ao confirmar presença');
   }
 
-  async function enablePush() {
-    const r = await subscribePush();
-    if (r === 'ok') setToast('🔔 Avisos ligados — você fica sabendo quando um rolê acender');
-    else if (r === 'denied') setToast('Notificações bloqueadas — libera nas configurações do navegador');
-    else if (r === 'ios-browser') setToast('📱 No iPhone, primeiro adiciona o Agita à Tela de Início (Safari → Compartilhar)');
-    else if (r === 'unsupported') setToast('Esse navegador não suporta notificações push');
-    else if (r.startsWith?.('error:')) setToast('⚠️ ' + r.slice(6) + ' — me manda esse erro');
-    else setToast('Não consegui ativar os avisos — tenta de novo');
-  }
-
   const liveCount = parties.filter(p => p.status === 'LIVE').length;
 
-  // iOS: push só funciona se o app estiver na Tela de Início — avisa uma vez
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const [iosHint, setIosHint] = useState(isIOS && !isStandalone && !storeGet('agita_ios_hint'));
 
   // notificação nativa (app): avisa quando festa vira AO VIVO
   const isNative = !!window.Capacitor?.isNativePlatform?.();
@@ -244,9 +229,7 @@ export default function Home() {
         const title = '🎧 Rolê perto de você!';
         const body = `${p.name} — a ${dist}. Vem sentir o grave.`;
         if (isNative) nativeNotify(title, body);
-        else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try { new Notification(title, { body }); } catch {}
-        }
+        else setToast(`${title} — ${p.name} a ${dist}`);
       }
     });
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
@@ -269,7 +252,6 @@ export default function Home() {
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
-          <button className="btn-secondary" onClick={enablePush} title="Avisar quando tiver rolê">🔔</button>
         </div>
         <div className="type-picker">
           {Object.entries(partyTypes).map(([key, t]) => (
@@ -288,13 +270,6 @@ export default function Home() {
           </p>
         )}
       </div>
-
-      {iosHint && (
-        <div className="ios-hint">
-          <span>💡 No iPhone, pra receber avisos de rolê: toca em <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> e abre por lá</span>
-          <button onClick={() => { localStorage.setItem('agita_ios_hint', '1'); setIosHint(false); }}>✕</button>
-        </div>
-      )}
 
       <div className="map-wrap">
         <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 15 : 4} className="map"

@@ -82,78 +82,6 @@ export async function api(path, opts = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-function urlB64ToUint8Array(base64) {
-  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-  const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(b64);
-  return Uint8Array.from(raw, c => c.charCodeAt(0));
-}
-
-function bufToB64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)));
-}
-
-const withTimeout = (p, ms, name) => Promise.race([
-  p,
-  new Promise((_, rej) => setTimeout(() => rej(new Error(name + ' timeout')), ms))
-]);
-
-async function trySubscribe() {
-  const stage = (name, p) => p.catch(e => { throw new Error(name + ': ' + (e?.message || e)); });
-  // 1) garante um SW registrado e ATIVO (sem SW ativo, push não existe)
-  let reg = await Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise(r => setTimeout(() => r(null), 8000))
-  ]);
-  if (!reg) {
-    reg = await stage('sw-register', withTimeout(navigator.serviceWorker.register('/sw.js'), 15000, 'sw-register'));
-  }
-  // register() resolve antes do SW ativar — espera ficar active (máx ~10s)
-  for (let i = 0; i < 40 && !reg.active; i++) {
-    await new Promise(r => setTimeout(r, 250));
-  }
-  if (!reg.active) throw new Error('sw-inativo: service worker não ativou');
-  if (!reg.pushManager) throw new Error('sem pushManager');
-  // 2) chave VAPID
-  const { data } = await stage('vapid', withTimeout(api('/push/vapid'), 10000, 'vapid'));
-  if (!data.publicKey) throw new Error('servidor sem vapid');
-  // 3) inscrição existente ou nova
-  const fp = 'vapid:' + data.publicKey.slice(0, 24);
-  let sub = await stage('get-sub', withTimeout(reg.pushManager.getSubscription(), 8000, 'get-sub'));
-  // inscrição criada com outra chave VAPID nunca mais recebe push (403 no send)
-  // — descarta e cria uma nova com a chave atual
-  let oldFp = null;
-  try { oldFp = localStorage.getItem('agita_vapid_fp'); } catch {}
-  if (sub && oldFp !== fp) {
-    try { await sub.unsubscribe(); } catch {}
-    sub = null;
-  }
-  if (!sub) {
-    sub = await stage('subscribe', withTimeout(reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlB64ToUint8Array(data.publicKey)
-    }), 15000, 'subscribe'));
-  }
-  if (!sub) throw new Error('subscribe retornou vazio');
-  // 4) manda pro servidor
-  let payload;
-  if (typeof sub.toJSON === 'function') {
-    payload = sub.toJSON();
-  } else {
-    payload = {
-      endpoint: sub.endpoint,
-      keys: {
-        p256dh: bufToB64(sub.getKey('p256dh')),
-        auth: bufToB64(sub.getKey('auth'))
-      }
-    };
-  }
-  const res = await stage('push-api', withTimeout(api('/push/subscribe', { method: 'POST', body: JSON.stringify(payload) }), 10000, 'push-api'));
-  if (!res.ok) throw new Error('servidor recusou: ' + res.status + ' ' + (res.data?.error || ''));
-  try { localStorage.setItem('agita_vapid_fp', fp); } catch {}
-  return true;
-}
-
 // permissão de GPS nativa pedida UMA vez por sessão — App.jsx e Home.jsx
 // chamam juntos na abertura e o Android só mostra um diálogo; a 2ª chamada
 // voltava "negada" e o mapa nunca recuperava (bug do primeiro boot)
@@ -188,22 +116,8 @@ function initFcmPush() {
       api('/push/fcm', { method: 'POST', body: JSON.stringify({ token: t.value, platform: Capacitor.getPlatform() }) }).catch(() => {});
     });
     PushNotifications.addListener('registrationError', e => { console.warn('fcm registrationError', e); log('reg-err:' + (e?.message || e)); });
-    // app aberto: FCM não mostra nada na bandeja — converte em LocalNotification na hora
-    PushNotifications.addListener('pushNotificationReceived', async n => {
-      try {
-        const { LocalNotifications } = await import('@capacitor/local-notifications');
-        await LocalNotifications.schedule({
-          notifications: [{
-            id: Math.floor(Math.random() * 1e9),
-            title: n.title || 'Agita',
-            body: n.body || '',
-            channelId: 'agita',
-            smallIcon: 'ic_notification',
-            sound: 'default'
-          }]
-        });
-      } catch {}
-    });
+    // as notificações são montadas pelo serviço nativo (AgitaMessagingService)
+    // — foreground e background caem na barra do sistema do mesmo jeito
     log('init');
     PushNotifications.requestPermissions().then(res => {
       log('perm:' + JSON.stringify(res));
@@ -215,59 +129,32 @@ function initFcmPush() {
 }
 
 export async function subscribePush() {
-  // app nativo: LocalNotifications (avisos locais) + FCM (push do servidor como "Agita")
-  if (window.Capacitor?.isNativePlatform?.()) {
-    initFcmPush();
-    try {
-      const { LocalNotifications } = await import('@capacitor/local-notifications');
-      let p = (await LocalNotifications.checkPermissions()).display;
-      if (p !== 'granted') p = (await LocalNotifications.requestPermissions()).display;
-      if (p === 'granted') {
-        // canal de alta importância: sem isso o Android mostra a notificação quieta, sem som nem heads-up
-        await LocalNotifications.createChannel({
-          id: 'agita', name: 'Agita', description: 'Festas rolando e gente pertinho',
-          importance: 5, visibility: 1
-        }).catch(() => {});
-        return 'ok';
-      }
-      if (p === 'denied') return 'denied';
-      return 'error:permissão retornou ' + p;
-    } catch (e) {
-      return 'error:' + (e?.message || 'plugin indisponível');
-    }
-  }
-  // iOS Safari só tem push se o app estiver instalado na Tela de Início
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (isIOS && !isStandalone) return 'ios-browser';
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
-    return 'unsupported';
+  // push só existe no app nativo (FCM → barra do sistema). No navegador os
+  // eventos chegam in-app via socket — sem web push, sem service worker de push.
+  if (!window.Capacitor?.isNativePlatform?.()) return 'unsupported';
+  initFcmPush();
   try {
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return 'denied';
-    try {
-      await trySubscribe();
-      return 'ok';
-    } catch (e1) {
-      console.warn('push subscribe 1ª tentativa falhou, retry em 2s', e1);
-      await new Promise(r => setTimeout(r, 2000));
-      await trySubscribe();
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    let p = (await LocalNotifications.checkPermissions()).display;
+    if (p !== 'granted') p = (await LocalNotifications.requestPermissions()).display;
+    if (p === 'granted') {
+      // canal de alta importância: sem isso o Android mostra a notificação quieta, sem som nem heads-up
+      await LocalNotifications.createChannel({
+        id: 'agita', name: 'Agita', description: 'Rolês rolando e gente pertinho',
+        importance: 5, visibility: 1
+      }).catch(() => {});
       return 'ok';
     }
+    if (p === 'denied') return 'denied';
+    return 'error:permissão retornou ' + p;
   } catch (e) {
-    console.error('push subscribe failed', e);
-    return 'error:' + (e?.message || 'desconhecido');
+    return 'error:' + (e?.message || 'plugin indisponível');
   }
 }
 
-// silencioso: se a permissão já foi dada, garante que a inscrição está salva no servidor
-// (cobre quem ativou antes de o subscribe funcionar / troca de SW / reinstalação)
-export async function ensurePushSubscription() {
-  if (window.Capacitor?.isNativePlatform?.()) { initFcmPush(); return; }
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
-  try { await trySubscribe(); } catch (e) { console.warn('push ensure failed', e); }
+// garante o registro do token FCM — no-op fora do app nativo
+export function ensurePushSubscription() {
+  if (window.Capacitor?.isNativePlatform?.()) initFcmPush();
 }
 
 // depois do login social: some com o participante anônimo deste aparelho

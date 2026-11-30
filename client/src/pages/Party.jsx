@@ -939,30 +939,39 @@ export default function Party() {
     return () => clearInterval(lpRetry);
   }, [id]);
 
-  // notificação persistente: lembra que o usuário ainda está no chat
-  const stayNotif = useRef(null);
+  // "você ainda tá no rolê": no APK vira notificação da barra enquanto o app
+  // tá em 2º plano; no navegador, um aviso dentro do app ao voltar
+  const [awayWarn, setAwayWarn] = useState(false);
+  const stayNotifId = useRef(null);
   useEffect(() => {
-    if (!('Notification' in window)) return;
-    if (Notification.permission === 'default') Notification.requestPermission();
     const onVis = () => {
       if (document.hidden) {
-        if (Notification.permission === 'granted' && !stayNotif.current) {
-          stayNotif.current = new Notification('📍 Você ainda tá no rolê', {
-            body: `${party?.name || 'Rolê'} — pra sair de vez, arrasta o app pra fora da memória`,
-            tag: 'agita-stay-' + id,
-            requireInteraction: true,
-          });
+        if (Capacitor.isNativePlatform()) {
+          if (stayNotifId.current == null) {
+            const nid = Date.now() % 2147483647;
+            stayNotifId.current = nid;
+            import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+              LocalNotifications.schedule({ notifications: [{
+                id: nid,
+                title: '📍 Você ainda tá no rolê',
+                body: `${party?.name || 'Rolê'} — pra sair de vez, arrasta o app pra fora da memória`,
+                channelId: 'agita', smallIcon: 'ic_notification'
+              }] })
+            ).catch(() => {});
+          }
+        } else setAwayWarn(true);
+      } else {
+        setAwayWarn(false);
+        if (stayNotifId.current != null) {
+          import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+            LocalNotifications.cancel({ notifications: [{ id: stayNotifId.current }] })
+          ).catch(() => {});
+          stayNotifId.current = null;
         }
-      } else if (stayNotif.current) {
-        try { stayNotif.current.close(); } catch {}
-        stayNotif.current = null;
       }
     };
     document.addEventListener('visibilitychange', onVis);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      try { stayNotif.current?.close(); } catch {}
-    };
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, [id, party?.name]);
 
   // polling de mensagens: garante entrega mesmo se o socket cair (app em background, troca de rede)
@@ -1023,7 +1032,9 @@ export default function Party() {
       }
     });
     socket.on('party:confirm_req', d => {
-      if (d.party_id === id && d.target_id === user?.id) setIncomingConfirm(d);
+      // no APK a resposta é só pela barra de notificações (botões ✅/❌) —
+      // no navegador o pedido aparece como modal dentro do app
+      if (d.party_id === id && d.target_id === user?.id && !Capacitor.isNativePlatform()) setIncomingConfirm(d);
     });
     socket.on('party:confirm_done', d => {
       setConfirmReqs(r => r.filter(x => x.id !== d.request_id));
@@ -1040,8 +1051,9 @@ export default function Party() {
       if (d.a_id !== user?.id && d.b_id !== user?.id) return;
       const other = d.a_id === user?.id ? d.name_b : d.name_a;
       chime();
-      flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
-      // no APK, também vira notificação da barra (aparece com app em 2º plano)
+      // APK: só notificação da barra (spec: zero mensagem dentro do app).
+      // Navegador: a mensagem aparece dentro do app.
+      if (!Capacitor.isNativePlatform()) flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
       if (Capacitor.isNativePlatform()) {
         import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
           LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: '📍 Gente pertinho!', body: `${other} tá a ${d.dist}m de você`, channelId: 'agita' }] })
@@ -1559,13 +1571,19 @@ export default function Party() {
         </div>
       )}
 
-      {confirmReqs.length > 0 && !incomingConfirm && (
+      {confirmReqs.length > 0 && !incomingConfirm && !Capacitor.isNativePlatform() && (
         <button className="confirm-banner"
           onClick={() => setIncomingConfirm({
             request_id: confirmReqs[0].id,
             from: { id: confirmReqs[0].requester_id, display_name: confirmReqs[0].display_name, avatar: confirmReqs[0].avatar }
           })}>
           🛡️ {confirmReqs[0].display_name} pediu confirmação de encontro — tocar pra responder
+        </button>
+      )}
+
+      {awayWarn && !Capacitor.isNativePlatform() && (
+        <button className="confirm-banner" onClick={() => setAwayWarn(false)}>
+          📍 Você ainda tá no rolê — toca aqui pra sair de vez
         </button>
       )}
 
@@ -2001,7 +2019,7 @@ export default function Party() {
         </div>
       )}
 
-      {incomingConfirm && (
+      {incomingConfirm && !Capacitor.isNativePlatform() && (
         <div className="modal-backdrop" onClick={() => setIncomingConfirm(null)}>
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => answerConfirm(false)}>✕</button>
