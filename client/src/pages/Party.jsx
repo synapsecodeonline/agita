@@ -216,7 +216,8 @@ export default function Party() {
   const location = useLocation();
   // guarda a tela atual pra volta do Premium (e do Stripe) retornar pro chat
   const openPremium = () => {
-    try { sessionStorage.setItem('agita_premium_from', location.pathname); } catch {}
+    // localStorage: sessionStorage zera quando o Android recria o WebView no checkout
+    try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {}
     navigate('/premium');
   };
   const { user, openAuth } = useAuth();
