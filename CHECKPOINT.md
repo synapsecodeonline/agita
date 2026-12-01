@@ -56,6 +56,9 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - **Mapa global**: Home busca `/api/parties` sem lat/lng → servidor devolve
   TODAS as festas ativas do mundo (antes filtrava ±30km). `FitAll` enquadra
   todos os marcadores; mapa sem arrastar/pinch — só zoom +/- dos botões
+- **Hero da Home dinâmico**: subtítulo reage à lista — LIVE → "N rolês no
+  ar", qualquer rolê → "N rolês rolando — dá uma olhada", vazio → "seja o
+  primeiro a agitar" (antes só olhava status LIVE e mentia com candidato)
 - Check-in automático: só junta em festa existente se a ≤**200m fixos** do
   centro (antes era radius+200 → festinha grudava em qualquer festa da
   região). Ponto diferente → cria festa nova. Quem quer entrar em festa
