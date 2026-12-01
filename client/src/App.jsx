@@ -312,6 +312,18 @@ export default function App() {
     }
   }, []);
 
+  // cold start do app sempre abre em '/' — se a última tela era um rolê,
+  // volta direto pro chat (login/pagamento com WebView morto não perdem a tela)
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || loading || !isNative) return;
+    restoredRef.current = true;
+    try {
+      const lp = localStorage.getItem('agita_last_path') || '';
+      if (/^\/festa\//.test(lp) && location.pathname === '/') navigate(lp, { replace: true });
+    } catch {}
+  }, [loading]);
+
   if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando o rolê...</p></div>;
 
   return (
