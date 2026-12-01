@@ -1450,9 +1450,6 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas', login: true });
-  // só premium chama — qualquer premium pode chamar uma oferta direto
-  if (!req.user.is_premium)
-    return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
   // quem já tem carona combinada não chama outra — desfaz o combinado antes
   const hasCombo = db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id=c.ride_id
@@ -1463,8 +1460,11 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
-  if (ride.direction !== 'offer') return res.status(400).json({ error: 'só dá pra chamar quem ofereceu carona' });
   if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // chamada nos dois sentidos: oferta → quem pede (premium) chama;
+  // pedido → quem oferece (qualquer conta) chama pra dizer "eu levo"
+  if (ride.direction === 'offer' && !req.user.is_premium)
+    return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
   // recusou uma vez = não chama essa pessoa de novo nesse rolê
   const declined = db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id = c.ride_id

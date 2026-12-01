@@ -2303,10 +2303,12 @@ export default function Party() {
                     </span>
                   </div>
                   <div className="ride-btns">
-                    {!isMine && r.direction === 'offer' && !acceptedCall && !myCall && !declined && !user?.is_anon && !hasCombined && (
-                      user?.is_premium
-                        ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
-                        : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); openPremium(); }} title="Chamar carona é premium">💬 Chamar 🔒</button>
+                    {!isMine && !acceptedCall && !myCall && !declined && !user?.is_anon && !hasCombined && (
+                      r.direction === 'offer'
+                        ? (user?.is_premium
+                          ? <button className="btn-primary small" onClick={() => callRide(r)}>💬 Chamar</button>
+                          : <button className="btn-secondary small locked" onClick={() => { flash('💎 Só quem é premium pode chamar pra combinar carona'); openPremium(); }} title="Chamar carona é premium">💬 Chamar 🔒</button>)
+                        : <button className="btn-primary small" onClick={() => callRide(r)}>🚗 Oferecer carona</button>
                     )}
                     {isMine && !acceptedCall && (
                       <button className="btn-secondary small" onClick={() => closeRide(r.id, false)}>Cancelar</button>
