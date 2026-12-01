@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ensureAuth, setToken, api, claimDevice } from './api.js';
+import { ensureAuth, setToken, api, claimDevice, claimPending } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
@@ -69,6 +69,7 @@ export default function App() {
   }, []);
   // claim enviado: se o usuário atual mudou (sessão migrou pro app), avisa no navegador
   const [showClaimed, setShowClaimed] = useState(false);
+  const [claimBusy, setClaimBusy] = useState(false);
   useEffect(() => {
     try {
       const raw = localStorage.getItem('agita_claim_sent');
@@ -296,9 +297,9 @@ export default function App() {
   return (
     <AuthCtx.Provider value={{ user, setUser, openAuth }}>
       <div className="app">
-        {!user && (
+        {!user && !claimPending() && !showClaimed && (
           <div className="conn-error" onClick={() => window.location.reload()}>
-            ⚠️ Sem conexão com o servidor — tá no mesmo Wi-Fi que o PC? Toca pra tentar de novo
+            ⚠️ Sem conexão com o servidor — toca pra tentar de novo
           </div>
         )}
         <header className="topbar">
@@ -343,20 +344,28 @@ export default function App() {
               <b>Sessão sai em ~{Math.max(1, Math.ceil((migAt + 600000 - Date.now()) / 60000))}min</b>
               <small>Baixou o app? Abra ele pra trazer essa sessão pra lá</small>
             </span>
-            <button className="app-banner-btn" onClick={async () => {
-              try { localStorage.setItem('agita_claim_sent', user.id + '|' + Date.now()); } catch {}
-              const r = await api('/claim-token', { method: 'POST', body: '{}' });
-              // iframe invisível: dispara o intent sem navegar a página —
-              // location.href direto caía na tela de erro do Chrome quando o
-              // Android não resolvia o scheme a tempo
-              if (r.ok && r.data?.token) {
-                const f = document.createElement('iframe');
-                f.style.display = 'none';
-                f.src = 'agita://claim?token=' + r.data.token;
-                document.body.appendChild(f);
-                setTimeout(() => f.remove(), 3000);
+            <button className="app-banner-btn" disabled={claimBusy} onClick={async () => {
+              setClaimBusy(true);
+              try {
+                const r = await api('/claim-token', { method: 'POST', body: '{}' });
+                if (r.ok && r.data?.token) {
+                  // flag SÓ depois do token ok — se o servidor falhar, não
+                  // bloqueia o anon do navegador por 10min à toa
+                  try { localStorage.setItem('agita_claim_sent', user.id + '|' + Date.now()); } catch {}
+                  // iframe invisível: dispara o intent sem navegar a página —
+                  // location.href direto caía na tela de erro do Chrome quando o
+                  // Android não resolvia o scheme a tempo
+                  const f = document.createElement('iframe');
+                  f.style.display = 'none';
+                  f.src = 'agita://claim?token=' + r.data.token;
+                  document.body.appendChild(f);
+                  setTimeout(() => f.remove(), 3000);
+                }
+              } finally {
+                // reabilita o botão — se o app não abriu, dá pra tentar de novo
+                setTimeout(() => setClaimBusy(false), 4000);
               }
-            }}>Continuar no app</button>
+            }}>{claimBusy ? 'Abrindo o app…' : 'Continuar no app'}</button>
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
         ) : (

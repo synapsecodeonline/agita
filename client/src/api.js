@@ -172,7 +172,7 @@ export async function claimDevice() {
 
 // claim fresco (<10min): o usuário mandou a sessão pro app — se o token
 // morreu, NÃO recria anon (senão vira participante fantasma na festa)
-function claimPending() {
+export function claimPending() {
   try {
     const raw = localStorage.getItem('agita_claim_sent');
     if (!raw) return false;
