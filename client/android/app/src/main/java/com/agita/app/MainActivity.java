@@ -45,6 +45,16 @@ public class MainActivity extends BridgeActivity {
                 }
             }, "AgitaNative");
         }
+        // FORÇA reload fresco na abertura fria: a 1ª carga pode ter vindo do
+        // cache HTTP antes das settings acima — reload com LOAD_NO_CACHE
+        // garante o bundle atual do servidor (resolve "versão antiga")
+        handler.postDelayed(() -> {
+            WebView wv2 = (getBridge() != null) ? getBridge().getWebView() : null;
+            if (wv2 != null) {
+                wv2.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
+                wv2.reload();
+            }
+        }, 1500);
     }
 
     @Override
