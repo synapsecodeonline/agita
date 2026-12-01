@@ -1911,16 +1911,28 @@ app.get('/billing/return', (req, res) => {
 <p style="margin-top:24px"><a class="btn" id="openapp" href="agita://premium?sub=${sub}">📲 Abrir no app Agita</a></p>
 <p><a class="alt" href="/premium?sub=${sub}">Continuar no navegador</a></p>
 <script>
-  // tentativa silenciosa via iframe — não navega, evita ERR_UNKNOWN_URL_SCHEME
-  try {
-    var f = document.createElement('iframe');
-    f.style.display = 'none';
-    f.src = 'agita://premium?sub=${sub}';
-    document.body.appendChild(f);
-  } catch (e) {}
-  // fallback: só redireciona se a página continuar visível — app aberto
-  // deixa a aba hidden e o redirect não dispara
-  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 8000);
+  var SUB = '${sub}';
+  var isAndroid = /android/i.test(navigator.userAgent);
+  function tryApp() {
+    try {
+      var f = document.createElement('iframe');
+      f.style.display = 'none';
+      f.src = 'agita://premium?sub=' + SUB;
+      document.body.appendChild(f);
+      setTimeout(function(){ f.remove(); }, 2000);
+    } catch (e) {}
+  }
+  tryApp(); setTimeout(tryApp, 1500); setTimeout(tryApp, 3000);
+  if (isAndroid) {
+    // navegação top-level = gatilho de intent mais confiável do Chrome Android:
+    // app instalado abre e a página fica; sem app dá erro mas é edge case
+    setTimeout(function(){ location.href = 'agita://premium?sub=' + SUB; }, 4500);
+    // fallback web só se a página continuar visível por 15s
+    setTimeout(function(){ if(!document.hidden) location.href='/premium?sub='+SUB; }, 15000);
+  } else {
+    // desktop/outros: não tem app pra abrir — vai direto pra versão web
+    setTimeout(function(){ location.href='/premium?sub='+SUB; }, 1200);
+  }
 </script></body></html>`);
 });
 
@@ -1931,7 +1943,12 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     target: {
       namespace: 'android_app',
       package_name: 'com.agita.app',
-      sha256_cert_fingerprints: ['46:BF:C9:D7:41:6B:56:E9:53:89:4B:5F:3C:BF:2A:7E:33:33:A9:EA:73:94:0E:FF:D4:56:F1:DA:8E:BE:23:0B']
+      // release (upload keystore) + debug — sem a debug os APKs de teste
+      // nunca verificavam o domínio e o Android exigia ativar manualmente
+      sha256_cert_fingerprints: [
+        '46:BF:C9:D7:41:6B:56:E9:53:89:4B:5F:3C:BF:2A:7E:33:33:A9:EA:73:94:0E:FF:D4:56:F1:DA:8E:BE:23:0B',
+        '33:16:32:22:5F:E7:46:6A:FE:87:3B:6A:5A:BA:D0:0C:A2:2C:B0:D6:BA:7E:59:3E:24:9F:07:1D:E9:14:11:4C'
+      ]
     }
   }]);
 });
