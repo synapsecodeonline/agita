@@ -22,6 +22,11 @@ public class MainActivity extends BridgeActivity {
         // ponte pro JS abrir a tela "Abrir links compatíveis" do Android
         WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
         if (wv != null) {
+            // WebView servia index.html/JS velhos do cache mesmo após deploy novo
+            // (update-install mantém os dados do app) → abria versão antiga.
+            // Limpa o cache na abertura fria: assets têm hash imutável, então
+            // só o HTML/revalida — custo quase zero.
+            wv.clearCache(true);
             wv.addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface
                 public void openAppLinkSettings() {
