@@ -1799,7 +1799,7 @@ export default function Party() {
 
       <div className="chat-tabs">
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
-        <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
+        <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos{photos.length > 0 ? ` (${photos.length})` : ''}</button>
         {youHere && (
           <>
             <button className="flirt-tab" title="Quem te paquerou"
