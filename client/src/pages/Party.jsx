@@ -1802,9 +1802,9 @@ export default function Party() {
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos ({photos.length})</button>
         {youHere && (
           <>
-            <button className="flirt-tab" title={user?.is_anon ? 'Paquera é só entre contas' : 'Quem te paquerou'}
-              onClick={() => user?.is_anon ? openAuth() : setShowFlirts(true)}>
-              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{user?.is_anon ? ' 🔒' : (!flirtInfo.premium ? ' 🔒' : '')}
+            <button className="flirt-tab" title="Quem te paquerou"
+              onClick={() => setShowFlirts(true)}>
+              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{flirtInfo.premium ? '' : ' 🔒'}
             </button>
             <button className="flirt-tab" title={user?.is_anon ? 'Carona é só pra contas' : 'Carona'}
               onClick={() => user?.is_anon ? openAuth() : setShowRides(true)}>

@@ -1144,12 +1144,13 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     } catch {
       return res.status(400).json({ error: 'paquera inválida' });
     }
-    // paquera só entre contas logadas — anônimo nem manda nem recebe
+    // paquera: só CONTA manda — mas pode mandar pra anônimo também,
+    // que passa a ver o contador "😘 N" (a lista continua premium)
     if (req.user.is_anon)
       return res.status(403).json({ error: '😘 Paquera é só entre contas — cria a sua!', login: true });
-    const ft = db.prepare('SELECT is_anon FROM users WHERE id=?').get(JSON.parse(finalBody).t);
-    if (!ft || ft.is_anon)
-      return res.status(403).json({ error: '😘 Paquera é só entre contas logadas' });
+    const ft = db.prepare('SELECT id FROM users WHERE id=?').get(JSON.parse(finalBody).t);
+    if (!ft)
+      return res.status(404).json({ error: 'pessoa não encontrada' });
   }
   if (kind === 'poll') {
     try {
