@@ -34,16 +34,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 // NO APP NATIVO (APK) não registra SW nenhum: o WebView servia o precache velho
 // e o app abria sempre a versão antiga. Push no APK vai por FCM, não por SW.
 const isNativeApp = !!window.Capacitor?.isNativePlatform?.();
-if (isNativeApp && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations()
-    .then((rs) => rs.forEach((r) => r.unregister()))
-    .catch(() => {});
-  // limpa o CacheStorage também — o precache do SW fica em caches.*, não no HTTP cache
-  if ('caches' in window) {
-    caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
-  }
-  // versão: WebView pode ter servido index.html VELHO do cache HTTP — compara
-  // o hash do bundle carregado com o do servidor; divergiu → recarrega 1x
+// versão: compara o hash do bundle carregado com o do servidor; divergiu →
+// recarrega 1x. Roda no nativo E no navegador — o SW do navegador pode
+// servir index.html/bundle velhos do precache e sem isso o deploy não aparece
+const checkVersion = () => {
   fetch('/api/client-version').then(r => r.json()).then(d => {
     const s = [...document.scripts].map(x => x.src).find(x => x.includes('/assets/index-'));
     const m = s && s.match(/index-([A-Za-z0-9_-]+)\.js/);
@@ -52,6 +46,16 @@ if (isNativeApp && 'serviceWorker' in navigator) {
       location.reload();
     }
   }).catch(() => {});
+};
+if (isNativeApp && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations()
+    .then((rs) => rs.forEach((r) => r.unregister()))
+    .catch(() => {});
+  // limpa o CacheStorage também — o precache do SW fica em caches.*, não no HTTP cache
+  if ('caches' in window) {
+    caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+  }
+  checkVersion();
 } else if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller; // update de SW ≠ primeira instalação
   navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -62,6 +66,9 @@ if (isNativeApp && 'serviceWorker' in navigator) {
     sessionStorage.setItem('agita_sw_reload', '1');
     location.reload();
   });
+  // rede de segurança: se o SW ainda servir bundle velho, o check de versão
+  // recarrega — na próxima carga o SW já deve ter atualizado
+  setTimeout(checkVersion, 3000);
 }
 
 // app carregou de boa — libera a trava pra próximos deploys poderem recarregar de novo

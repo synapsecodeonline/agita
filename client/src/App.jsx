@@ -331,7 +331,7 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
-        {showAppBanner && !isIOS && !user?.is_anon && (
+        {showAppBanner && !isIOS && !appOnly && !user?.is_anon && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
