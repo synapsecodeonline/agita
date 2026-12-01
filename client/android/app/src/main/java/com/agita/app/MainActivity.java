@@ -41,15 +41,26 @@ public class MainActivity extends BridgeActivity {
                 }
                 @android.webkit.JavascriptInterface
                 public void openAppLinkSettings() {
-                    try {
-                        // "android.settings.APP_OPEN_BY_DEFAULT" como string — a constante
-                        // não existe em compileSdks antigos
-                        startActivity(new Intent("android.settings.APP_OPEN_BY_DEFAULT",
-                                android.net.Uri.parse("package:" + getPackageName())));
-                    } catch (Exception e) {
-                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                android.net.Uri.parse("package:" + getPackageName())));
-                    }
+                    // JavascriptInterface roda em thread de fundo — startActivity
+                    // precisa da UI thread + FLAG_ACTIVITY_NEW_TASK
+                    runOnUiThread(() -> {
+                        try {
+                            // "android.settings.APP_OPEN_BY_DEFAULT" como string — a constante
+                            // não existe em compileSdks antigos. Cai direto em "Abrir links
+                            // compatíveis" (onde fica "Endereços web suportados")
+                            Intent i = new Intent("android.settings.APP_OPEN_BY_DEFAULT",
+                                    android.net.Uri.parse("package:" + getPackageName()));
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i);
+                        } catch (Exception e) {
+                            try {
+                                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:" + getPackageName()));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(i);
+                            } catch (Exception ignored) {}
+                        }
+                    });
                 }
             }, "AgitaNative");
         }
