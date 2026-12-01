@@ -45,6 +45,14 @@ public class MainActivity extends BridgeActivity {
                 }
             }, "AgitaNative");
         }
+        // DIAGNÓSTICO: mostra num toast a URL real que o WebView carregou —
+        // descobre se o app bate no servidor ou cai em bundle local/cache
+        handler.postDelayed(() -> {
+            WebView wv3 = (getBridge() != null) ? getBridge().getWebView() : null;
+            String url = (wv3 != null) ? wv3.getUrl() : "webview null";
+            android.widget.Toast.makeText(this, "Agita → " + url, android.widget.Toast.LENGTH_LONG).show();
+            Log.i(TAG, "webview url: " + url);
+        }, 4000);
         // FORÇA carga fresca na abertura fria: URL única com timestamp —
         // impossível cair no cache HTTP (resolve "1ª abertura = versão velha";
         // no resume o WebView já revalidava e vinha a versão nova)
