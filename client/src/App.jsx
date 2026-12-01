@@ -346,7 +346,16 @@ export default function App() {
             <button className="app-banner-btn" onClick={async () => {
               try { localStorage.setItem('agita_claim_sent', user.id + '|' + Date.now()); } catch {}
               const r = await api('/claim-token', { method: 'POST', body: '{}' });
-              if (r.ok && r.data?.token) window.location.href = 'agita://claim?token=' + r.data.token;
+              // iframe invisível: dispara o intent sem navegar a página —
+              // location.href direto caía na tela de erro do Chrome quando o
+              // Android não resolvia o scheme a tempo
+              if (r.ok && r.data?.token) {
+                const f = document.createElement('iframe');
+                f.style.display = 'none';
+                f.src = 'agita://claim?token=' + r.data.token;
+                document.body.appendChild(f);
+                setTimeout(() => f.remove(), 3000);
+              }
             }}>Continuar no app</button>
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>

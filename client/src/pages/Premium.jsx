@@ -121,7 +121,17 @@ export default function Premium() {
         {subParam && !isNative && /android/i.test(navigator.userAgent) && (
           <p style={{ marginTop: 10 }}>
             <a className="btn-primary" style={{ display: 'inline-block', padding: '10px 18px', borderRadius: 12, textDecoration: 'none' }}
-              href={`agita://premium?sub=${subParam}`}>📲 Abrir no app Agita</a>
+              href={`agita://premium?sub=${subParam}`}
+              onClick={(e) => {
+                // iframe invisível: abre o app sem navegar a página —
+                // href direto caía na tela de erro do Chrome se o scheme falhasse
+                e.preventDefault();
+                const f = document.createElement('iframe');
+                f.style.display = 'none';
+                f.src = `agita://premium?sub=${subParam}`;
+                document.body.appendChild(f);
+                setTimeout(() => f.remove(), 3000);
+              }}>📲 Abrir no app Agita</a>
           </p>
         )}
         <p className="hint">Pagamento seguro via Stripe — cartão, Pix e mais.</p>
