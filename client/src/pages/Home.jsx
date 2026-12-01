@@ -266,7 +266,9 @@ export default function Home() {
           <h1>O rolê é agora.</h1>
           <p>{liveCount > 0
             ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-            : 'O rolê ainda não começou — seja o primeiro a agitar'}</p>
+            : parties.length > 0
+              ? `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`
+              : 'O rolê ainda não começou — seja o primeiro a agitar'}</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
