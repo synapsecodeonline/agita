@@ -45,14 +45,14 @@ public class MainActivity extends BridgeActivity {
                 }
             }, "AgitaNative");
         }
-        // FORÇA reload fresco na abertura fria: a 1ª carga pode ter vindo do
-        // cache HTTP antes das settings acima — reload com LOAD_NO_CACHE
-        // garante o bundle atual do servidor (resolve "versão antiga")
+        // FORÇA carga fresca na abertura fria: URL única com timestamp —
+        // impossível cair no cache HTTP (resolve "1ª abertura = versão velha";
+        // no resume o WebView já revalidava e vinha a versão nova)
         handler.postDelayed(() -> {
             WebView wv2 = (getBridge() != null) ? getBridge().getWebView() : null;
             if (wv2 != null) {
                 wv2.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
-                wv2.reload();
+                wv2.loadUrl("https://slicer-rebel-catering.ngrok-free.dev/?_fresh=" + System.currentTimeMillis());
             }
         }, 1500);
     }
