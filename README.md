@@ -9,8 +9,10 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 - **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável + **APK Android via Capacitor**
 - **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG
 - **Backend**: Node.js + Express + Socket.IO + SQLite (better-sqlite3)
-- **IA**: Gemini (identificar música 🎧, dado 🎲, enquetes)
-- **Push**: Web Push (VAPID) + push nativo no APK — chaves persistidas no volume Docker
+- **IA**: Gemini (dado 🎲, enquetes)
+- **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
+- **Pagamento**: Stripe Checkout + webhook → Premium (carona, paquera, festa secreta, stats)
+- **Deep links**: `agita://` + App Links verificados (`assetlinks.json` com fingerprints release+debug)
 - **Deploy**: Docker (container único) + ngrok → `https://slicer-rebel-catering.ngrok-free.dev` (porta 3100)
 
 ## Rodar com Docker (recomendado)
@@ -109,12 +111,18 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 ## Limites anônimo vs. conta
 
-| Recurso | 🎭 Anônimo | ✅ Com conta |
-|---|---|---|
-| Ler festas, mapa, arquivo | ✔ | ✔ |
-| Chat texto, reações, responder, paquera, dado 🎲 | ✔ | ✔ |
-| Foto, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ |
-| Check-in, "tô aqui", embora, ETA, votar estilo, enquetes (votar) | ✔ | ✔ |
-| Criar enquete, definir capa, "agora tocando" 🎧 | ✖ | ✔ |
-| Live de vídeo (transmitir/assistir) | ✔ | ✔ |
-| Festa secreta | ✖ | premium |
+| Recurso | 🎭 Anônimo | ✅ Conta free | 💎 Premium |
+|---|---|---|---|
+| Ler festas, mapa, arquivo | ✔ | ✔ | ✔ |
+| Chat texto, reações, responder, dado 🎲 | ✔ | ✔ | ✔ |
+| Ver contador de paquera 😘 | ✔ | ✔ | ✔ |
+| Foto, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ | ✔ |
+| Check-in, "tô aqui", embora, ETA, votar estilo, enquetes (votar) | ✔ | ✔ | ✔ |
+| Mandar paquera 😘, oferecer carona 🚗 | ✖ | ✔ | ✔ |
+| Ver quem paquerou + responder, pedir carona 🙋 | ✖ | ✖ | ✔ |
+| Criar enquete, definir capa | ✖ | ✔ | ✔ |
+| Live de vídeo (transmitir/assistir) | ✔ | ✔ | ✔ |
+| Festa secreta 🔒, estatísticas da noite | ✖ | ✖ | ✔ |
+
+> Fluxo "Baixar APK": o anon do navegador **morre na hora** do clique e o app
+> cria participante novo — sem merge. Ver `CHECKPOINT.md` → "Fluxo Baixar APK".

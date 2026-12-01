@@ -1,9 +1,11 @@
-# 🏷️ CHECKPOINT — Agita v1.0-estavel
+# 🏷️ CHECKPOINT — Agita v1.0.20
 
 > **Este é o "nosso Snapchat".** Tudo abaixo está testado e funcionando.
-> Tag git: `v1.0-estavel` · Último commit: `9901e55`
-> **Regra de ouro a partir daqui: não mexer em nada que já funciona.**
-> Qualquer mudança nova = commit separado, fácil de reverter com `git revert`/`git checkout v1.0-estavel`.
+> APK atual: **v20 / 1.0.20** — build SEMPRE via `C:\Users\tisom\build-apk-full.ps1`
+> (vite → cap sync → bump versionCode → gradle → copia APK → docker rebuild).
+> Mudança só de JS/CSS não exige APK novo — o app baixa do servidor.
+> **Regra de ouro: não mexer em nada que já funciona.**
+> Qualquer mudança nova = commit separado, fácil de reverter.
 
 ---
 
@@ -24,11 +26,30 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - **1 aparelho = 1 anon** (índice único + corrida tratada) — não duplica mais
 - **Login Google** (web): redirect na mesma aba → volta pra `/festa/ID?g_token=` →
   loading espera o token → cai no chat já logado + toast "✅ Login feito"
-- **Login Google** (APK): navegador do sistema + deep link `agita://`
-- **Merge anon→conta**: transfere `created_by`, check-ins, confirmações, fotos ANTES
-  de deletar o anon (FK corrigida) + `device_id` reivindicado → impossível fantasma
+- **Login Google** (APK): navegador do sistema + deep link `agita://auth?token=`
 - **Login Apple**: JS SDK (se configurado)
 - **Logout**: rotate device_id → anon novo de propósito
+- **Conta logada remove o anon do aparelho** (`/me/claim` por device_id,
+  3 tentativas) — check-in na nova conta é imediato (mediador vale na hora)
+
+### Fluxo "Baixar APK" → "Acessar o app" (NAVEGADOR → APP, sem merge)
+- Anon do navegador clica **Baixar APK** → `POST /api/migrate-intent` **mata o
+  participante na hora** (checkins/sessions/fcm_tokens/push_subs/claim_tokens,
+  limpa device_id+migrating_at, posta msg de sistema; a row fica pro histórico
+  do chat) → navegador volta pra Home com flag permanente `agita_app_only`
+  (localStorage, exportada por `appOnlyMode()`/`setAppOnlyMode()` em api.js)
+- `ensureAuth` retorna null quando appOnly → **nunca recria anon** naquele
+  navegador (zero fantasma). Banner fixo "📲 Acessar o app" com botão que abre
+  `agita://open` via **iframe invisível** (href direto caía em ERR_UNKNOWN_URL_SCHEME
+  do Chrome e matava a aba); ✕ limpa a flag e volta a usar no navegador
+- App instalado cria **participante novo e independente** — sem claim, sem merge,
+  sem janela de tempo. Endpoints `/claim`, `/claim-token`, `adoptUser` ainda
+  existem no server mas estão sem uso no fluxo
+- "Sem conexão com o servidor" (falso positivo quando user=null) é escondido
+  quando `claimPending()`/`showClaimed`/`appOnly` — o appOnly cobre esse caso
+- Login social entre abas: BroadcastChannel + localStorage `agita_social_token`
+  + polling 2.5s; cada aba marca `agita_social_seen` (sessionStorage) pra não
+  processar 2x; `loginGrace` 10s ignora openAuth depois de login
 
 ### Festa / presença
 - Criar/entrar em festa, mapa, raio de presença por GPS
@@ -100,28 +121,30 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   (bloqueio no servidor também, não só na UI)
 
 ### Social
-- **Paquera**: card do participante → frase adulta aleatória; foto de perfil só
-  pra logado; "confirmar encontro" (request/accept)
+- **Paquera** 😘: matriz de permissões —
+  **contador**: anônimo + free + premium veem o número;
+  **ver quem é + mensagem**: só logado premium (`suitors` no payload);
+  **mandar paquera**: free + premium (anon toma 403 → CTA de conta);
+  conta pode paquerar anônimo (anon recebe e vê o contador subir);
+  paquera **não aparece no chat** — só conta no modal "😘 Quem te paquerou"
+- **Carona** 🛻: bidirecional — `rides` (offer/request, 1 aberto por user,
+  premium-only pra **pedir** 🙋; qualquer conta **oferece** 🚗) +
+  `ride_calls` (chamada nos DOIS sentidos: pedinte chama oferta,
+  motorista chama pedido). Fluxo: publica → aparece na lista → outro lado
+  chama/oferece → "aceitar" → "🤝 combinados" → "📍 Combinar" manda
+  localização pro chat. Recusa bloqueia re-chamada; combinado trava novos
+  posts até "↩️ Desfazer"
 - **Barra de participantes** recolhida por padrão (avatars+contador,
   expande no toque, avatares maiores); ordenação: você primeiro, resto A-Z
 - **🎲 Dado**: mensagens adultas + perguntas de set/DJ/estrutura (IA Gemini ou
   33 templates locais, tom sério com estilo)
-- **🎧 Identificar música**: MediaRecorder grava 7s do microfone → servidor
-  transcodifica p/ WAV 16k mono via **ffmpeg + loudnorm** (normaliza volume de
-  festa) → **Gemini com fallback de modelos** (3.8-flash → 3.5-flash →
-  2.5-flash; 2.5-flash sozinho não reconhecia nada — 3.5 provou acerto real).
-  Modelo "pensa" → resposta 15-40s, overlay cobre a espera. Cooldown 30s/user.
-  Prompt aceita palpite mesmo com pouca confiança (UNKNOWN só se não houver
-  música). Anônimo liberado (rate limit mantido). WAV de cada tentativa salvo
-  em `/tmp/last-recognize.wav` pra debug de volume
+- ~~🎧 Identificar música~~ e ~~agora tocando~~: **REMOVIDOS** a pedido —
+  coluna `parties.now_playing` ainda existe no schema mas sem uso
 - **Enquetes automáticas**: a cada ~15min, festa LIVE com 2+ pessoas recebe uma
 
 ### Notificações / PWA
-- **Push web**: VAPID + SW, subscribe com timeouts por etapa + erro detalhado;
-  `ensurePushSubscription` reenvia inscrição silenciosa a cada abertura.
-  **vapid.json em `/app/server/data/` (volume persistente)** — antes regenerava
-  a cada rebuild e matava todas as inscrições (era a causa do push morto).
-  Cliente compara chave VAPID atual vs. usada na inscrição e reinscreve se mudou
+- **Push web REMOVIDO** — navegador/PWA: zero push, avisos só in-app
+  (toast/banner). APK: FCM nativo (ver seção "Push / Notificações" abaixo)
 - **AuthModal**: abas **Entrar** (padrão) | **Apelido**; "Sair da conta" só na
   aba Entrar; header da festa: ⚙️ engrenagem (menu) + 🚪 logout SVG à direita;
   pill "📍 aqui" removido do topo (presença vive nos chips).
@@ -133,10 +156,25 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
   manifest + plugins `MicPermission` e `CameraPermission` (Capacitor 7) →
   microfone e câmera pedem permissão na tela nativa do Android de verdade
   (`requestNativeMediaPerms()` antes de live/mic)
+- **Permissão de notificação**: pedida em SEQUÊNCIA após a de localização
+  (polling no Home.jsx) — pedir as duas juntas fazia o Android negar uma
+  na corrida. Se negar, modal "🔔 Ativar notificações" → `AgitaNative.
+  openNotificationSettings()` abre os ajustes direto
 - **Service worker**: `skipWaiting`+`clientsClaim` (deploys se propagam sozinhos),
-  auto-reload em chunk velho, registro em todo load
-- **Instalação**: banner "Baixar o app" fixo NO TOPO + `/Agita.apk` direto
+  auto-reload em chunk velho **no app nativo E no navegador** (hash do
+  bundle comparado com `/api/client-version` — navegador também recarrega
+  se servir JS velho). No APK o SW é desregistrado no boot
+- **Instalação**: banners "Baixar o app Agita"/"Acessar o app" no topo
+  (visual: gradiente roxo→magenta, ícone em chip glass, CTA laranja) +
+  `/Agita.apk` direto. Modal "🔗 Links direto no app" no 1º boot do APK
+  (só botão "⚙️ Abrir configuração" → `AgitaNative.openAppLinkSettings()`
+  → tela "Abrir links compatíveis" dos ajustes; sem botões de fechar)
 - **Login entre abas**: BroadcastChannel + localStorage + polling (fallbacks)
+- **Toasts do navegador** têm botão ✕ (toast do chat, da Home e o de login)
+- **Volta de tela**: `localStorage.agita_premium_from` (quem abriu o Premium)
+  e `agita_last_path` (última rota não-premium, salva a cada navegação).
+  sessionStorage foi abandonado — morre quando o Android recria o WebView
+  no checkout. Cold start do app restaura `/festa/...` se era a última tela
 
 ### Compartilhar
 - Modal com botões: WhatsApp, Telegram, Instagram, X, Facebook, Copiar link, "⋯ Mais apps"
@@ -159,6 +197,13 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 - **Env**: `STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_PRICE_ID`,
   `STRIPE_WEBHOOK_SECRET` (whsec_…) — webhook endpoint:
   `https://slicer-rebel-catering.ngrok-free.dev/api/stripe/webhook`
+- **Retorno do pagamento**: `success_url`/`cancel_url` = `/billing/return?sub=`
+  (NÃO `/premium` direto — https puro abriria no navegador e criaria anon
+  fantasma). A página tenta `agita://premium` via iframe + botão manual +
+  fallback web 10s. **App Links verificados**: `/.well-known/assetlinks.json`
+  serve as fingerprints SHA256 do keystore de **release E debug** — sem a
+  debug os APKs de teste nunca verificavam o domínio. No app, deep link
+  https `/billing/return` é traduzido pra `/premium` (não é rota React)
 - **Produção**: trocar p/ chaves `sk_live_`/`whsec_` live + recriar
   product/price em live mode + endpoint live no webhook
 - Premium manual continua: `POST /api/admin/premium` com `ADMIN_TOKEN`
@@ -167,12 +212,17 @@ Deploy: `docker compose up -d --build` → porta 3100 → ngrok `https://slicer-
 
 ## 🗄️ Banco (server/db.js)
 users (google_id, apple_sub, device_id, is_anon, photo_url, is_premium,
-stripe_customer_id, stripe_subscription_id) · sessions (30d) ·
-parties (lat/lng/radius, status, mediator_id, chat_locked, now_playing,
-live_by/live_started/live_frame, pinned_message_id) · checkins (last_seen
+stripe_customer_id, stripe_subscription_id, color, avatar, migrating_at) ·
+meta · sessions (30d) · parties (lat/lng/radius, status, mediator_id,
+chat_locked, live_by/live_started/live_frame, pinned_message_id, cover,
+party_type, is_private, banned_words, style_votes, flag_count,
+now_playing†) · party_access (links de festa secreta) · checkins (last_seen
 heartbeat 45min, lat/lng, install_id) · messages (kind: text/photo/voice/poll/eta/
 reaction/system/pin/confirm/nearby…, ref_id, from_far) · push_subs ·
-oauth_states (memória, 10min)
+fcm_tokens · rides + ride_calls · party_cmods (co-mediadores) ·
+confirm_requests + confirmations · snapshots · claim_tokens (legado,
+fluxo desativado) · oauth_states (memória, 10min)
+† now_playing: coluna existe mas o recurso "agora tocando" foi removido
 
 ## 🔑 Variáveis (.env)
 GOOGLE_CLIENT_ID/SECRET · APPLE_CLIENT_ID · VAPID_PUBLIC/PRIVATE · PORT ·
@@ -201,6 +251,25 @@ ADMIN_TOKEN · PUBLIC_URL
   inline reseta o `<video>` a cada render (usar useCallback estável);
   autoplay com som é bloqueado no mobile (começar mudo)
 - Push iPhone: só funciona com PWA instalado na Tela de Início (iOS 16.4+)
+- **"Versão velha" no WebView — RESOLVIDO de vez (APK v17+)**:
+  `AgitaApplication.purgeWebViewStorageOnce()` roda no `Application.onCreate()`
+  ANTES de qualquer WebView existir e apaga `app_webview/Default/{Service Worker,
+  Cache, Code Cache, GPUCache}` (uma vez por instalação, flag
+  `webview_purged_v17` em SharedPreferences). Preserva LocalStorage/Cookies/
+  IndexedDB → sessão mantida. Versões antigas do APK registravam o SW do PWA
+  no WebView e serviam precache velho pra sempre — o mecanismo foi extinto
+  (main.jsx não registra SW no nativo). NÃO usar alpha=0/hide/reload como
+  disfarce — a versão velha é apagada, não escondida
+- **Deep links**: SEMPRE via iframe invisível ou `agita://` — `location.href`
+  pra scheme customizado navega a página inteira e o Chrome mostra
+  ERR_UNKNOWN_URL_SCHEME se o intent falhar (matava a aba do navegador)
+- **App Links**: `autoVerify` no manifest + `assetlinks.json` com as DUAS
+  fingerprints (release `46:BF:…:0B` + debug `33:16:…:4C`). Android verifica
+  na instalação/atualização do APK — reinstalar força re-verificação
+- **JavascriptInterface** (`AgitaNative.*`) roda em thread de fundo —
+  `startActivity` precisa de `runOnUiThread` + `FLAG_ACTIVITY_NEW_TASK`
+- Permissão de app (notificação/localização) negada uma vez = Android não
+  pergunta de novo → sempre ter fallback que abre os ajustes do app
 
 ### 🚀 Play Store (preparado)
 - **AAB release assinado**: `client/android` → `gradlew bundleRelease` →
@@ -244,18 +313,23 @@ ADMIN_TOKEN · PUBLIC_URL
     Mudanças de JS não exigem reinstalar; só nativo sim (foi o caso do
     AgitaMessagingService — APK novo já gerado).
   - Diagnóstico: POST /api/push/fcm-log grava eventos no log do container.
-- **AgitaApplication limpa o cache do WebView a cada boot** — nunca servir
-  UI velha de cache. Ao gerar APK SEMPRE rodar
+- **AgitaApplication purga Service Worker/caches do WebView 1x por
+  instalação** (v17+, flag `webview_purged_v17`) — detalhes na seção
+  "Cuidados conhecidos". `MainActivity` também faz `webView.clearCache(true)`
+  + `LOAD_NO_CACHE` a cada abertura fria. Ao gerar APK SEMPRE rodar
   `C:\Users\tisom\build-apk-full.ps1` (vite build → cap sync → gradle →
   copia p/ client/Agita.apk e ~/Agita.apk → docker rebuild) e conferir o
   MD5 do /Agita.apk servido vs o build.
 
 ## Premium — features implementadas
 
-- 😘 Quem te paquerou: free vê contagem, premium vê lista + responde
+- 😘 Quem te paquerou: TODOS veem o contador 😘 N (anon/free/premium);
+  premium vê a lista + responde; só contas mandam paquera
   (`GET /api/parties/:id/flirts`, modal 😘 na tab bar)
-- 🛻 Carona: `rides` table + `GET/POST /api/parties/:id/rides` +
-  `/rides/:rid/close` — premium-only, isHere; 1 open ride por usuário
+- 🛻 Carona: `rides` + `ride_calls` + `GET/POST /api/parties/:id/rides` +
+  `/rides/:rid/close` + calls — **pedir** é premium-only, **oferecer** é
+  qualquer conta, isHere; 1 open ride por usuário; chamada bidirecional
+  (ver seção Social)
 - 📊 Estatísticas da noite: `/api/archive` retorna `stats` (peak,
   duration_min, messages, photos, people, peak_hour, top_styles) só pra
   premium — card `.night-stats` em Encerradas, 🔒 pro free

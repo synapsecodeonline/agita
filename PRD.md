@@ -127,7 +127,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] **Fora do raio**: chat liberado (texto/reply/dado/ETA/reação) + live visível;
   foto/voz/enquete/ponto/paquera/transmitir bloqueados; msgs marcadas com selo `fora`
 - [x] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
-- [x] Push notification → deep link direto no chat da festa (Web Push VAPID no browser + FCM nativo no APK — aparece como app "Agita")
+- [x] Push notification → deep link direto no chat da festa (FCM nativo no APK — aparece como app "Agita"; navegador sem push, avisos in-app)
 - [x] Chat persistente por festa (texto + foto + voz + enquetes + ponto de encontro + reações + responder + fixar)
 - [x] Mapa "semáforo": festas live num raio, com contagem de pessoas
 - [x] Fim de festa → snapshot automático e vai pro **Arquivo**
@@ -159,7 +159,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [ ] Modo undercover: festa só visível pra convidados/marcados
 - [ ] Tracklist colaborativa por voto
 - [ ] Lost & found dedicado por festa
-- [ ] Ride-share board (oferecer/pegar carona com ETA)
+- [x] Ride-share board: carona offer/request + chamada bidirecional (ver CHECKPOINT.md)
 - [ ] Live em grupo grande: mesh P2P degrada com muitos viewers — avaliar SFU
 
 ### v3 (monetização)
@@ -227,13 +227,13 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - [ ] Conta de dev Apple ($99/ano) e Google Play ($25) — necessário só quando for pras lojas
 - [x] **Deploy**: Docker local + **ngrok** (`slicer-rebel-catering.ngrok-free.dev`) porta 3100;
   APK Android via **Capacitor** (não React Native — ver CHECKPOINT.md)
-- [x] **Push**: Web Push VAPID funcionando (chaves persistidas no volume);
-  APK usa plugin nativo de permissão de microfone
+- [x] **Push**: FCM nativo no APK (web push removido — navegador sem push);
+  APK usa plugin nativo de permissão de microfone/câmera
 
 ## 9.2 O que foi implementado ALÉM do PRD original
 
 - **Live de vídeo ao vivo** dentro do chat da festa (WebRTC P2P — ver CHECKPOINT.md)
-- **Identificar música** 🎧: microfone → Gemini → posta no chat
+- ~~Identificar música~~ 🎧 e "agora tocando": implementados e depois **removidos** a pedido
 - **🎲 Dado**, **paquera** com frases adultas, **confirmação de encontro**
 - **Presença granular**: distância real e status (na festa/perto/longe) por participante
 - **Alerta de proximidade** a 100m entre participantes, com som exclusivo
