@@ -1281,33 +1281,34 @@ app.post('/api/claim', auth, (req, res) => {
   res.json({ ok: true, merged: adoptUser(req.user, row.user_id) });
 });
 
-// navegador clicou "baixar o app": marca o anon como migração pendente (janela de 10min)
+// mata a sessão do anon no navegador: check-ins/sessões/tokens/device_id morrem,
+// a row fica (mensagens preservadas no histórico do chat)
+function killBrowserAnon(u, msg) {
+  const parties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(u.id);
+  for (const p of parties) postSystem(p.party_id, u.id, msg);
+  db.prepare('DELETE FROM checkins WHERE user_id=?').run(u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+  db.prepare('DELETE FROM fcm_tokens WHERE user_id=?').run(u.id);
+  db.prepare('DELETE FROM push_subs WHERE user_id=?').run(u.id);
+  db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(u.id);
+  db.prepare("UPDATE users SET device_id=NULL, migrating_at=NULL WHERE id=?").run(u.id);
+}
+
+// navegador clicou "baixar o app": o participante morre NA HORA — sem merge,
+// sem janela. O app cria o próprio participante; o navegador vira "Acessar o app"
 app.post('/api/migrate-intent', auth, (req, res) => {
-  if (!req.user.is_anon) return res.json({ ok: true });
-  db.prepare("UPDATE users SET migrating_at=datetime('now') WHERE id=?").run(req.user.id);
-  const parties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(req.user.id);
-  for (const p of parties) {
-    postSystem(p.party_id, req.user.id, `🎉 ${req.user.display_name} baixou o app — sai do navegador em 10min se não vincular a sessão ✨`);
+  if (req.user.is_anon) {
+    killBrowserAnon(req.user, `🎉 ${req.user.display_name} baixou o app — continua por lá agora ✨`);
   }
   res.json({ ok: true });
 });
 
-// sweep: anon que baixou o app e não voltou em 10min "sai" — sessões/checkins mortos,
-// device_id limpo pra /auth/anon não reencontrar; a row fica (mensagens preservadas)
+// sweep: compat com anons marcados por versões antigas do fluxo (migrating_at)
 setInterval(() => {
   try {
     const expired = db.prepare(`SELECT id, display_name FROM users WHERE is_anon=1 AND migrating_at IS NOT NULL AND migrating_at < datetime('now','-10 minutes')`).all();
     for (const u of expired) {
-      const parties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(u.id);
-      for (const p of parties) {
-        postSystem(p.party_id, u.id, `👋 ${u.display_name} saiu do navegador — tinha baixado o app 🎉`);
-      }
-      db.prepare('DELETE FROM checkins WHERE user_id=?').run(u.id);
-      db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-      db.prepare('DELETE FROM fcm_tokens WHERE user_id=?').run(u.id);
-      db.prepare('DELETE FROM push_subs WHERE user_id=?').run(u.id);
-      db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(u.id);
-      db.prepare("UPDATE users SET device_id=NULL, migrating_at=NULL WHERE id=?").run(u.id);
+      killBrowserAnon(u, `👋 ${u.display_name} saiu do navegador — tinha baixado o app 🎉`);
     }
   } catch (e) { console.error('migrate sweep:', e.message); }
 }, 30000).unref();

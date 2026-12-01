@@ -39,6 +39,14 @@
                 <data android:scheme="agita" android:host="claim" />
             </intent-filter>
 
+            <!-- "Acessar o app": navegador manda o usuário abrir o app na home -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="agita" android:host="open" />
+            </intent-filter>
+
             <!-- retorno do pagamento: agita://premium?sub=ok -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

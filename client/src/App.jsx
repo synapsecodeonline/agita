@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ensureAuth, setToken, api, claimDevice, claimPending } from './api.js';
+import { ensureAuth, setToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
@@ -47,19 +47,9 @@ export default function App() {
   });
   // aviso único (só APK Android): links do Agita abrirem direto no app
   const [showLinkNudge, setShowLinkNudge] = useState(false);
-  // migração navegador→app: 'agita_migrate' = "uid|timestamp" do clique em Baixar
-  const [, setMigTick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setMigTick(x => x + 1), 30000);
-    return () => clearInterval(t);
-  }, []);
-  const migAt = (() => {
-    try {
-      const [uid, ts] = String(localStorage.getItem('agita_migrate') || '').split('|');
-      if (uid === user?.id) { const at = parseInt(ts); if (at && at + 600000 > Date.now()) return at; }
-    } catch {}
-    return 0;
-  })();
+  // "Acessar o app": depois de baixar o APK o anon do navegador morreu —
+  // flag permanente em api.js bloqueia recriar anon; aqui é só o estado do banner
+  const [appOnly, setAppOnly] = useState(appOnlyMode);
   // sessão migrou pro app (evento disparado pelo ensureAuth quando o token
   // morreu durante a janela do claim) → avisa sem recriar anon fantasma
   useEffect(() => {
@@ -69,7 +59,10 @@ export default function App() {
   }, []);
   // claim enviado: se o usuário atual mudou (sessão migrou pro app), avisa no navegador
   const [showClaimed, setShowClaimed] = useState(false);
-  const [claimBusy, setClaimBusy] = useState(false);
+  // baixou o app → participante do navegador morreu → volta pra home
+  useEffect(() => {
+    if (appOnly && !user) navigate('/', { replace: true });
+  }, [appOnly, user?.id]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem('agita_claim_sent');
@@ -135,6 +128,9 @@ export default function App() {
     const attempt = (first) => {
       ensureAuth().then(u => {
         if (u) setUser(u);
+        // appOnly: ensureAuth retorna null de propósito — reflete no estado
+        // pra Home/banner reagirem sem precisar de reload
+        else if (appOnlyMode()) setUser(null);
         if (first) {
           const p = socialPending.current;
           if (p) p.finally(() => setLoading(false));
@@ -237,6 +233,11 @@ export default function App() {
               navigate(u.pathname + u.search, { replace: true });
               return;
             }
+            // "Acessar o app": navegador manda abrir o app na home
+            if (u.protocol === 'agita:' && u.host === 'open') {
+              navigate('/', { replace: true });
+              return;
+            }
             // continuar no app: navegador gerou token, app herda a sessão do anon
             if (u.protocol === 'agita:' && u.host === 'claim') {
               const t = u.searchParams.get('token');
@@ -261,6 +262,10 @@ export default function App() {
               const u = new URL(url);
               if (u.protocol === 'https:' && u.host.includes('ngrok')) {
                 navigate(u.pathname + u.search, { replace: true });
+                return;
+              }
+              if (u.protocol === 'agita:' && u.host === 'open') {
+                navigate('/', { replace: true });
                 return;
               }
               if (u.protocol === 'agita:' && u.host === 'claim') {
@@ -337,55 +342,44 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
-        {!isNative && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (migAt ? (
-          <div className="app-banner">
-            <span className="app-banner-icon">⏳</span>
-            <span className="app-banner-text">
-              <b>Sessão sai em ~{Math.max(1, Math.ceil((migAt + 600000 - Date.now()) / 60000))}min</b>
-              <small>Baixou o app? Abra ele pra trazer essa sessão pra lá</small>
-            </span>
-            <button className="app-banner-btn" disabled={claimBusy} onClick={async () => {
-              setClaimBusy(true);
-              try {
-                const r = await api('/claim-token', { method: 'POST', body: '{}' });
-                if (r.ok && r.data?.token) {
-                  // flag SÓ depois do token ok — se o servidor falhar, não
-                  // bloqueia o anon do navegador por 10min à toa
-                  try { localStorage.setItem('agita_claim_sent', user.id + '|' + Date.now()); } catch {}
-                  // iframe invisível: dispara o intent sem navegar a página —
-                  // location.href direto caía na tela de erro do Chrome quando o
-                  // Android não resolvia o scheme a tempo
-                  const f = document.createElement('iframe');
-                  f.style.display = 'none';
-                  f.src = 'agita://claim?token=' + r.data.token;
-                  document.body.appendChild(f);
-                  setTimeout(() => f.remove(), 3000);
-                }
-              } finally {
-                // reabilita o botão — se o app não abriu, dá pra tentar de novo
-                setTimeout(() => setClaimBusy(false), 4000);
-              }
-            }}>{claimBusy ? 'Abrindo o app…' : 'Continuar no app'}</button>
-            <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
-          </div>
-        ) : (
+        {appOnly && !user && !isNative && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
-              <b>Baixar ou continuar no app</b>
-              <small>Notificações e links funcionam melhor no app</small>
+              <b>Acessar o app</b>
+              <small>Seu participante continua no Agita — abra o app por lá</small>
+            </span>
+            <button className="app-banner-btn" onClick={() => {
+              const f = document.createElement('iframe');
+              f.style.display = 'none';
+              f.src = 'agita://open';
+              document.body.appendChild(f);
+              setTimeout(() => f.remove(), 3000);
+            }}>Abrir app</button>
+            <button className="app-banner-x" title="Voltar a usar no navegador"
+              onClick={() => { setAppOnlyMode(false); setAppOnly(false); window.location.reload(); }}>✕</button>
+          </div>
+        )}
+        {!isNative && !appOnly && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
+          <div className="app-banner">
+            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-text">
+              <b>Baixar o app Agita</b>
+              <small>Notificações e localização funcionam melhor no app</small>
             </span>
             <button className="app-banner-btn" onClick={() => {
               try {
-                api('/migrate-intent', { method: 'POST', body: '{}' });
-                localStorage.setItem('agita_migrate', user.id + '|' + Date.now());
-                setMigTick(x => x + 1);
+                // participante do navegador morre na hora — o app cria o dele.
+                // flag só se o servidor confirmar: se falhar, anon atual segue vivo
+                api('/migrate-intent', { method: 'POST', body: '{}' })
+                  .then(r => { if (r.ok) { setAppOnlyMode(true); setAppOnly(true); } })
+                  .catch(() => {});
               } catch {}
               window.location.href = '/Agita.apk';
             }}>Baixar APK</button>
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
-        ))}
+        )}
         {buildV && (
           <div style={{ position: 'fixed', bottom: 4, right: 8, fontSize: 10, opacity: 0.35, zIndex: 9999, color: '#fff', pointerEvents: 'none' }}>
             build {buildV}

@@ -181,6 +181,15 @@ export function claimPending() {
   } catch { return false; }
 }
 
+// "Acessar o app": depois de baixar o APK o participante do navegador morreu
+// de propósito — flag permanente impede recriar anon aqui (seria fantasma)
+export function appOnlyMode() {
+  try { return !!localStorage.getItem('agita_app_only'); } catch { return false; }
+}
+export function setAppOnlyMode(v) {
+  try { v ? localStorage.setItem('agita_app_only', '1') : localStorage.removeItem('agita_app_only'); } catch {}
+}
+
 export async function ensureAuth() {
   try {
     if (getToken()) {
@@ -194,6 +203,7 @@ export async function ensureAuth() {
       try { window.dispatchEvent(new Event('agita:claimed')); } catch {}
       return null;
     }
+    if (appOnlyMode()) return null;
     // entra como anônimo automaticamente
     let quiet = false;
     try { quiet = sessionStorage.getItem('agita_quiet_join') === '1'; } catch {}
