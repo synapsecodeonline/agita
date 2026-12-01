@@ -29,6 +29,17 @@ public class MainActivity extends BridgeActivity {
             wv.clearCache(true);
             wv.addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface
+                public void openNotificationSettings() {
+                    try {
+                        Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+                        i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                        startActivity(i);
+                    } catch (Exception e) {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    }
+                }
+                @android.webkit.JavascriptInterface
                 public void openAppLinkSettings() {
                     try {
                         // "android.settings.APP_OPEN_BY_DEFAULT" como string — a constante

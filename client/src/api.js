@@ -119,7 +119,13 @@ function initFcmPush() {
     // as notificações são montadas pelo serviço nativo (AgitaMessagingService)
     // — foreground e background caem na barra do sistema do mesmo jeito
     log('init');
-    PushNotifications.requestPermissions().then(res => {
+    // se já foi negada antes, não pede de novo (Android não mostra 2x) —
+    // registra o token mesmo assim; quem quiser ativa depois nos ajustes
+    PushNotifications.checkPermissions().then(cp => {
+      if (cp?.receive === 'granted') return Promise.resolve(cp);
+      if (cp?.receive === 'denied') return Promise.resolve(cp);
+      return PushNotifications.requestPermissions();
+    }).then(res => {
       log('perm:' + JSON.stringify(res));
       // registra mesmo se a permissão foi negada — o token já fica salvo e
       // quando o usuário liberar as notificações nos ajustes, o push funciona

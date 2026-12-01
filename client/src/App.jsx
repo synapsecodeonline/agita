@@ -302,7 +302,7 @@ export default function App() {
   return (
     <AuthCtx.Provider value={{ user, setUser, openAuth }}>
       <div className="app">
-        {!user && !claimPending() && !showClaimed && (
+        {!user && !claimPending() && !showClaimed && !appOnlyMode() && (
           <div className="conn-error" onClick={() => window.location.reload()}>
             ⚠️ Sem conexão com o servidor — toca pra tentar de novo
           </div>

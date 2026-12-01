@@ -83,6 +83,7 @@ export default function Home() {
 
   // geolocalização — watch contínuo mantém o ponto atualizado
   const [geoRetry, setGeoRetry] = useState(0);
+  const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   useEffect(() => {
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
     let id = null;
@@ -140,10 +141,9 @@ export default function Home() {
     });
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
-  // registra o token FCM no APK; no navegador é no-op (eventos chegam in-app)
-  useEffect(() => {
-    ensurePushSubscription();
-  }, []);
+  // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
+  // chamar aqui no mount disparava o pedido de notificação JUNTO com o de
+  // localização e o Android auto-negava um dos dois
 
   useEffect(() => {
     const socket = io({ auth: { token: getToken() } });
@@ -158,6 +158,25 @@ export default function Home() {
     socket.on('party:state', load);
     socket.on('party:update', load);
     return () => socket.disconnect();
+  }, []);
+
+  // permissão de notificação: o pedido acontece na sequência de permissões
+  // (depois do GPS). Se terminar negada, oferece atalho pros ajustes do app —
+  // checa a cada 10s por até ~1min pra cobrir a espera do diálogo de localização
+  useEffect(() => {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    let tries = 0;
+    const t = setInterval(async () => {
+      tries++;
+      try {
+        const { LocalNotifications } = await import('@capacitor/local-notifications');
+        const p = (await LocalNotifications.checkPermissions()).display;
+        if (p === 'granted') { clearInterval(t); return; }
+        if (p === 'denied') { clearInterval(t); setShowNotifPrompt(true); return; }
+        if (tries >= 6) clearInterval(t);
+      } catch { clearInterval(t); }
+    }, 10000);
+    return () => clearInterval(t);
   }, []);
 
   async function checkin(privateParty = false) {
@@ -337,6 +356,23 @@ export default function Home() {
           );
         })}
       </section>
+
+      {showNotifPrompt && (
+        <div className="modal-backdrop" onClick={() => setShowNotifPrompt(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowNotifPrompt(false)}>✕</button>
+            <h2>🔔 Ativar notificações</h2>
+            <p>Pra você saber na hora quando o rolê virar ao vivo e quando alguém te chamar, ativa as notificações do Agita.</p>
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={() => {
+                try { window.AgitaNative?.openNotificationSettings?.(); } catch {}
+                setShowNotifPrompt(false);
+              }}>⚙️ Abrir ajustes</button>
+              <button className="btn-secondary" onClick={() => setShowNotifPrompt(false)}>Agora não</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
