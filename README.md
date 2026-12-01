@@ -18,7 +18,7 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 ## Rodar com Docker (recomendado)
 
 ```bash
-cd festa-app
+cd agita-app
 docker compose up --build
 ```
 

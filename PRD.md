@@ -247,6 +247,6 @@ Visual **jovial mas inclusivo**: cores vibrantes (roxo/rosa/laranja), cantos bem
 
 Este arquivo é o **contexto completo** do projeto. Para continuar o desenvolvimento:
 
-1. Abrir pasta `C:\Users\tisom\festa-app` no Devin
+1. Abrir pasta `C:\Users\tisom\agita-app` no Devin
 2. Dizer: *"Leia o PRD.md e continue de onde parou"* — toda decisão de produto já está aqui
 3. As decisões pendentes da seção 9 precisam ser respondidas antes do scaffolding
