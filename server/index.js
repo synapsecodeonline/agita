@@ -1191,6 +1191,17 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   `).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
 
+  // quem escreve "carona" no chat ganha sugestão da funcionalidade 🛻 (1x a cada 10min por pessoa)
+  if ((finalKind === 'text' || finalKind === 'reply') && /\bcaronas?\b/i.test(String(finalBody))) {
+    const tipCount = db.prepare(`SELECT COUNT(*) n FROM messages WHERE party_id=? AND user_id=? AND kind='system' AND body LIKE '💡 Dica: combine carona%' AND created_at > datetime('now','-10 minutes')`).get(party.id, req.user.id).n;
+    if (!tipCount) {
+      const tr = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+        .run(party.id, req.user.id, '💡 Dica: combine carona pela funcionalidade 🛻 do rolê — fica registrado e é mais seguro que combinar no chat');
+      const tmsg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(tr.lastInsertRowid);
+      io.to('party:' + party.id).emit('message', tmsg);
+    }
+  }
+
   // push pro APK de quem tá no rolê (navegador não recebe — toast in-app via socket)
   let flirtTargetPremium = null;
   if (finalKind !== 'system') {
@@ -1418,10 +1429,11 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
   }
   const rideId = db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
     .run(party.id, req.user.id, direction, note).lastInsertRowid;
+  const safetyTip = ' · combine pela funcionalidade 🛻, fica registrado e é mais seguro';
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, direction === 'offer'
-      ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}`
-      : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}`);
+      ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}${safetyTip}`
+      : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}${safetyTip}`);
   db.prepare('UPDATE rides SET msg_id=? WHERE id=?').run(r.lastInsertRowid, rideId);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
@@ -1486,7 +1498,7 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   emitRides(party.id);
   // aviso no chat + ping direto pro dono da carona
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝`);
+    .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝 · mais seguro pela funcionalidade, fica registrado`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('ride:call', {
@@ -1517,7 +1529,7 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
   const ownerName = req.user.display_name;
   if (accept) {
     const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona — combinem o ponto no chat 📍`);
+      .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona — combinem o ponto pela funcionalidade 🛻 📍`);
     const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + party.id).emit('message', msg);
   }
