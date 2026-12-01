@@ -1759,8 +1759,11 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
       customer_email: req.user.email || undefined,
       client_reference_id: req.user.id,
       subscription_data: { metadata: { user_id: req.user.id } },
-      success_url: base + '/premium?sub=ok',
-      cancel_url: base + '/premium?sub=cancel',
+      // /billing/return tenta agita://premium (funciona SEM App Links
+      // verificados) e cai na web se o app não abrir — success_url direto
+      // em /premium caía no navegador e criava participante novo 👻
+      success_url: base + '/billing/return?sub=ok',
+      cancel_url: base + '/billing/return?sub=cancel',
       locale: 'pt-BR',
     });
     res.json({ url: session.url });
