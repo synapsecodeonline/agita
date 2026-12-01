@@ -259,7 +259,7 @@ export default function Home() {
 
   return (
     <div className="home">
-      {toast && <div className="toast" onClick={() => navigate('/festa/' + (parties.find(p => p.status === 'LIVE')?.id || ''))}>{toast}</div>}
+      {toast && <div className="toast" onClick={() => navigate('/festa/' + (parties.find(p => p.status === 'LIVE')?.id || ''))}><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
 
       <div className="hero">
         <div className="hero-top">

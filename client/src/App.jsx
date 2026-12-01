@@ -335,7 +335,7 @@ export default function App() {
               : user?.avatar || (user && !user.is_anon ? (user.display_name || 'eu')[0].toUpperCase() : user?.is_anon ? '🎭' : '👤')}
           </button>
         </header>
-        {loginToast && <div className="login-toast">{loginToast}</div>}
+        {loginToast && <div className="login-toast"><span>{loginToast}</span><button className="login-toast-x" onClick={() => setLoginToast('')}>✕</button></div>}
         {showAppBanner && isIOS && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>

@@ -1595,7 +1595,7 @@ export default function Party() {
 
   return (
     <div className="party-page">
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast"><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
       {party.cover && <img className="party-cover" src={party.cover} alt="capa do rolê" />}
       <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickCover} />
       <div className="party-header">
