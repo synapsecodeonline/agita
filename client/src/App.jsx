@@ -401,7 +401,7 @@ export default function App() {
               <button className="modal-close" onClick={dismissLinkNudge}>✕</button>
               <h2>🔗 Links direto no app</h2>
               <p>Pra links do Agita abrirem <b>direto no app</b> (rolê, retorno do pagamento), ativa uma opção do Android:</p>
-              <p className="hint">Configurações → Apps → Agita → <b>Abrir por padrão</b> → <b>Abrir links compatíveis</b></p>
+              <p className="hint">Configurações → Apps → Agita → <b>Abrir por padrão</b> → <b>Abrir links compatíveis</b> → <b>Endereços web suportados</b> → ativar o endereço disponível</p>
               <div className="confirm-actions">
                 <button className="btn-primary" onClick={() => {
                   try { window.AgitaNative?.openAppLinkSettings?.(); } catch {}
