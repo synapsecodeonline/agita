@@ -1898,38 +1898,22 @@ if (isPopup && token) {
 </script></body></html>`);
 });
 
-// retorno do checkout Stripe: no Android TRAVA na tela até o usuário
-// ativar "Endereços web suportados" — sem fallback automático pro
-// navegador (evitava sessão nova/anônimo fantasma). O botão https
-// só funciona depois que o App Link é verificado; o agita:// é o
-// atalho que abre o app mesmo sem a verificação.
+// retorno do checkout Stripe: App Links já verificam sozinhos (assetlinks
+// com fingerprint debug+release) — na prática o Android abre o app direto
+// no /premium antes mesmo dessa página aparecer. Aqui fica só o caminho
+// manual: agita:// abre o app sem depender de verificação; fallback web
+// curto pra não deixar ninguém preso se o app não estiver instalado.
 app.get('/billing/return', (req, res) => {
   const sub = req.query.sub === 'ok' ? 'ok' : 'cancel';
   const title = sub === 'ok' ? '✅ Pagamento confirmado!' : 'Pagamento cancelado';
-  const selfUrl = `${req.protocol}://${req.get('host')}/billing/return?sub=${sub}`;
   res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita</title>
-<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:40px 20px}a.btn{color:#1a0e08;display:inline-block;margin-top:16px;padding:14px 26px;background:#ff5a3c;border-radius:12px;text-decoration:none;font-weight:700}a.alt{color:#c9b8ad;display:inline-block;margin-top:14px}p{color:#c9b8ad}.steps{text-align:left;max-width:340px;margin:22px auto 0;background:#2a1a10;border-radius:12px;padding:16px 18px;font-size:14px;line-height:1.7}.steps b{color:#ffb38a}</style></head>
+<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a.btn{color:#1a0e08;display:inline-block;margin-top:16px;padding:14px 26px;background:#ff5a3c;border-radius:12px;text-decoration:none;font-weight:700}a.alt{color:#c9b8ad;display:inline-block;margin-top:14px}p{color:#c9b8ad}</style></head>
 <body><h2>${title}</h2>
-<div id="flow">
 <p>Abrindo o app…</p>
-<p style="margin-top:24px"><a class="btn" id="openapp" href="agita://premium?sub=${sub}">📲 Abrir no app Agita</a></p>
-<p><a class="alt" href="/premium?sub=${sub}">Continuar no navegador mesmo assim</a></p>
-</div>
-<div id="lock" style="display:none">
-<p>⚠️ O app não abriu — falta ativar os <b>Endereços web suportados</b>:</p>
-<div class="steps">
-1. Configurações → <b>Apps</b> → <b>Agita</b><br>
-2. <b>Abrir por padrão</b> → <b>Abrir links compatíveis</b><br>
-3. Em <b>Endereços web suportados</b>, ative o endereço disponível
-</div>
-<p style="margin-top:24px"><a class="btn" href="${selfUrl}">🔗 Tentar abrir pelo link verificado</a></p>
-<p><a class="alt" href="agita://premium?sub=${sub}">ou abrir pelo atalho do app</a></p>
-<p><a class="alt" href="/premium?sub=${sub}">Desistir e continuar no navegador</a></p>
-</div>
+<p style="margin-top:24px"><a class="btn" href="agita://premium?sub=${sub}">📲 Abrir no app Agita</a></p>
+<p><a class="alt" href="/premium?sub=${sub}">Continuar no navegador</a></p>
 <script>
   var SUB = '${sub}';
-  var isAndroid = /android/i.test(navigator.userAgent);
-  var locked = false;
   function tryApp() {
     try {
       var f = document.createElement('iframe');
@@ -1939,23 +1923,9 @@ app.get('/billing/return', (req, res) => {
       setTimeout(function(){ f.remove(); }, 2000);
     } catch (e) {}
   }
-  function lockScreen() {
-    if (locked || document.hidden) return;
-    locked = true;
-    document.getElementById('flow').style.display = 'none';
-    document.getElementById('lock').style.display = 'block';
-  }
-  if (isAndroid) {
-    tryApp(); setTimeout(tryApp, 1500); setTimeout(tryApp, 3000);
-    // trava: se continuar visível, mostra o passo a passo em vez de
-    // abandonar pro navegador — o pagamento TEM que voltar pro app
-    setTimeout(lockScreen, 6000);
-    // se o usuário ativar o endereço e tocar no link https, o Android
-    // abre o app direto (App Link verificado) — nada a fazer aqui
-  } else {
-    // desktop/outros: não tem app pra abrir — vai direto pra versão web
-    setTimeout(function(){ location.href='/premium?sub='+SUB; }, 1200);
-  }
+  tryApp(); setTimeout(tryApp, 1500); setTimeout(tryApp, 3000);
+  // fallback web só se continuar visível — app aberto deixa a aba hidden
+  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub='+SUB; }, 10000);
 </script></body></html>`);
 });
 
