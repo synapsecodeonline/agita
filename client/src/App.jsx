@@ -239,9 +239,12 @@ export default function App() {
         listener = App.addListener('appUrlOpen', ({ url }) => {
           try {
             const u = new URL(url);
-            // App Link https (link do rolê): abre a rota direto no app
+            // App Link https (link do rolê): abre a rota direto no app.
+            // /billing/return não é rota React — o Stripe cai nela e o
+            // Android abre aqui; traduz pra /premium senão renderiza vazio
             if (u.protocol === 'https:' && u.host.includes('ngrok')) {
-              navigate(u.pathname + u.search, { replace: true });
+              const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+              navigate(p + u.search, { replace: true });
               return;
             }
             // "Acessar o app": navegador manda abrir o app na home
@@ -272,7 +275,8 @@ export default function App() {
             try {
               const u = new URL(url);
               if (u.protocol === 'https:' && u.host.includes('ngrok')) {
-                navigate(u.pathname + u.search, { replace: true });
+                const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+                navigate(p + u.search, { replace: true });
                 return;
               }
               if (u.protocol === 'agita:' && u.host === 'open') {
