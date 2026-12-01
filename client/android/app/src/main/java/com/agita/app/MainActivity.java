@@ -43,31 +43,41 @@ public class MainActivity extends BridgeActivity {
             }, "AgitaNative");
         }
         // Carga fresca UMA vez por instalação: mata SW zumbi + CacheStorage e
-        // recarrega com URL única (?_fresh). Depois disso o cache está limpo
-        // e o check de versão do main.jsx cobre deploys futuros — sem flash
-        // de reload em toda abertura.
+        // recarrega com URL única (?_fresh). O WebView fica INVISÍVEL até a
+        // versão fresca commitar — nunca pinta o cache velho, nem por 1 frame.
+        // Depois disso o check de versão do main.jsx cobre deploys futuros.
         android.content.SharedPreferences prefs = getSharedPreferences("agita", MODE_PRIVATE);
-        if (!prefs.getBoolean("fresh_load_done", false)) {
+        if (!prefs.getBoolean("fresh_load_done", false) && wv != null) {
             prefs.edit().putBoolean("fresh_load_done", true).apply();
-            // Mata o service worker VELHO via JS injetado — ele intercepta TODA
-            // request (mesmo URL com ?_fresh) e serve o precache antigo. O bundle
-            // velho não tem código pra se desregistrar → se auto-perpetua.
-            // evaluateJavascript roda no contexto da página, não depende do app.
+            wv.setAlpha(0f);
             handler.postDelayed(() -> {
-                WebView wv2 = (getBridge() != null) ? getBridge().getWebView() : null;
-                if (wv2 != null) {
-                    wv2.evaluateJavascript(
-                        "if(navigator.serviceWorker){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})})};" +
-                        "if(window.caches){caches.keys().then(function(k){k.forEach(function(c){caches.delete(c)})})};", null);
-                }
-            }, 800);
+                wv.evaluateJavascript(
+                    "if(navigator.serviceWorker){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})})};" +
+                    "if(window.caches){caches.keys().then(function(k){k.forEach(function(c){caches.delete(c)})})};", null);
+            }, 600);
             handler.postDelayed(() -> {
-                WebView wv2 = (getBridge() != null) ? getBridge().getWebView() : null;
-                if (wv2 != null) {
-                    wv2.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
-                    wv2.loadUrl("https://slicer-rebel-catering.ngrok-free.dev/?_fresh=" + System.currentTimeMillis());
+                wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
+                wv.loadUrl("https://slicer-rebel-catering.ngrok-free.dev/?_fresh=" + System.currentTimeMillis());
+            }, 1800);
+            // Revela só quando a URL fresca commitar de verdade (polling),
+            // com fallback de 12s pra não deixar tela preta se falhar
+            final long deadline = System.currentTimeMillis() + 12000;
+            Runnable reveal = new Runnable() {
+                @Override public void run() {
+                    String u = wv.getUrl();
+                    if (u != null && u.contains("_fresh")) {
+                        handler.postDelayed(() -> {
+                            wv.setAlpha(1f);
+                            wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
+                        }, 800);
+                    } else if (System.currentTimeMillis() < deadline) {
+                        handler.postDelayed(this, 400);
+                    } else {
+                        wv.setAlpha(1f);
+                    }
                 }
-            }, 2500);
+            };
+            handler.postDelayed(reveal, 2500);
         }
     }
 
