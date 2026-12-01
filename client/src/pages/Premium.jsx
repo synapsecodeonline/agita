@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App.jsx';
 import { api } from '../api.js';
 
@@ -10,6 +11,7 @@ const FEATURES = [
 
 export default function Premium() {
   const { user, setUser, openAuth } = useAuth();
+  const navigate = useNavigate();
   const isPremium = !!user?.is_premium;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,11 @@ export default function Premium() {
       if (me.ok && me.data.user?.is_premium) {
         setUser(me.data.user); clearInterval(t);
         setNote('✅ Premium ativo — valeu por agitar!');
+        // volta pra tela de onde veio (chat, mapa…) em vez de ficar preso no Premium
+        try {
+          const back = sessionStorage.getItem('agita_premium_from');
+          if (back) { sessionStorage.removeItem('agita_premium_from'); setTimeout(() => navigate(back), 1500); }
+        } catch {}
       } else if (++n > 12) {
         clearInterval(t);
         setNote('Pagamento recebido — seu Premium ativa em instantes.');

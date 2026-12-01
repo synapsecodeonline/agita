@@ -1899,25 +1899,28 @@ if (isPopup && token) {
 });
 
 // retorno do checkout Stripe: tenta abrir o app via deep link agita://;
-// se não tiver app (web desktop), cai na tela /premium depois de 2.5s
+// botão manual garante o caminho (iframe pode ser bloqueado pelo Chrome);
+// fallback web só depois de 8s parado — nunca deixa a pessoa "presa"
 app.get('/billing/return', (req, res) => {
   const sub = req.query.sub === 'ok' ? 'ok' : 'cancel';
+  const title = sub === 'ok' ? '✅ Pagamento confirmado!' : 'Pagamento cancelado';
   res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita</title>
-<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a{color:#ff8a5f;display:inline-block;margin-top:16px;padding:12px 22px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700}p{color:#c9b8ad}</style></head>
-<body><h2>${sub === 'ok' ? '✅ Pagamento confirmado!' : 'Pagamento cancelado'}</h2>
-<p>Voltando pro app…</p>
-<p style="margin-top:24px"><a id="openapp" href="agita://premium?sub=${sub}">Abrir no Agita</a></p>
-<p class="hint">Se não abrir sozinho, toca no botão acima.</p>
+<style>body{background:#1a0e08;color:#fff;font-family:sans-serif;text-align:center;padding:60px 20px}a.btn{color:#1a0e08;display:inline-block;margin-top:16px;padding:14px 26px;background:#ff5a3c;border-radius:12px;text-decoration:none;font-weight:700}a.alt{color:#c9b8ad;display:inline-block;margin-top:14px}p{color:#c9b8ad}</style></head>
+<body><h2>${title}</h2>
+<p>Abrindo o app…</p>
+<p style="margin-top:24px"><a class="btn" id="openapp" href="agita://premium?sub=${sub}">📲 Abrir no app Agita</a></p>
+<p><a class="alt" href="/premium?sub=${sub}">Continuar no navegador</a></p>
 <script>
-  // tenta abrir o app via iframe — não navega a página, evita ERR_UNKNOWN_URL_SCHEME
+  // tentativa silenciosa via iframe — não navega, evita ERR_UNKNOWN_URL_SCHEME
   try {
     var f = document.createElement('iframe');
     f.style.display = 'none';
     f.src = 'agita://premium?sub=${sub}';
     document.body.appendChild(f);
   } catch (e) {}
-  // fallback: se continuou visível (app não abriu), vai pra versão web
-  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 3500);
+  // fallback: só redireciona se a página continuar visível — app aberto
+  // deixa a aba hidden e o redirect não dispara
+  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub=${sub}'; }, 8000);
 </script></body></html>`);
 });
 
