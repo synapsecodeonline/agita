@@ -5,3 +5,6 @@ dist/
 prints/
 client/android/app/*firebase-adminsdk*.json
 .sk.tmp
+
+# APK gerado pelo build — servido pelo Docker, nao versionar
+client/Agita.apk
