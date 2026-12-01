@@ -104,6 +104,13 @@ export default function App() {
     setShowAuth(true);
   };
 
+  // build tag visível no app nativo — diagnóstico de "versão antiga"
+  const [buildV, setBuildV] = useState('');
+  useEffect(() => {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    fetch('/api/client-version').then(r => r.json()).then(d => setBuildV(d.v || '')).catch(() => {});
+  }, []);
+
   // deep link do APK: notificação tocada injeta window.__agitaDeepLink
   // (MainActivity espera este ready pra não perder o link no cold start)
   useEffect(() => {
@@ -361,6 +368,11 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
         ))}
+        {buildV && (
+          <div style={{ position: 'fixed', bottom: 4, right: 8, fontSize: 10, opacity: 0.35, zIndex: 9999, color: '#fff', pointerEvents: 'none' }}>
+            build {buildV}
+          </div>
+        )}
         {showClaimed && (
           <div className="app-banner">
             <span className="app-banner-icon">🎉</span>
