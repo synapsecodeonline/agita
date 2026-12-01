@@ -27,6 +27,9 @@ public class MainActivity extends BridgeActivity {
             // Limpa o cache na abertura fria: assets têm hash imutável, então
             // só o HTML/revalida — custo quase zero.
             wv.clearCache(true);
+            // NO_CACHE: reload disparado pelo check de versão não pode cair
+            // no cache de novo — toda carga busca a versão atual do servidor
+            wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
             wv.addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface
                 public void openAppLinkSettings() {

@@ -42,6 +42,16 @@ if (isNativeApp && 'serviceWorker' in navigator) {
   if ('caches' in window) {
     caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
   }
+  // versão: WebView pode ter servido index.html VELHO do cache HTTP — compara
+  // o hash do bundle carregado com o do servidor; divergiu → recarrega 1x
+  fetch('/api/client-version').then(r => r.json()).then(d => {
+    const s = [...document.scripts].map(x => x.src).find(x => x.includes('/assets/index-'));
+    const m = s && s.match(/index-([A-Za-z0-9_-]+)\.js/);
+    if (d.v && m && m[1] !== d.v && !sessionStorage.getItem('agita_ver_reload')) {
+      sessionStorage.setItem('agita_ver_reload', '1');
+      location.reload();
+    }
+  }).catch(() => {});
 } else if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller; // update de SW ≠ primeira instalação
   navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -55,4 +65,4 @@ if (isNativeApp && 'serviceWorker' in navigator) {
 }
 
 // app carregou de boa — libera a trava pra próximos deploys poderem recarregar de novo
-setTimeout(() => sessionStorage.removeItem('agita_chunk_reload'), 15000);
+setTimeout(() => { sessionStorage.removeItem('agita_chunk_reload'); sessionStorage.removeItem('agita_ver_reload'); }, 15000);

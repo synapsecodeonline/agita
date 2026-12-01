@@ -1939,6 +1939,16 @@ app.get('/Agita.apk', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.download(apk, name);
 });
+// hash do bundle atual — o APK compara com o JS carregado e recarrega se o
+// WebView serviu index.html velho do cache (versão antiga após update)
+app.get('/api/client-version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+    const m = html.match(/assets\/index-([A-Za-z0-9_-]+)\.js/);
+    res.json({ v: m ? m[1] : '' });
+  } catch { res.json({ v: '' }); }
+});
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, {
     setHeaders: (res, filePath) => {
