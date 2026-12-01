@@ -53,6 +53,18 @@ public class MainActivity extends BridgeActivity {
             android.widget.Toast.makeText(this, "Agita → " + url, android.widget.Toast.LENGTH_LONG).show();
             Log.i(TAG, "webview url: " + url);
         }, 4000);
+        // Mata o service worker VELHO via JS injetado — ele intercepta TODA
+        // request (mesmo URL com ?_fresh) e serve o precache antigo. O bundle
+        // velho não tem código pra se desregistrar → se auto-perpetua.
+        // evaluateJavascript roda no contexto da página, não depende do app.
+        handler.postDelayed(() -> {
+            WebView wv2 = (getBridge() != null) ? getBridge().getWebView() : null;
+            if (wv2 != null) {
+                wv2.evaluateJavascript(
+                    "if(navigator.serviceWorker){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})})};" +
+                    "if(window.caches){caches.keys().then(function(k){k.forEach(function(c){caches.delete(c)})})};", null);
+            }
+        }, 800);
         // FORÇA carga fresca na abertura fria: URL única com timestamp —
         // impossível cair no cache HTTP (resolve "1ª abertura = versão velha";
         // no resume o WebView já revalidava e vinha a versão nova)
@@ -62,7 +74,7 @@ public class MainActivity extends BridgeActivity {
                 wv2.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
                 wv2.loadUrl("https://slicer-rebel-catering.ngrok-free.dev/?_fresh=" + System.currentTimeMillis());
             }
-        }, 1500);
+        }, 2500);
     }
 
     @Override
