@@ -170,6 +170,17 @@ export async function claimDevice() {
   }
 }
 
+// claim fresco (<10min): o usuário mandou a sessão pro app — se o token
+// morreu, NÃO recria anon (senão vira participante fantasma na festa)
+function claimPending() {
+  try {
+    const raw = localStorage.getItem('agita_claim_sent');
+    if (!raw) return false;
+    const ts = parseInt(raw.split('|')[1]);
+    return ts && Date.now() - ts < 600000;
+  } catch { return false; }
+}
+
 export async function ensureAuth() {
   try {
     if (getToken()) {
@@ -179,6 +190,10 @@ export async function ensureAuth() {
     }
     // se um login Google/Apple está voltando na URL, não cria anon — o token real chega já já
     if (SOCIAL_LOGIN_PENDING()) return null;
+    if (claimPending()) {
+      try { window.dispatchEvent(new Event('agita:claimed')); } catch {}
+      return null;
+    }
     // entra como anônimo automaticamente
     let quiet = false;
     try { quiet = sessionStorage.getItem('agita_quiet_join') === '1'; } catch {}

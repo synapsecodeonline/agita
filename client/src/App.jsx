@@ -60,6 +60,13 @@ export default function App() {
     } catch {}
     return 0;
   })();
+  // sessão migrou pro app (evento disparado pelo ensureAuth quando o token
+  // morreu durante a janela do claim) → avisa sem recriar anon fantasma
+  useEffect(() => {
+    const h = () => setShowClaimed(true);
+    window.addEventListener('agita:claimed', h);
+    return () => window.removeEventListener('agita:claimed', h);
+  }, []);
   // claim enviado: se o usuário atual mudou (sessão migrou pro app), avisa no navegador
   const [showClaimed, setShowClaimed] = useState(false);
   useEffect(() => {
