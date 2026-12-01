@@ -32,10 +32,11 @@ export default function Premium() {
       if (me.ok && me.data.user?.is_premium) {
         setUser(me.data.user); clearInterval(t);
         setNote('✅ Premium ativo — valeu por agitar!');
-        // volta pra tela de onde veio (chat, mapa…) em vez de ficar preso no Premium
+        // volta pra tela de onde veio (chat, mapa…) em vez de ficar preso no Premium.
+        // localStorage: sessionStorage zera quando o Android recria o WebView no checkout
         try {
-          const back = sessionStorage.getItem('agita_premium_from');
-          if (back) { sessionStorage.removeItem('agita_premium_from'); setTimeout(() => navigate(back), 1500); }
+          const back = localStorage.getItem('agita_premium_from') || localStorage.getItem('agita_last_path');
+          if (back) { localStorage.removeItem('agita_premium_from'); setTimeout(() => navigate(back), 1500); }
         } catch {}
       } else if (++n > 12) {
         clearInterval(t);

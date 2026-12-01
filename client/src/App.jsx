@@ -14,9 +14,13 @@ export const useAuth = () => useContext(AuthCtx);
 function PremiumRoute() {
   const navigate = useNavigate();
   const close = () => {
-    // volta pra tela que abriu o Premium (chat, mapa...) — nunca pra página do Stripe
+    // volta pra tela que abriu o Premium (chat, mapa...) — nunca pra página do Stripe.
+    // localStorage: sessionStorage morre quando o WebView é recriado no pagamento
     let from = null;
-    try { from = sessionStorage.getItem('agita_premium_from'); sessionStorage.removeItem('agita_premium_from'); } catch {}
+    try {
+      from = localStorage.getItem('agita_premium_from') || localStorage.getItem('agita_last_path');
+      localStorage.removeItem('agita_premium_from');
+    } catch {}
     navigate(from || '/', { replace: true });
   };
   return (
@@ -36,6 +40,13 @@ export default function App() {
   const [loginToast, setLoginToast] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+  // lembra a última tela pra voltar depois do pagamento — sessionStorage
+  // morre quando o Android recria o WebView durante o checkout no Chrome
+  useEffect(() => {
+    try {
+      if (location.pathname !== '/premium') localStorage.setItem('agita_last_path', location.pathname + location.search);
+    } catch {}
+  }, [location.pathname, location.search]);
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -312,7 +323,7 @@ export default function App() {
           <nav>
             <NavLink to="/" end>Mapa</NavLink>
             <NavLink to="/arquivo">Encerradas</NavLink>
-            <NavLink to="/premium" onClick={() => { try { sessionStorage.setItem('agita_premium_from', location.pathname); } catch {} }}>💎</NavLink>
+            <NavLink to="/premium" onClick={() => { try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {} }}>💎</NavLink>
           </nav>
           <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
             {user?.photo_url
