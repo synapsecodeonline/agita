@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { api, getToken, timeoutSignal, getInstallId } from '../api.js';
+import { api, getToken, timeoutSignal, getInstallId, requestNativeGeoPermission } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
@@ -1065,18 +1065,21 @@ export default function Party() {
     }
   }, [user?.id]);
 
-  // pede localização — no clique do usuário o browser libera a permissão na hora
+  // pede localização — no app nativo usa o plugin Capacitor (o navigator.geolocation
+  // do WKWebView no iOS não dispara a permissão nativa); na web usa o browser
   function requestGeo() {
+    const ok = p => { setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); setGeoState('ok'); loadParty(p.coords.latitude, p.coords.longitude); };
+    const fail = () => setGeoState('denied');
+    if (window.Capacitor?.isNativePlatform?.()) {
+      setGeoState('pending');
+      requestNativeGeoPermission(); // dispara o diálogo nativo (compartilhado c/ Home)
+      import('@capacitor/geolocation').then(({ Geolocation }) => {
+        Geolocation.getCurrentPosition({ timeout: 15000 }).then(p => ok(p.coords)).catch(fail);
+      }).catch(fail);
+      return;
+    }
     if (!navigator.geolocation) { setGeoState('denied'); return; }
-    navigator.geolocation.getCurrentPosition(
-      p => {
-        setPos({ lat: p.coords.latitude, lng: p.coords.longitude });
-        setGeoState('ok');
-        loadParty(p.coords.latitude, p.coords.longitude);
-      },
-      () => setGeoState('denied'),
-      { enableHighAccuracy: true, timeout: 15000 }
-    );
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 15000 });
   }
 
   useEffect(() => {
