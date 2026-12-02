@@ -362,7 +362,7 @@ export default function App() {
         {loginToast && <div className="login-toast"><span>{loginToast}</span><button className="login-toast-x" onClick={() => setLoginToast('')}>✕</button></div>}
         {showAppBanner && isIOS && (
           <div className="app-banner">
-            <span className="app-banner-icon">📲</span>
+            <span className="app-banner-icon"><img className="app-banner-logo" src="/icon-180.png" alt="Agita" /></span>
             <span className="app-banner-text">
               <b>Agita na Tela de Início</b>
               <small>No Safari: <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> — vira app com ícone próprio</small>
@@ -381,7 +381,7 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
         )}
-        {appOnly && !user && !isNative && (
+        {appOnly && !user && !isNative && isAndroid && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
@@ -399,7 +399,7 @@ export default function App() {
               onClick={() => { setAppOnlyMode(false); setAppOnly(false); window.location.reload(); }}>✕</button>
           </div>
         )}
-        {!isNative && !appOnly && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
+        {!isNative && !appOnly && isAndroid && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
