@@ -16,7 +16,7 @@ export default defineConfig({
         // preso na versão antiga do precache pra sempre
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/]
+        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/site\//]
       },
       manifest: {
         name: 'Agita',
