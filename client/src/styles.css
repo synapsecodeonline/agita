@@ -499,7 +499,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .logo-bounce { font-size: 2.6rem; animation: bounce 1s infinite; }
 @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
 
-.archive { padding: 28px 16px 48px; }
+.archive { padding: 28px 16px 48px; overflow-x: hidden; }
 .archive h1 { font-size: 1.7rem; font-weight: 600; margin-bottom: 8px; }
 .archive .hint { margin-bottom: 24px; display: block; }
 .archive-sub { font-size: 1rem; font-weight: 600; margin: 20px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -602,7 +602,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   border-radius: 0 0 14px 14px; margin-top: -8px; padding: 10px 14px 12px;
 }
 .night-stats-line { font-size: .8rem; color: var(--muted); }
-.night-stats-styles { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.night-stats-styles {
+  display: flex; gap: 5px; margin-top: 6px;
+  overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
+  padding-bottom: 2px;
+}
+.night-stats-styles::-webkit-scrollbar { display: none; }
+.night-stats-styles .style-chip.mini { flex-shrink: 0; white-space: nowrap; }
 .style-chip.mini { font-size: .68rem; padding: 3px 8px; }
 .night-stats-lock {
   display: block; width: 100%; text-align: left;
