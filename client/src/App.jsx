@@ -26,7 +26,7 @@ function PremiumRoute() {
   return (
     <div className="modal-backdrop premium-backdrop" onClick={close}>
       <div className="modal premium-modal" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={close} aria-label="Fechar">✕</button>
+        <button type="button" className="modal-close" onClick={(e) => { e.stopPropagation(); close(); }} aria-label="Fechar">✕</button>
         <div className="premium-scroll">
           <Premium />
         </div>

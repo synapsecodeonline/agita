@@ -974,15 +974,17 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .premium-cta { width: 100%; }
 .premium-cta:disabled { opacity: .55; cursor: default; }
 /* premium como modal sobre o app */
-.premium-backdrop { z-index: 2100; }
+.premium-backdrop { z-index: 2100; backdrop-filter: none; }
 .premium-modal {
   padding: 10px; background: transparent; border: none;
   box-shadow: none; max-width: 460px; max-height: 88vh;
   display: flex; flex-direction: column; overflow: hidden;
 }
-.premium-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.premium-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .premium-modal .premium-page { padding: 0; }
 .premium-modal .premium-card { padding-top: 34px; }
+/* botão fechar sempre clicável no iOS: z-index acima do scroll + sem blur no backdrop */
+.premium-modal .modal-close { z-index: 20; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .premium-active {
   padding: 14px; border-radius: 14px; font-weight: 800;
   background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); color: var(--green);
