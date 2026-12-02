@@ -436,7 +436,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 /* ---------- modal ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(10, 7, 18, 0.7);
-  display: flex; align-items: center; justify-content: center; z-index: 2000;
+  display: flex; align-items: center; justify-content: center; z-index: 2200;
   backdrop-filter: blur(8px); padding: 20px;
 }
 .modal {

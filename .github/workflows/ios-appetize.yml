@@ -30,6 +30,24 @@ jobs:
         working-directory: client
         run: npx cap add ios
 
+      - name: Add iOS usage descriptions
+        working-directory: client
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          add_key() {
+            if /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c "Set :$1 '$2'" "$PLIST"
+            else
+              /usr/libexec/PlistBuddy -c "Add :$1 string '$2'" "$PLIST"
+            fi
+          }
+          add_key NSLocationWhenInUseUsageDescription "Usamos sua localização pra mostrar quem tá perto de você no rolê."
+          add_key NSCameraUsageDescription "Usamos a câmera pra fotos e chamadas no rolê."
+          add_key NSMicrophoneUsageDescription "Usamos o microfone pra mensagens de voz no rolê."
+          add_key NSPhotoLibraryUsageDescription "Acessamos suas fotos pra enviar no chat do rolê."
+          echo "--- Info.plist keys ---"
+          /usr/libexec/PlistBuddy -c "Print" "$PLIST" | grep -i "UsageDescription"
+
       - name: Sync iOS (copy + pods)
         working-directory: client
         run: npx cap sync ios
