@@ -35,7 +35,9 @@ export default function AuthModal({ onClose }) {
   // App → navegador do sistema + deep link de volta. Web → redirect na mesma aba.
   async function googleLogin() {
     setError('');
-    const params = new URLSearchParams({ device_id: getDeviceId(), next: window.location.pathname });
+    // guarda a tela atual (path + query) pra voltar exatamente aqui depois do login
+    try { sessionStorage.setItem('agita_login_from', window.location.pathname + window.location.search); } catch {}
+    const params = new URLSearchParams({ device_id: getDeviceId(), next: window.location.pathname + window.location.search });
     if (isNative) {
       params.set('app', '1');
       const url = window.location.origin + '/api/auth/google/start?' + params.toString();
