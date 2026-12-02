@@ -976,8 +976,10 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .premium-backdrop { z-index: 2100; }
 .premium-modal {
   padding: 10px; background: transparent; border: none;
-  box-shadow: none; max-width: 460px; max-height: 88vh; overflow-y: auto;
+  box-shadow: none; max-width: 460px; max-height: 88vh;
+  display: flex; flex-direction: column; overflow: hidden;
 }
+.premium-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .premium-modal .premium-page { padding: 0; }
 .premium-modal .premium-card { padding-top: 34px; }
 .premium-active {

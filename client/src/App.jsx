@@ -27,7 +27,9 @@ function PremiumRoute() {
     <div className="modal-backdrop premium-backdrop" onClick={close}>
       <div className="modal premium-modal" onClick={e => e.stopPropagation()}>
         <button className="modal-close" onClick={close} aria-label="Fechar">✕</button>
-        <Premium />
+        <div className="premium-scroll">
+          <Premium />
+        </div>
       </div>
     </div>
   );
@@ -452,9 +454,11 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/festa/:id" element={<Party />} />
             <Route path="/arquivo" element={<Archive />} />
-            <Route path="/premium" element={<PremiumRoute />} />
           </Routes>
         </main>
+        {/* Premium como overlay global (fora do <main>) — cobre topbar/nav e
+            não é clipado pelo overflow do main; o scroll fica só no conteúdo */}
+        {location.pathname === '/premium' && <PremiumRoute />}
         {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
       </div>
     </AuthCtx.Provider>
