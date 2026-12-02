@@ -19,6 +19,7 @@ COPY server/package*.json ./server/
 RUN cd server && npm install --omit=dev --no-audit --no-fund
 
 COPY server/ ./server/
+COPY site/ ./site/
 COPY --from=client-build /app/client/dist ./client/dist
 COPY client/Agita.apk ./client/dist/Agita.apk
 

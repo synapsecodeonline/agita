@@ -1958,6 +1958,24 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   }]);
 });
 
+// ---------- site institucional (/site/) ----------
+const siteDir = path.join(__dirname, '..', 'site');
+if (fs.existsSync(siteDir)) {
+  app.use('/site', (req, res, next) => {
+    // URL limpa: /site/privacidade → privacidade.html
+    if (req.path !== '/' && !path.extname(req.path) && fs.existsSync(path.join(siteDir, req.path + '.html'))) {
+      req.url = req.path + '.html';
+    }
+    next();
+  }, express.static(siteDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      else res.setHeader('Cache-Control', 'public, max-age=86400');
+    },
+  }));
+  app.get('/site/*', (req, res) => res.redirect('/site/'));
+}
+
 // ---------- static (frontend build) ----------
 const dist = path.join(__dirname, '..', 'client', 'dist');
 app.get('/Agita.apk', (req, res) => {
