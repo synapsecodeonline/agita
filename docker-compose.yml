@@ -24,6 +24,8 @@ services:
       FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
     volumes:
       - agita-data:/app/server/data
+      # site institucional bind-mounted: edições em site/ sobem sem rebuild
+      - ./site:/app/site:ro
     restart: unless-stopped
 
 volumes:
