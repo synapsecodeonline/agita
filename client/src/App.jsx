@@ -388,13 +388,6 @@ export default function App() {
               <b>Acessar o app</b>
               <small>Seu participante continua no Agita — abra o app por lá</small>
             </span>
-            <button className="app-banner-btn" onClick={() => {
-              const f = document.createElement('iframe');
-              f.style.display = 'none';
-              f.src = 'agita://open';
-              document.body.appendChild(f);
-              setTimeout(() => f.remove(), 3000);
-            }}>Abrir app</button>
             <button className="app-banner-x" title="Voltar a usar no navegador"
               onClick={() => { setAppOnlyMode(false); setAppOnly(false); window.location.reload(); }}>✕</button>
           </div>
