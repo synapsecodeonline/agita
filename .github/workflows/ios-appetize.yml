@@ -65,4 +65,5 @@ jobs:
           echo "APPETIZE_URL=$URL" >> "$GITHUB_ENV"
 
       - name: Show URL
-        run: echo "App no Appetize: ${{ env.APPETIZE_URL }}"
+        run: |
+          echo "App no Appetize = ${{ env.APPETIZE_URL }}"
