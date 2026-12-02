@@ -1031,7 +1031,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 
 /* ---------- Encerradas (redesign elegante) ---------- */
 .archive { padding: 4px 14px 24px; }
-.archive-sub { font-size: .82rem; font-weight: 700; margin: -6px 0 16px; }
+.archive-sub { font-size: .82rem; font-weight: 700; margin: 8px 0 18px; }
 .archive-list { display: flex; flex-direction: column; gap: 14px; }
 .archive-empty { padding: 48px 16px; }
 .empty-emoji { font-size: 3rem; margin-bottom: 12px; }
