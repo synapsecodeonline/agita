@@ -1,0 +1,68 @@
+name: iOS → Appetize
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/ios-appetize.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build web (vite)
+        working-directory: client
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Add iOS platform
+        working-directory: client
+        run: npx cap add ios
+
+      - name: Sync iOS (copy + pods)
+        working-directory: client
+        run: npx cap sync ios
+
+      - name: Build iOS simulator
+        working-directory: client/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Zip .app
+        run: |
+          cd client/ios/App/build/Build/Products/Debug-iphonesimulator
+          zip -r app.zip App.app
+
+      - name: Upload to Appetize
+        env:
+          APPETIZE_KEY: ${{ secrets.APPETIZE_API_KEY }}
+        run: |
+          RESP=$(curl -s -X POST https://api.appetize.io/v1/apps \
+            -H "X-API-KEY: $APPETIZE_KEY" \
+            -F "file=@client/ios/App/build/Build/Products/Debug-iphonesimulator/app.zip" \
+            -F "platform=ios" \
+            -F "note=Agita iOS ${GITHUB_SHA::7}")
+          echo "$RESP"
+          KEY=$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin).get('publicKey',''))")
+          if [ -z "$KEY" ]; then echo "FALHOU upload Appetize"; exit 1; fi
+          URL="https://appetize.io/app/$KEY"
+          echo "### 🍎 Appetize: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "APPETIZE_URL=$URL" >> "$GITHUB_ENV"
+
+      - name: Show URL
+        run: echo "App no Appetize: ${{ env.APPETIZE_URL }}"
