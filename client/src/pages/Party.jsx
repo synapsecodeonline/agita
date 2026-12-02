@@ -1074,7 +1074,7 @@ export default function Party() {
       setGeoState('pending');
       requestNativeGeoPermission(); // dispara o diálogo nativo (compartilhado c/ Home)
       import('@capacitor/geolocation').then(({ Geolocation }) => {
-        Geolocation.getCurrentPosition({ timeout: 15000 }).then(p => ok(p.coords)).catch(fail);
+        Geolocation.getCurrentPosition({ timeout: 15000 }).then(p => ok(p)).catch(fail);
       }).catch(fail);
       return;
     }
@@ -1279,10 +1279,13 @@ export default function Party() {
       socket._typingT = setTimeout(() => setTypingName(null), 2500);
     });
     const hb = setInterval(() => {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(p => {
-          socket.emit('heartbeat', { party_id: id, lat: p.coords.latitude, lng: p.coords.longitude, install_id: getInstallId() });
-        }, () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
+      const emit = (lat, lng) => socket.emit('heartbeat', { party_id: id, lat, lng, install_id: getInstallId() });
+      if (window.Capacitor?.isNativePlatform?.()) {
+        import('@capacitor/geolocation').then(({ Geolocation }) =>
+          Geolocation.getCurrentPosition({ timeout: 5000 }).then(p => emit(p.coords.latitude, p.coords.longitude)).catch(() => {})
+        ).catch(() => {});
+      } else if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(p => emit(p.coords.latitude, p.coords.longitude), () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
       }
     }, 60000);
     // rede de segurança: puxa mensagens novas a cada 6s mesmo com socket vivo
