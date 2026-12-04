@@ -163,6 +163,22 @@ export function ensurePushSubscription() {
   if (window.Capacitor?.isNativePlatform?.()) initFcmPush();
 }
 
+// foreground service nativa: sem ela o Android congela a câmera e os timers
+// do WebView quando o app vai pro background → a live "trava" pra todo mundo.
+// start/stop são no-op fora do APK.
+export function liveServiceStart() {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  import('@capacitor/core').then(({ registerPlugin }) => {
+    try { registerPlugin('LiveService').start().catch(() => {}); } catch {}
+  }).catch(() => {});
+}
+export function liveServiceStop() {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  import('@capacitor/core').then(({ registerPlugin }) => {
+    try { registerPlugin('LiveService').stop().catch(() => {}); } catch {}
+  }).catch(() => {});
+}
+
 // depois do login social: some com o participante anônimo deste aparelho
 export async function claimDevice() {
   if (!getToken()) return;

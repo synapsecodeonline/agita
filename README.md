@@ -7,18 +7,19 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 ## Stack
 
 - **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável + **APK Android via Capacitor**
-- **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG
+- **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG **vertical 9:16** (stories); foreground service no APK mantém a câmera viva em background; detecção de frame congelado no servidor (frames idênticos >12s → live encerrada) + watchdogs de track/play no viewer
 - **Backend**: Node.js + Express + Socket.IO + SQLite (better-sqlite3)
 - **IA**: Gemini (dado 🎲, enquetes)
 - **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
 - **Pagamento**: Stripe Checkout + webhook → Premium (carona, paquera, festa secreta, stats)
 - **Deep links**: `agita://` + App Links verificados (`assetlinks.json` com fingerprints release+debug)
 - **Deploy**: Docker (container único) + ngrok → `https://slicer-rebel-catering.ngrok-free.dev` (porta 3100)
+- **URLs**: `/` → site institucional (`/site/`); `/app` → o app; paths legados `/festa/:id` etc. seguem abrindo o app (links já compartilhados não quebram)
 
 ## Rodar com Docker (recomendado)
 
 ```bash
-cd agita-app
+cd agita
 docker compose up --build
 ```
 
@@ -36,13 +37,17 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 
 ## Como funciona o MVP
 
-1. **Check-in**: automático por GPS — a ≤200m do centro de uma festa existente você entra nela; num ponto diferente o app cria uma festa nova com nome do lugar (número + rua + bairro via mapa); heartbeat a cada 60s; fora do raio só dá pra mandar texto/🚗/🎲 — foto, voz, enquete, ponto, paquera, 🎧 e transmitir live ficam bloqueados, vale pra anônimo também
+1. **Check-in**: automático por GPS — a ≤400m do centro de uma festa existente você entra nela (o servidor escolhe a mais próxima); num ponto diferente o app cria uma festa nova com nome do lugar (número + rua + bairro via mapa); heartbeat a cada 60s (sempem emitido — se o GPS falha, o server preserva a última posição); fora do raio só dá pra mandar texto/🚗 — foto, voz, enquete, ponto, paquera e transmitir live ficam bloqueados, vale pra anônimo também
 2. **Detecção**: o motor conta pessoas com sinal nos últimos 45min. Massa crítica em horário noturno → festa vira **LIVE**
-3. **Push**: festa LIVE dispara push pra todos inscritos — Web Push (Chrome) no browser/PWA e FCM nativo (notificação do app "Agita") no APK + notificação quando alguém chega a 100m de você
-4. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre — o mapa mostra **todas** as festas ativas do mundo, não só as num raio fixo
-5. **Live de vídeo**: um participante transmite a câmera; viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback
-6. **Presença**: cada chip do painel mostra distância real e borda por proximidade (verde=na festa, amarela=perto, vermelha=longe)
-7. **Snapshot**: festa encerrada gera resumo automático e vai pro **Arquivo**
+3. **Termômetro**: rótulo da festa por status — Aquecendo → AO VIVO → **NO TALO** (LIVE com ≥10 pessoas) → Esfriando → Encerrado/Arquivado
+4. **Tipos de rolê**: cada festa tem um tipo (🎉 Rolêzinho, 🌙 After, 🌳 Open Air, 🎆 Rave/Festival, 🎛️ Estúdio) com rótulo, ícone e descrição vindos de `/api/config` (`PARTY_TYPES` em `server/utils.js`) — o seletor na Home mostra cards com scroll (swipe/drag/rodinha) e fade nas bordas
+5. **Push**: festa LIVE dispara push pra todos inscritos — FCM nativo no APK + preview de mensagem em todo push de texto + notificação quando alguém chega a 100m de você + **@menção** notifica quem foi marcado
+6. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre — o mapa mostra **todas** as festas ativas do mundo, não só as num raio fixo. Tem **@menção** estilo WhatsApp (digita @, escolhe a pessoa, nome fica destacado e ela é notificada), reações (picker embaixo da mensagem), responder, fixar, enquetes, ponto de encontro, ETA, paquera e voz
+7. **Live de vídeo**: um participante transmite a câmera **em vertical 9:16** (preview do transmissor e viewers veem o mesmo recorte — JPEG fallback já sai cropado 360×640); viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback. Anti-freeze em 3 camadas: **foreground service** no APK segura câmera+WebView em background, **watchdogs** no viewer detectam track morta/`<video>` pausado e reconectam sozinhos, e o **servidor** derruba a live se chegar frame idêntico por >12s (imagem congelada). Sair do app durante live **de outra pessoa** dispara notificação "AO VIVO no rolê"; quem tá transmitindo e sai recebe aviso "sua imagem pode congelar"
+8. **DJ do rolê**: o mediador marca um participante como DJ (botão no card da pessoa, só contas logadas) — badge com ícone de fones no nome, card fixo no topo do chat com **link de divulgação** (Spotify/YouTube/etc, clicável). Um DJ por vez; live do DJ **derruba** qualquer transmissão rolando (o outro recebe push) e todo mundo é avisado "🎧 Live do DJ"
+9. **Presença**: cada chip do painel mostra distância real e borda por proximidade (verde=na festa, amarela=perto, vermelha=longe). Posição compartilhada Home→chat via cache (`geo.js`) — entrar no chat não "busca localização" de novo; dentro do chat o GPS roda em watch contínuo com retentativa a cada 5s até conseguir fix de novo
+10. **Arquivo**: "Encerradas" lista só rolês encerrados onde você tem **check-in ou mensagem** — quem só conversou sem fazer check-in também aparece
+11. **Snapshot**: festa encerrada gera resumo automático e vai pro **Arquivo**
 
 ## Testar no celular
 
@@ -66,6 +71,20 @@ ENDED_MIN=30
 
 Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
+## Rotas (produção ngrok)
+
+| URL | O que abre |
+|---|---|
+| `/` | redirect → `/site/` (site institucional) |
+| `/site/` | landing + sobre + privacidade + termos |
+| `/app` e `/app/*` | o app (PWA no navegador, base do APK) |
+| `/festa/:id`, `/arquivo`, `/premium` | app também (paths legados — links de festa compartilhados antes da mudança) |
+| `/api/*`, `/Agita.apk`, `/.well-known/*` | API, download do APK, App Links |
+
+> O router detecta o prefixo: em `/app` o `BrowserRouter` usa `basename="/app"`;
+> nos paths legados usa `/`. Links de compartilhar geram `/app/festa/:id`.
+> PWA `start_url=/app`; SW não intercepta a raiz (site).
+
 ## Estrutura
 
 ```
@@ -73,21 +92,33 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 ├── docker-compose.yml
 ├── Dockerfile           # multi-stage: build React → serve via Node
 ├── server/
-│   ├── index.js         # API REST + Socket.IO + web-push
+│   ├── index.js         # API REST + Socket.IO + FCM + rotas / e /app
 │   ├── db.js            # schema SQLite
 │   ├── engine.js        # motor de detecção (state machine)
 │   └── utils.js         # geo (haversine), janela noturna
-└── client/
-    └── src/
-        ├── pages/       # Home (mapa), Party (chat + live WebRTC), Archive, Premium
-        ├── components/  # AuthModal, Icons
-        └── api.js       # cliente HTTP + auth token
+├── client/
+│   └── src/
+│       ├── pages/       # Home (mapa), Party (chat + live WebRTC), Archive, Premium
+│       ├── components/  # AuthModal, Icons
+│       ├── api.js       # cliente HTTP + auth token
+│       └── geo.js       # cache de posição compartilhado entre telas
+├── site/                # site institucional estático (/site/)
+└── scripts/             # build-apk.sh (pipeline WSL), start-ngrok.sh, apk-build.log
 ```
+
+## Arquivos fora do repo (WSL ~)
+
+- `~/.agita-keys/agita-upload.keystore` — keystore de upload do AAB
+  (`client/android/keystore.properties` aponta pra cá; backup em local seguro)
+- `~/tools/jdk`, `~/tools/node`, `~/Android/Sdk` — toolchain de build
+  (usado por `scripts/build-apk.sh` via `JAVA_HOME`/`ANDROID_HOME`)
+- `~/tools/ngrok/` — binário ngrok; túnel sobe com `scripts/start-ngrok.sh`
+- APK buildado: `client/Agita.apk` (servido em `/Agita.apk`)
 
 ## Roadmap (ver PRD.md seção 4)
 
-- **v2**: detecção por Wi-Fi SSID, "agora tocando" por microfone, sub-chats, modo undercover, lost & found
-- **v3**: festas verificadas, métricas pra organizers, monetização
+- **v2**: detecção por Wi-Fi SSID, "agora tocando" por microfone, sub-chats, modo undercover, lost & found, recap da festa, match pós-festa, álbum de fotos do rolê, mapa de rolês, quiet hours, botão de pânico, denúncia de usuário
+- **v3**: festas verificadas, métricas pra organizers, monetização (pagamento real Stripe + plano B2B pra venues)
 
 ## Login com Google
 
@@ -114,7 +145,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 | Recurso | 🎭 Anônimo | ✅ Conta free | 💎 Premium |
 |---|---|---|---|
 | Ler festas, mapa, arquivo | ✔ | ✔ | ✔ |
-| Chat texto, reações, responder, dado 🎲 | ✔ | ✔ | ✔ |
+| Chat texto, reações, responder | ✔ | ✔ | ✔ |
 | Ver contador de paquera 😘 | ✔ | ✔ | ✔ |
 | Foto, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ | ✔ |
 | Check-in, "tô aqui", embora, ETA, votar estilo, enquetes (votar) | ✔ | ✔ | ✔ |
@@ -125,4 +156,4 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 | Festa secreta 🔒, estatísticas da noite | ✖ | ✖ | ✔ |
 
 > Fluxo "Baixar APK": o anon do navegador **morre na hora** do clique e o app
-> cria participante novo — sem merge. Ver `CHECKPOINT.md` → "Fluxo Baixar APK".
+> cria participante novo — sem merge.

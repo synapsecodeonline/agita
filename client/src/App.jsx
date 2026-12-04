@@ -58,6 +58,22 @@ export default function App() {
     try { return !isNative && !isStandalone && (isIOS || isAndroid) && !sessionStorage.getItem('agita_noapk'); }
     catch { return !isNative && !isStandalone && (isIOS || isAndroid); }
   });
+  // update do APK: servidor publica a versão mais nova em /api/app-version;
+  // se for maior que a instalada, banner "Atualizar" abre o download no Chrome
+  const [appUpdate, setAppUpdate] = useState(null);
+  useEffect(() => {
+    if (!isNative || !isAndroid) return;
+    let alive = true;
+    Promise.all([
+      import('@capacitor/app').then(m => m.App.getInfo()).catch(() => null),
+      fetch('/api/app-version', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(([info, remote]) => {
+      if (!alive || !info || !remote?.versionCode) return;
+      const local = parseInt(info.build || info.version || '0', 10) || 0;
+      if (remote.versionCode > local) setAppUpdate(remote);
+    });
+    return () => { alive = false; };
+  }, []);
   // aviso único (só APK Android): links do Agita abrirem direto no app
   const [showLinkNudge, setShowLinkNudge] = useState(false);
   // "Acessar o app": depois de baixar o APK o anon do navegador morreu —
@@ -111,12 +127,6 @@ export default function App() {
     setShowAuth(true);
   };
 
-  // build tag visível no app nativo — diagnóstico de "versão antiga"
-  const [buildV, setBuildV] = useState('');
-  useEffect(() => {
-    if (!window.Capacitor?.isNativePlatform?.()) return;
-    fetch('/api/client-version').then(r => r.json()).then(d => setBuildV(d.v || '')).catch(() => {});
-  }, []);
 
   // deep link do APK: notificação tocada injeta window.__agitaDeepLink
   // (MainActivity espera este ready pra não perder o link no cold start)
@@ -351,7 +361,7 @@ export default function App() {
           <nav>
             <NavLink to="/" end>Mapa</NavLink>
             <NavLink to="/arquivo">Encerradas</NavLink>
-            <NavLink to="/premium" onClick={() => { try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {} }}>💎</NavLink>
+            <NavLink to="/premium" className="premium-nav" title="Premium" onClick={() => { try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {} }}>💎</NavLink>
           </nav>
           <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
             {user?.photo_url
@@ -392,7 +402,7 @@ export default function App() {
               onClick={() => { setAppOnlyMode(false); setAppOnly(false); window.location.reload(); }}>✕</button>
           </div>
         )}
-        {!isNative && !appOnly && isAndroid && user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
+        {!isNative && !appOnly && isAndroid && !!user?.is_anon && !sessionStorage.getItem('agita_noclaim') && (
           <div className="app-banner">
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
@@ -412,9 +422,20 @@ export default function App() {
             <button className="app-banner-x" onClick={() => { try { sessionStorage.setItem('agita_noclaim', '1'); } catch {} }}>✕</button>
           </div>
         )}
-        {buildV && (
-          <div style={{ position: 'fixed', bottom: 4, right: 8, fontSize: 10, opacity: 0.35, zIndex: 9999, color: '#fff', pointerEvents: 'none' }}>
-            build {buildV}
+
+        {appUpdate && (
+          <div className="app-banner">
+            <span className="app-banner-icon">🔄</span>
+            <span className="app-banner-text">
+              <b>Nova versão do Agita</b>
+              <small>Atualiza pra pegar as melhorias mais recentes</small>
+            </span>
+            <button className="app-banner-btn" onClick={() => {
+              import('@capacitor/browser').then(({ Browser }) =>
+                Browser.open({ url: window.location.origin + '/Agita.apk' })
+              ).catch(() => { window.location.href = '/Agita.apk'; });
+            }}>Atualizar</button>
+            <button className="app-banner-x" onClick={() => setAppUpdate(null)}>✕</button>
           </div>
         )}
         {showClaimed && (

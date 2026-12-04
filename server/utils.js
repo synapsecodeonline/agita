@@ -30,7 +30,7 @@ export const STYLES = [
 // cada tipo define: rótulo, ícone, raio de detecção e prompts de quebra-gelo próprios
 export const PARTY_TYPES = {
   festinha: {
-    label: 'Rolê íntimo', icon: '🎉', radius: 300,
+    label: 'Rolêzinho', icon: '🎉', radius: 300,
     desc: 'Casa, quintal, roda de amigos — o rolê mais próximo',
     prompts: [
       '🏠 Casa cheia: quem é da família e quem é visita?',

@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { api, getToken, timeoutSignal, getInstallId, requestNativeGeoPermission } from '../api.js';
+import { api, getToken, getInstallId, requestNativeGeoPermission, liveServiceStart, liveServiceStop } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import Icon from '../components/Icons.jsx';
+import { getGeo, saveGeo } from '../geo.js';
 
 const MicPermission = registerPlugin('MicPermission');
 const CamPermission = registerPlugin('CameraPermission');
@@ -63,6 +64,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 function distLabel(km) {
+  if (km < 0.05) return 'aqui do lado';
   if (km < 1) return `a ${Math.round(km * 1000)} m de você`;
   return `a ${km.toFixed(1)} km de você`;
 }
@@ -71,12 +73,14 @@ function distLabel(km) {
 function dbDate(s) { return new Date(String(s || '').replace(' ', 'T') + 'Z'); }
 
 const STATUS_LABEL = {
-  CANDIDATE: 'Acendendo',
+  CANDIDATE: 'Aquecendo',
   LIVE: 'AO VIVO',
   COOLING: 'Esfriando',
-  ENDED: 'Acabou',
-  ARCHIVED: 'Arquivada',
+  ENDED: 'Encerrado',
+  ARCHIVED: 'Arquivado',
 };
+// festa LIVE com gente suficiente vira "No talo" no termômetro
+const BOMBANDO_MIN = 10;
 const REACTIONS = ['👍', '🔥', '❤️', '😂', '😮', '🥶', '😘', '🥵', '👀'];
 const QUICK_REACTIONS = ['❤️', '😂', '🔥', '👏', '🙌', '😮'];
 const FLIRT_LINES = [
@@ -93,7 +97,7 @@ const FLIRT_LINES = [
 
 // guia rápido por tipo de rolê — pra explicar o app e usar o que cada um tem de essencial
 const TYPE_TIPS = {
-  festinha: ['Rolê íntimo: quem chega depois entra por quem já tá dentro', '📍 marca onde tá rolando pra galera se achar', '🛡️ confirmação de encontro: prova de que você avisou alguém'],
+  festinha: ['Rolêzinho: quem chega depois entra por quem já tá dentro', '📍 marca onde tá rolando pra galera se achar', '🛡️ confirmação de encontro: prova de que você avisou alguém'],
   after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática — saiu do rolê, some do chat', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
   openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
   rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎧 playlist do rolê define o clima — respeita o set', '🛡️ em multidão, confirmação de encontro salva'],
@@ -167,6 +171,7 @@ function addIce(pc, cand) {
 function liveAge(liveSince) {
   if (!liveSince) return '';
   const min = Math.max(0, (Date.now() - new Date(liveSince + 'Z').getTime()) / 60000);
+  if (min < 1) return 'agora mesmo';
   if (min < 60) return `há ${Math.floor(min)}min`;
   const h = Math.floor(min / 60);
   return `há ${h}h${min % 60 >= 30 ? '30' : ''}`;
@@ -303,8 +308,16 @@ export default function Party() {
   const [comods, setComods] = useState([]);
   const [bannedText, setBannedText] = useState('');
   const [personMenu, setPersonMenu] = useState(null);
+  const [dj, setDj] = useState(null); // {id, display_name, is_anon, avatar, link}
+  const djRef = useRef(null);
+  useEffect(() => { djRef.current = dj; }, [dj]);
+  const [djLinkOpen, setDjLinkOpen] = useState(false);
+  const [djLinkDraft, setDjLinkDraft] = useState('');
+  const [djOpen, setDjOpen] = useState(false); // card do DJ expandido/recolhido
   const [flirtFor, setFlirtFor] = useState(null);
   const [flirtText, setFlirtText] = useState('');
+  const [confirmAsk, setConfirmAsk] = useState(null); // {title, text, okText, danger, onOk}
+  const [renameDraft, setRenameDraft] = useState(null); // string = modal aberto
   const [meetupDraft, setMeetupDraft] = useState(false);
   const [meetupLabel, setMeetupLabel] = useState('');
   const [rideDraft, setRideDraft] = useState(null);
@@ -317,15 +330,16 @@ export default function Party() {
   const camFacingRef = useRef('user'); // 'user' (frontal) | 'environment' (traseira)
   const videoRef = useRef(null);
   const [pos, setPos] = useState(null);
+  const posRef = useRef(null);   // fix mais recente — heartbeat/geoFields leem daqui
+  const posUiAt = useRef(0);     // throttle do setPos (loadParty não dispara a cada fix)
   // posição atual vai junto nas chamadas que o servidor usa pra checar presença
-  const geoFields = () => (pos ? { lat: pos.lat, lng: pos.lng } : {});
+  const geoFields = () => { const p = posRef.current || pos; return p ? { lat: p.lat, lng: p.lng } : {}; };
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
   const [distance, setDistance] = useState(null);
   const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa — visível na tela de loading
   const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
   const autoJoined = useRef(false);
   const lastCheckinTry = useRef(0);
-  const usedPrompts = useRef(new Set()); // frases do 🎲 já usadas nesta sessão — nunca repete
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
   const selfieRef = useRef(null);
@@ -334,10 +348,23 @@ export default function Party() {
   const seenIds = useRef(new Set());
   const lastMsgId = useRef(0);
 
+  // câmera traseira: foco contínuo quando a API expõe (nitidez em movimento)
+  async function widenRearCamera(stream) {
+    try {
+      const track = stream?.getVideoTracks?.()[0];
+      if (!track) return;
+      const caps = track.getCapabilities?.();
+      if (caps?.focusMode?.includes?.('continuous')) {
+        await track.applyConstraints({ focusMode: 'continuous' }).catch(() => {});
+      }
+    } catch {}
+  }
+
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
     try {
-      const videoCfg = { facingMode: camFacingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      const isRear = camFacingRef.current === 'environment';
+      const videoCfg = { facingMode: camFacingRef.current, width: { ideal: isRear ? 1920 : 1280 }, height: { ideal: isRear ? 1080 : 720 }, frameRate: { ideal: 30 } };
       // no APK, abre a tela de permissão do Android pra câmera E microfone
       await requestNativeMediaPerms();
       // vídeo e áudio em pedidos separados: mic negado não derruba o vídeo
@@ -351,6 +378,7 @@ export default function Party() {
       const aStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
       if (!aStream) flash('🎤 Microfone bloqueado — a live vai sem som');
       const stream = new MediaStream([...vStream.getVideoTracks(), ...(aStream?.getAudioTracks() || [])]);
+      if (isRear) widenRearCamera(vStream);
       liveStream.current = stream;
       const v = document.createElement('video');
       v.srcObject = stream; v.muted = true; v.playsInline = true;
@@ -365,9 +393,16 @@ export default function Party() {
         return;
       }
       setLive(l => ({ ...(l || {}), is_me: true }));
-      // JPEG fallback barato: 640x360 q0.72 — CPU do transmissor agradece
+      // APK: foreground service mantém câmera + WebView acordados em background —
+      // sem ela o Android congela o stream e a live "trava" pra todo mundo
+      liveServiceStart();
+      // se a câmera for suspensa pelo SO (mute) ou morrer (ended), avisa na hora
+      const warnFrozen = () => flash('📷 Sua imagem congelou — mantém o app aberto na tela');
+      stream.getTracks().forEach(t => { t.onmute = warnFrozen; t.onended = warnFrozen; });
+      // JPEG fallback em vertical 9:16 (stories): canvas 360x640 com crop
+      // cover no centro — viewers sem RTC já recebem o recorte pronto
       const canvas = document.createElement('canvas');
-      canvas.width = 640; canvas.height = 360;
+      canvas.width = 360; canvas.height = 640;
       const ctx = canvas.getContext('2d');
       let jpegTick = 0;
       liveTimer.current = setInterval(() => {
@@ -376,9 +411,10 @@ export default function Party() {
         // 1 frame a cada ~2s basta e alivia a CPU do transmissor
         if (rtcPeers.current.size > 0 && ++jpegTick % 4 !== 0) return;
         const vw = v.videoWidth, vh = v.videoHeight;
-        const scale = Math.min(canvas.width / vw, canvas.height / vh);
-        const dw = vw * scale, dh = vh * scale;
-        ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        // cover: escala até cobrir o canvas todo e corta o excedente
+        const scale = Math.max(canvas.width / vw, canvas.height / vh);
+        const sw = canvas.width / scale, sh = canvas.height / scale;
+        ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
         api('/parties/' + id + '/live/frame', {
           method: 'POST',
           body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
@@ -397,6 +433,7 @@ export default function Party() {
     rtcPeers.current.clear();
     liveStream.current?.getTracks().forEach(t => t.stop());
     liveStream.current = null;
+    liveServiceStop();
   }
   // troca frontal/traseira: abre a outra câmera e faz swap da track de vídeo
   // no stream + em todos os peers RTC — a live e os viewers não caem
@@ -439,6 +476,10 @@ export default function Party() {
       }
       if (!got) throw new Error('same camera');
       const ns = got.stream, nv = got.track;
+      if ((nv.getSettings?.().facingMode || next) === 'environment') widenRearCamera(ns);
+      // mesma vigilância da câmera original: se o SO suspender a track nova, avisa
+      nv.onmute = () => flash('📷 Sua imagem congelou — mantém o app aberto na tela');
+      nv.onended = () => flash('📷 Sua imagem congelou — mantém o app aberto na tela');
       if (old) {
         if (oldVideo) old.removeTrack(oldVideo);
         old.addTrack(nv);
@@ -544,6 +585,25 @@ export default function Party() {
             viewerStream.current.addTrack(e.track);
             setRtcStream(viewerStream.current);
           }
+          // watchdog da track remota: se o transmissor congelar (app em
+          // background, aba suspensa), a track para de produzir frames —
+          // 'mute' por >8s ou 'ended' = RTC morto → cai pro fallback de
+          // imagem e tenta reconectar, senão o vídeo fica congelado
+          const tr = e.track;
+          if (!tr) return;
+          let muteT = null;
+          const dropRtc = () => {
+            if (muteT) { clearTimeout(muteT); muteT = null; }
+            if (myRtc.current === pc) { try { pc.close(); } catch {} myRtc.current = null; }
+            setRtcStream(null);
+            setTimeout(() => { if (liveRef.current && !liveRef.current.is_me) startRtcViewer(); }, 3000);
+          };
+          tr.onunmute = () => { if (muteT) { clearTimeout(muteT); muteT = null; } };
+          tr.onmute = () => {
+            if (muteT) return;
+            muteT = setTimeout(() => { muteT = null; if (tr.muted || tr.readyState === 'ended') dropRtc(); }, 8000);
+          };
+          tr.onended = dropRtc;
         };
         pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: lv.by.id, type: 'ice', candidate: e.candidate.toJSON() }); };
         const upd = () => {
@@ -557,6 +617,8 @@ export default function Party() {
           if (['failed', 'closed'].includes(pc.connectionState)) {
             setRtcStream(null);
             if (myRtc.current === pc) myRtc.current = null;
+            // reconecta sozinho — antes o viewer ficava no fallback pra sempre
+            setTimeout(() => { if (liveRef.current && !liveRef.current.is_me) startRtcViewer(); }, 3000);
           }
         };
         pc.createOffer().then(async o => {
@@ -590,6 +652,13 @@ export default function Party() {
     else stopRtcViewer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live?.by?.id, live?.is_me]);
+  // segurança: se o estado diz que a live não é mais minha (evento perdido,
+  // loadParty, etc.) mas o stream/timer continuam vivos, derruba o zumbi —
+  // senão o client fica postando frames e o servidor acha que ainda tem live
+  useEffect(() => {
+    if (live && !live.is_me && liveStream.current) stopLiveLocal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live?.is_me]);
   useEffect(() => {
     rtcStreamRef.current = rtcStream;
     rtcMutedRef.current = rtcMuted;
@@ -597,7 +666,7 @@ export default function Party() {
     if (v && rtcStream) {
       if (v.srcObject !== rtcStream) v.srcObject = rtcStream;
       v.muted = rtcMuted; // React não aplica muted de forma confiável — seta a propriedade direto
-      v.play().catch(() => {});
+      v.play().catch(() => setTimeout(() => v.play().catch(() => {}), 600));
     }
   }, [rtcStream, rtcMuted]);
   // refs estáveis: identidade constante entre renders → React não desanexa/reattacha
@@ -605,7 +674,10 @@ export default function Party() {
   const attachRtcVideo = useCallback(el => {
     rtcVideoRef.current = el;
     const s = rtcStreamRef.current;
-    if (el && s) { el.srcObject = s; el.muted = rtcMutedRef.current; el.play().catch(() => {}); }
+    if (el && s) {
+      el.srcObject = s; el.muted = rtcMutedRef.current;
+      el.play().catch(() => setTimeout(() => el.play().catch(() => {}), 600));
+    }
   }, []);
   const attachLiveImg = useCallback(el => {
     liveImgRef.current = el;
@@ -624,86 +696,6 @@ export default function Party() {
     loadParty(pos?.lat, pos?.lng);
   }
   useEffect(() => () => stopLiveLocal(), []);
-
-  function postPrompt(p) {
-    api('/parties/' + id + '/messages', { method: 'POST', body: JSON.stringify({ body: p, kind: 'prompt', ...geoFields() }) })
-      .then(r => {
-        if (r.ok && r.data?.message) {
-          usedPrompts.current.add(p);
-          setMessages(m => m.some(x => x.id === r.data.message.id) ? m : [...m, r.data.message]);
-        } else flash(r.data?.error || 'Erro');
-      });
-  }
-
-  // gerador local: combina contexto real (estilo, música, tipo, horário, nº de pessoas)
-  // com templates — milhares de combinações possíveis, sempre filtrando as já usadas
-  function localPrompt() {
-    const style = party?.top_styles?.[0] || 'techno';
-    const tlabel = (partyTypes?.[party?.party_type]?.label || 'rolê').toLowerCase();
-    const h = new Date().getHours();
-    const late = h >= 1 && h < 6;
-    const pick = a => a[Math.floor(Math.random() * a.length)];
-    const ctx = [
-      `nessa energia de ${style}`,
-      `nesse ${tlabel}`,
-      late ? 'de madrugada' : null,
-      people > 3 ? `com ${people} pessoas na roda` : null,
-      party?.top_styles?.length > 1 ? `misturando ${party.top_styles.slice(0, 2).join(' com ')}` : null,
-    ].filter(Boolean);
-    const c = pick(ctx);
-    const templates = [
-      x => `🎧 ${x} — o set tá carregado ou já entrou no piloto automático?`,
-      x => `🎶 ${x} — qual transição do set pegou vocês de surpresa?`,
-      x => `💿 ${x} — o som que tá segurando essa noite`,
-      x => `🥁 ${x} — quem sente o grave no peito agora? Levanta a mão`,
-      x => `🎵 ${x} — se essa noite fosse uma faixa, qual seria o nome?`,
-      x => `🌙 ${x} — closing time: o que não pode faltar no final do set?`,
-      x => `💜 ${x} — quem aqui já se entregou completamente num drop?`,
-      x => `🫂 ${x} — quem veio sozinho e já fez companhia pra alguém?`,
-      x => `😎 ${x} — o look mais memorável da roda até agora`,
-      x => `🎚️ ${x} — o rolê pede mais grave ou mais melodia?`,
-      x => `⚡ ${x} — a energia tá alta ou já entrou no automático?`,
-      x => `🎲 ${x} — a maior fria (ou maior brisa) dessa noite`,
-      x => `🕺 ${x} — quem tá vivendo o momento sem celular na mão?`,
-      x => `🌅 ${x} — o plano é aguentar até o fim ou já pensar no after?`,
-      x => `🎧 ${x} — o set que vai ficar na memória daqui uns anos`,
-      x => `🏆 ${x} — o momento mais forte da noite até agora`,
-      x => `🎤 ${x} — se você pilotasse o som, o que abriria o set?`,
-      x => `💧 ${x} — água, pausa e sobrevivência: quem tá cuidando de si?`,
-      x => `🎧 ${x} — o rolê tá vibrando ou só balançando?`,
-      x => `🎧 ${x} — b2b do momento: quem tá dividindo o comando?`,
-      x => `🎶 ${x} — a próxima faixa que a noite precisa ouvir`,
-      x => `😏 ${x} — quem tá afim de algo mais que música hoje? Sinceridade`,
-      x => `💋 ${x} — o crush da noite: quem chamou atenção primeiro?`,
-      x => `🥂 ${x} — o drink que tá definindo o clima da noite`,
-      x => `🚽 ${x} — real talk: como tá a situação do banheiro?`,
-      x => `🎚️ ${x} — o DJ tá no controle ou o rolê que manda?`,
-      x => `🌡️ ${x} — a temperatura do rolê: quente, morna ou fria?`,
-      x => `🕺 ${x} — quem já dançou com um desconhecido hoje? Como foi?`,
-      x => `🍾 ${x} — sua escolha da noite: o que te deixa mais à vontade?`,
-      x => `🤫 ${x} — a confissão mais ousada que essa noite já ouviu`,
-      x => `🎧 ${x} — a faixa que tá na cabeça de todo mundo agora`,
-      x => `👀 ${x} — quem já trocou um olhar que durou mais que o drop?`,
-    ];
-    const candidates = templates.map(t => t(c))
-      .concat(partyTypes?.[party?.party_type]?.prompts || []);
-    let p = candidates[Math.floor(Math.random() * candidates.length)];
-    for (let tries = 0; tries < 60 && usedPrompts.current.has(p); tries++)
-      p = candidates[Math.floor(Math.random() * candidates.length)];
-    postPrompt(p);
-  }
-
-  async function sendPrompt() {
-    // IA primeiro (frase única pro contexto da festa); sem chave/erro → gerador local
-    try {
-      const r = await api('/parties/' + id + '/ai-prompt', {
-        method: 'POST', body: '{}', signal: timeoutSignal(10000)
-      });
-      if (r.ok && r.data?.prompt && !usedPrompts.current.has(r.data.prompt))
-        return postPrompt(r.data.prompt);
-    } catch {}
-    localPrompt();
-  }
 
   // ---------- "shazam" da festa: grava ~7s do mic e a IA identifica a música ----------
   function wavEncode(pcm, sampleRate) {
@@ -869,6 +861,48 @@ export default function Party() {
     setFlirtFor(null); setFlirtText('');
   }
 
+  // ---------- DJ do rolê ----------
+  function setPartyDj(target) {
+    const removing = dj?.id === target.id;
+    if (removing) {
+      setConfirmAsk({
+        title: '🎧 Remover DJ',
+        text: `Tirar ${target.display_name || 'a pessoa'} do posto de DJ?`,
+        okText: 'Remover',
+        danger: true,
+        onOk: () => setPartyDjNow(target.id, true, target.display_name)
+      });
+      return;
+    }
+    setPartyDjNow(target.id, false, target.display_name);
+  }
+  async function setPartyDjNow(userId, removing, name) {
+    const res = await api('/parties/' + id + '/dj', {
+      method: 'POST', body: JSON.stringify({ user_id: removing ? '' : userId })
+    });
+    flash(res.ok
+      ? (removing ? `🎧 ${name} deixou de ser DJ` : `🎧 ${name} agora é o DJ do rolê!`)
+      : (res.data?.error || 'Erro'));
+  }
+  async function saveDjLink() {
+    const res = await api('/parties/' + id + '/dj/link', {
+      method: 'POST', body: JSON.stringify({ url: djLinkDraft.trim() })
+    });
+    if (res.ok) { setDjLinkOpen(false); flash(djLinkDraft.trim() ? '🎧 Link do DJ atualizado!' : '🎧 Link removido'); }
+    else flash(res.data?.error || 'Erro');
+  }
+  function djLinkLabel(url) {
+    try {
+      const h = new URL(url).hostname.replace(/^www\./, '');
+      if (h.includes('spotify')) return 'Spotify';
+      if (h.includes('youtube') || h.includes('youtu.be')) return 'YouTube';
+      if (h.includes('soundcloud')) return 'SoundCloud';
+      if (h.includes('instagram')) return 'Instagram';
+      if (h.includes('tiktok')) return 'TikTok';
+      return h;
+    } catch { return 'link'; }
+  }
+
   async function askConfirm(target, chat) {
     const res = await api('/parties/' + id + '/confirm', {
       method: 'POST',
@@ -1018,6 +1052,7 @@ export default function Party() {
         setIsMediator(!!r.data.is_mediator);
         setPinnedMsg(r.data.pinned_message || null);
         setLive(r.data.live || null);
+        setDj(r.data.dj || null);
         if (r.data.live?.frame) { liveFrameRef.current = r.data.live.frame; setLiveFrame(r.data.live.frame); }
         setConfirmReqs(r.data.confirm_reqs || []);
         fetchFlirts();
@@ -1065,22 +1100,99 @@ export default function Party() {
     }
   }, [user?.id]);
 
-  // pede localização — no app nativo usa o plugin Capacitor (o navigator.geolocation
-  // do WKWebView no iOS não dispara a permissão nativa); na web usa o browser
-  function requestGeo() {
-    const ok = p => { setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); setGeoState('ok'); loadParty(p.coords.latitude, p.coords.longitude); };
-    const fail = () => setGeoState('denied');
+  // toda posição nova passa por aqui: cache + refs sempre frescos; setPos
+  // (que dispara loadParty) só quando anda >30m ou passam 30s
+  function applyGeoFix(lat, lng) {
+    const prev = posRef.current;
+    posRef.current = { lat, lng };
+    saveGeo(lat, lng);
+    setGeoState('ok');
+    const moved = !prev || haversineKm(prev.lat, prev.lng, lat, lng) > 0.03;
+    if (moved || Date.now() - posUiAt.current > 30000) {
+      posUiAt.current = Date.now();
+      setPos({ lat, lng });
+    }
+  }
+
+  // tentativa única de GPS — usada pelo banner e como reforço do watch
+  function attemptGeoNow() {
+    const ok = p => { if (p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude); };
+    const fail = e => { if (e?.code === 1) setGeoState('denied'); };
     if (window.Capacitor?.isNativePlatform?.()) {
-      setGeoState('pending');
+      setGeoState(s => (s === 'ok' ? s : 'pending'));
       requestNativeGeoPermission(); // dispara o diálogo nativo (compartilhado c/ Home)
-      import('@capacitor/geolocation').then(({ Geolocation }) => {
-        Geolocation.getCurrentPosition({ timeout: 15000 }).then(p => ok(p)).catch(fail);
-      }).catch(fail);
+      import('@capacitor/geolocation').then(({ Geolocation }) =>
+        // baixa precisão primeiro: fix quase instantâneo via rede/Wi-Fi; o watch
+        // de alta precisão refina depois
+        Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }).then(ok).catch(fail)
+      ).catch(fail);
       return;
     }
     if (!navigator.geolocation) { setGeoState('denied'); return; }
-    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 15000 });
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
   }
+
+  // pede localização — no app nativo usa o plugin Capacitor (o navigator.geolocation
+  // do WKWebView no iOS não dispara a permissão nativa); na web usa o browser
+  function requestGeo() {
+    // se a Home já localizou (cache fresco), usa de cara — sem "buscando" de novo
+    const cached = getGeo();
+    if (cached && !posRef.current) applyGeoFix(cached.lat, cached.lng);
+    attemptGeoNow();
+  }
+
+  // GPS contínuo — se perder o sinal, retenta a cada 5s PRA SEMPRE enquanto o
+  // chat estiver aberto. Antes era um getCurrentPosition único: uma falha e o
+  // chat ficava "sem localização" até o usuário tocar no banner.
+  useEffect(() => {
+    let alive = true;
+    let retryTimer = null;
+    let watchId = null;
+    const isNative = () => !!window.Capacitor?.isNativePlatform?.();
+    const clearWatch = () => {
+      const id = watchId; watchId = null;
+      if (id == null) return;
+      try {
+        if (isNative()) import('@capacitor/geolocation').then(({ Geolocation }) => Geolocation.clearWatch({ id })).catch(() => {});
+        else navigator.geolocation.clearWatch(id);
+      } catch {}
+    };
+    const onErr = e => {
+      if (!alive) return;
+      if (e?.code === 1) setGeoState('denied'); // permissão negada — segue retentando (pode liberar nas configs)
+      clearWatch();
+      if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; if (alive) startWatch(); }, 5000);
+    };
+    const startWatch = () => {
+      if (!alive) return;
+      if (isNative()) {
+        requestNativeGeoPermission();
+        import('@capacitor/geolocation').then(({ Geolocation }) => {
+          if (!alive) return;
+          Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000 }, (pos, err) => {
+            if (!alive) return;
+            if (pos?.coords) applyGeoFix(pos.coords.latitude, pos.coords.longitude);
+            else onErr(err || {});
+          }).then(id => { if (alive) watchId = id; else Geolocation.clearWatch({ id }).catch(() => {}); })
+            .catch(() => onErr({}));
+        }).catch(() => onErr({}));
+        return;
+      }
+      if (!navigator.geolocation) { setGeoState('denied'); return; }
+      try {
+        watchId = navigator.geolocation.watchPosition(
+          p => { if (p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude); },
+          onErr,
+          { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+        );
+      } catch { onErr({}); }
+    };
+    startWatch();
+    // posição única imediata — o watch pode demorar o 1º fix
+    attemptGeoNow();
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); clearWatch(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
@@ -1101,9 +1213,27 @@ export default function Party() {
   // tá em 2º plano; no navegador, um aviso dentro do app ao voltar
   const [awayWarn, setAwayWarn] = useState(false);
   const stayNotifId = useRef(null);
+  const liveNotifId = useRef(null);
+  const liveOwnerNotifId = useRef(null);
   useEffect(() => {
     const onVis = () => {
       if (document.hidden) {
+        // live de outra pessoa rolando → notificação "tá ao vivo" pra voltar
+        const lv = liveRef.current;
+        const liveOther = lv && lv.by && !lv.is_me ? lv.by.display_name || 'Alguém' : null;
+        // EU tô transmitindo e saí do app → avisa que a imagem pode congelar
+        if (Capacitor.isNativePlatform() && lv?.is_me && liveOwnerNotifId.current == null) {
+          const nid = (Date.now() + 13) % 2147483647;
+          liveOwnerNotifId.current = nid;
+          import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+            LocalNotifications.schedule({ notifications: [{
+              id: nid,
+              title: '🔴 Sua live continua',
+              body: 'O app em 2º plano pode congelar a imagem — mantém ele aberto',
+              channelId: 'agita', smallIcon: 'ic_notification'
+            }] })
+          ).catch(() => {});
+        }
         if (Capacitor.isNativePlatform()) {
           if (stayNotifId.current == null) {
             const nid = Date.now() % 2147483647;
@@ -1117,14 +1247,43 @@ export default function Party() {
               }] })
             ).catch(() => {});
           }
-        } else setAwayWarn(true);
+          if (liveOther && liveNotifId.current == null) {
+            const nid = (Date.now() + 7) % 2147483647;
+            liveNotifId.current = nid;
+            import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+              LocalNotifications.schedule({ notifications: [{
+                id: nid,
+                title: '🔴 AO VIVO no rolê',
+                body: `${liveOther} tá transmitindo — toca pra assistir`,
+                channelId: 'agita', smallIcon: 'ic_notification'
+              }] })
+            ).catch(() => {});
+          }
+        } else {
+          setAwayWarn(true);
+          if (liveOther) flash(`🔴 ${liveOther} continua ao vivo — bem perto`);
+        }
       } else {
         setAwayWarn(false);
-        if (stayNotifId.current != null) {
+        // voltou pro app: se o RTC morreu enquanto eu tava fora, reconecta já —
+        // sem isso o viewer ficava preso no fallback de imagem parada
+        const lv = liveRef.current;
+        if (lv && !lv.is_me && lv.by?.id && !myRtc.current) startRtcViewer();
+        // o WebView pausa o <video> em background e não retoma sozinho —
+        // sem esse play() a imagem fica congelada com cara de "play"
+        const vv = rtcVideoRef.current;
+        if (vv && rtcStreamRef.current) vv.play().catch(() => {});
+        if (stayNotifId.current != null || liveNotifId.current != null || liveOwnerNotifId.current != null) {
           import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
-            LocalNotifications.cancel({ notifications: [{ id: stayNotifId.current }] })
+            LocalNotifications.cancel({ notifications: [
+              ...(stayNotifId.current != null ? [{ id: stayNotifId.current }] : []),
+              ...(liveNotifId.current != null ? [{ id: liveNotifId.current }] : []),
+              ...(liveOwnerNotifId.current != null ? [{ id: liveOwnerNotifId.current }] : []),
+            ] })
           ).catch(() => {});
           stayNotifId.current = null;
+          liveNotifId.current = null;
+          liveOwnerNotifId.current = null;
         }
       }
     };
@@ -1187,6 +1346,19 @@ export default function Party() {
         ).catch(() => {});
       } else flash(msg);
     });
+    // alguém te marcou com @ no chat → aviso na barra (APK) ou toast (web)
+    socket.on('party:mention', d => {
+      if (d.party_id !== id || d.to_id !== user?.id) return;
+      const msg = `📣 ${d.from_name || 'Alguém'} te marcou: "${(d.snippet || '').slice(0, 60)}"`;
+      if (window.Capacitor?.isNativePlatform?.()) {
+        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+          LocalNotifications.schedule({ notifications: [{
+            id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
+            title: 'Menção no rolê', body: msg, channelId: 'agita', smallIcon: 'ic_notification'
+          }] })
+        ).catch(() => {});
+      } else flash(msg);
+    });
     // dono aceitou/recusou sua chamada de carona
     socket.on('ride:call_result', d => {
       if (d.party_id !== id || d.caller_id !== user?.id) return;
@@ -1206,11 +1378,27 @@ export default function Party() {
       setMessages(m => m.map(x => x.id === msg.id ? msg : x))
     );
     socket.on('party:pin', d => { if (d.party_id === id) setPinnedMsg(d.message); });
+    socket.on('party:dj', d => {
+      if (d.party_id !== id) return;
+      setDj(d.dj || null);
+      // o chip da pessoa guarda is_dj próprio — sem isso o 🎧 ficava
+      // grudado no nome até o próximo loadParty
+      setPeopleList(pl => pl.map(p => ({ ...p, is_dj: !!d.dj && p.id === d.dj.id })));
+    });
     socket.on('party:live_state', d => {
       if (d.party_id !== id) return;
+      const wasMine = liveRef.current?.is_me;
       setLive(prev => d.live_by ? { ...(prev || {}), by: { id: d.live_by }, is_me: d.live_by === user?.id } : null);
       if (!d.live_by) { setLiveFrame(null); liveFrameRef.current = null; }
       loadParty(pos?.lat, pos?.lng);
+      // live do DJ começou → aviso pra todo mundo; se a minha foi derrubada, desligo a câmera
+      if (d.live_by && djRef.current && d.live_by === djRef.current.id) {
+        flash(`🎧 Live do DJ: ${djRef.current.display_name} tá transmitindo`);
+      }
+      if (wasMine && d.live_by !== user?.id) {
+        stopLiveLocal();
+        flash('🎧 Sua live foi encerrada — o DJ assumiu o palco');
+      }
     });
     socket.on('party:live_frame', d => {
       if (d.party_id !== id) return;
@@ -1279,18 +1467,31 @@ export default function Party() {
       socket._typingT = setTimeout(() => setTypingName(null), 2500);
     });
     const hb = setInterval(() => {
-      const emit = (lat, lng) => socket.emit('heartbeat', { party_id: id, lat, lng, install_id: getInstallId() });
+      // heartbeat SEMPRE sai — se o GPS falhar (timeout comum em ambiente
+      // fechado), manda sem coords: o servidor preserva as últimas e só
+      // atualiza last_seen. Antes o heartbeat inteiro era pulado e a
+      // presença expirava em 45min ("perdia o sinal").
+      const emit = (lat, lng) => socket.emit('heartbeat', {
+        party_id: id, install_id: getInstallId(),
+        ...(typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : {}),
+      });
+      // 1) fix mais fresco do watch contínuo; 2) cache da Home; 3) GPS avulso
+      const fresh = posRef.current;
+      if (fresh) { emit(fresh.lat, fresh.lng); return; }
+      const cached = getGeo(300000);
+      if (cached) { emit(cached.lat, cached.lng); return; }
+      const gpsOk = p => { if (p?.coords) { applyGeoFix(p.coords.latitude, p.coords.longitude); emit(p.coords.latitude, p.coords.longitude); } else emit(); };
       if (window.Capacitor?.isNativePlatform?.()) {
         import('@capacitor/geolocation').then(({ Geolocation }) =>
-          Geolocation.getCurrentPosition({ timeout: 5000 }).then(p => emit(p.coords.latitude, p.coords.longitude)).catch(() => {})
-        ).catch(() => {});
+          Geolocation.getCurrentPosition({ timeout: 5000 }).then(gpsOk).catch(() => emit())
+        ).catch(() => emit());
       } else if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(p => emit(p.coords.latitude, p.coords.longitude), () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
-      }
+        navigator.geolocation.getCurrentPosition(gpsOk, () => emit(), { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
+      } else emit();
     }, 60000);
     // rede de segurança: puxa mensagens novas a cada 6s mesmo com socket vivo
     const poll = setInterval(pollMessages, 6000);
-    const onVis = () => { if (!document.hidden) { pollMessages(); loadParty(pos?.lat, pos?.lng); } };
+    const onVis = () => { if (!document.hidden) { pollMessages(); attemptGeoNow(); loadParty(pos?.lat, pos?.lng); } };
     document.addEventListener('visibilitychange', onVis);
     return () => { socket.emit('leave', id); socket.disconnect(); clearInterval(hb); clearInterval(poll); document.removeEventListener('visibilitychange', onVis); };
   }, [id, user?.id]); // reconecta com o token novo depois de login/logout
@@ -1384,10 +1585,17 @@ export default function Party() {
     e.target.value = '';
   }
 
-  async function del(msg) {
-    if (!confirm('Apagar essa mensagem?')) return;
-    const res = await api(`/parties/${id}/messages/${msg.id}`, { method: 'DELETE' });
-    if (res.ok) setMessages(m => m.filter(x => x.id !== msg.id));
+  function del(msg) {
+    setConfirmAsk({
+      title: '🗑️ Apagar mensagem',
+      text: 'Apagar essa mensagem? Isso não dá pra desfazer.',
+      okText: 'Apagar',
+      danger: true,
+      onOk: async () => {
+        const res = await api(`/parties/${id}/messages/${msg.id}`, { method: 'DELETE' });
+        if (res.ok) setMessages(m => m.filter(x => x.id !== msg.id));
+      }
+    });
   }
 
   function pickPhoto(e) {
@@ -1418,15 +1626,23 @@ export default function Party() {
     e.target.value = '';
   }
 
-  async function endParty() {
-    if (!confirm('Encerrar o rolê? A noite vira arquivo com o resumo.')) return;
-    const res = await api(`/parties/${id}/end`, { method: 'POST', body: '{}' });
-    if (res.ok) setParty(p => ({ ...p, status: 'ENDED' }));
-    else flash(res.data.error || 'Erro');
+  function endParty() {
+    setConfirmAsk({
+      title: '🏁 Encerrar rolê',
+      text: 'Encerrar o rolê? A noite vira arquivo com o resumo.',
+      okText: 'Encerrar',
+      danger: true,
+      onOk: async () => {
+        const res = await api(`/parties/${id}/end`, { method: 'POST', body: '{}' });
+        if (res.ok) setParty(p => ({ ...p, status: 'ENDED' }));
+        else flash(res.data.error || 'Erro');
+      }
+    });
   }
 
-  async function renameParty() {
-    const name = prompt('Nome do rolê:', party.name);
+  async function saveRename() {
+    const name = (renameDraft || '').trim();
+    setRenameDraft(null);
     if (!name || name === party.name) return;
     const res = await api(`/parties/${id}/name`, { method: 'POST', body: JSON.stringify({ name }) });
     if (res.ok) setParty(p => ({ ...p, name: res.data.name }));
@@ -1463,8 +1679,8 @@ export default function Party() {
   }
 
   const [shareOpen, setShareOpen] = useState(false);
-  const shareText = () => `Bora agitar? ${party?.name || 'Rolê no Agita'} — ${window.location.origin}/festa/${id}`;
-  const shareUrl = () => window.location.origin + '/festa/' + id;
+  const shareText = () => `Bora agitar? ${party?.name || 'Rolê no Agita'} — ${window.location.origin}/app/festa/${id}`;
+  const shareUrl = () => window.location.origin + '/app/festa/' + id;
 
   async function shareTo(app) {
     const url = shareUrl();
@@ -1525,7 +1741,7 @@ export default function Party() {
       {loadErr && <p style={{ color: '#f97316', fontSize: 13, maxWidth: 320, wordBreak: 'break-word' }}>{loadErr}</p>}
     </div>
   );
-  const st = STATUS_LABEL[party.status] || party.status;
+  const st = party.status === 'LIVE' && people >= BOMBANDO_MIN ? 'No talo' : (STATUS_LABEL[party.status] || party.status);
   const active = party.status !== 'ENDED' && party.status !== 'ARCHIVED';
   const chatLocked = !!party.chat_locked;
   const tooFar = pos && distance !== null && distance > (party.radius_m + 200) && !youHere;
@@ -1537,6 +1753,9 @@ export default function Party() {
   });
   // paquera não aparece no chat — só conta no "😘 Quem te paquerou"
   const visibleMessages = messages.filter(m => m.kind !== 'reaction' && m.kind !== 'flirt');
+  // primeiro "chegou no rolê" do chat — é onde o anônimo vê a sugestão de login
+  const firstJoinMsgId = visibleMessages.find(m =>
+    m.kind === 'system' && typeof m.body === 'string' && m.body.includes('chegou no rolê'))?.id;
   // quem tem carona combinada fica travado: não oferta, não pede, não chama
   const hasCombined = rides.some(r => (r.calls || []).some(c =>
     c.status === 'accepted' && (r.user_id === user?.id || c.caller_id === user?.id)));
@@ -1574,6 +1793,28 @@ export default function Party() {
       </div>
     );
   }
+  // @menção estilo WhatsApp: digitar @ abre a lista de quem tá no rolê.
+  // A menção vai como texto "@Nome" — o server casa com os membros do rolê
+  // e notifica; aqui só highlight + picker.
+  const mentionMatch = text.match(/@([^\s@]{0,40})$/);
+  const mentionQ = mentionMatch ? mentionMatch[1].toLowerCase() : null;
+  const mentionMatches = mentionQ === null ? [] : peopleList
+    .filter(p => p.id !== user?.id && p.display_name &&
+      p.display_name.toLowerCase().includes(mentionQ))
+    .slice(0, 5);
+  function pickMention(p) {
+    setText(t => t.replace(/@[^\s@]{0,40}$/, `@${p.display_name} `));
+  }
+  function renderMentionText(body) {
+    const names = [...new Set(peopleList.map(p => p.display_name).filter(Boolean))]
+      .sort((a, b) => b.length - a.length);
+    if (!names.length || !body) return body;
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('(@(?:' + names.map(esc).join('|') + '))', 'gi');
+    return String(body).split(re).map((part, i) =>
+      i % 2 === 1 ? <span key={i} className="mention">{part}</span> : part);
+  }
+
   const photos = visibleMessages.filter(m => m.kind === 'photo');
 
   function renderPoll(m) {
@@ -1590,11 +1831,11 @@ export default function Party() {
           return (
             <button key={i} className={`poll-opt ${mine ? 'mine' : ''}`} onClick={ev => { ev.stopPropagation(); votePoll(m, i); }}>
               <span className="poll-bar" style={{ width: pct + '%' }} />
-              <span className="poll-label">{o.t} · {n}</span>
+              <span className="poll-label">{o.t}{total > 0 ? ` · ${n}` : ''}</span>
             </button>
           );
         })}
-        <div className="poll-total">{total} voto{total === 1 ? '' : 's'}</div>
+        <div className="poll-total">{total > 0 ? `${total} voto${total === 1 ? '' : 's'}` : 'ninguém votou ainda'}</div>
       </div>
     );
   }
@@ -1609,7 +1850,7 @@ export default function Party() {
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
           <p className="party-status">
-            {party.status === 'LIVE' ? '● ' : ''}{st}
+            🌡️ Termômetro do rolê: {party.status === 'LIVE' ? '● ' : ''}{st}
             {party.status === 'LIVE' && party.live_since ? ` · ${liveAge(party.live_since)}` : ''}
             {' '}· {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui agora
             {party.party_type && partyTypes[party.party_type] ? ` · ${partyTypes[party.party_type].label}` : ''}
@@ -1638,14 +1879,13 @@ export default function Party() {
                       {party.cover ? '🖼️ Trocar capa' : '🖼️ Definir capa'}
                     </button>
                   )}
-                  <button onClick={() => { setMenuOpen(false); setShareOpen(true); }}>↗ Compartilhar</button>
                   <button onClick={() => { setMenuOpen(false); setShowTypeInfo(true); }}>ℹ️ Sobre esse rolê</button>
                   {(party.status === 'CANDIDATE' || party.status === 'LIVE') && (
                     <button onClick={() => { setMenuOpen(false); flag(); }}>✋ Não tá rolando</button>
                   )}
                   {isMediator && active && <div className="menu-sep" />}
                   {isMediator && active && (
-                    <button onClick={() => { setMenuOpen(false); renameParty(); }}>✏️ Renomear rolê</button>
+                    <button onClick={() => { setMenuOpen(false); setRenameDraft(party.name); }}>✏️ Renomear rolê</button>
                   )}
                   {isMediator && active && (
                     <button onClick={() => { setMenuOpen(false); toggleLock(); }}>
@@ -1664,6 +1904,7 @@ export default function Party() {
               </>
             )}
           </div>
+          <button className="btn-mini ghost" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={19} /></button>
           <button className="btn-mini ghost" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={18} /></button>
         </div>
       </div>
@@ -1724,9 +1965,10 @@ export default function Party() {
                   {p.id === user?.id && <em className="you-tag">você</em>}
                   {!!p.is_mediator && ' 👑'}
                   {!!p.is_premium && ' 💎'}
+                  {!!p.is_dj && <> <Icon name="headphones" size={11} /> DJ</>}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
-                {p.id !== user?.id && p.dist_m != null && (
+                {p.id !== user?.id && p.dist_m != null && p.dist_m >= 50 && (
                   <span className="chip-dist">{p.dist_m < 1000 ? `${p.dist_m}m` : `${(p.dist_m / 1000).toFixed(1).replace('.', ',')}km`}</span>
                 )}
               </span>
@@ -1750,6 +1992,51 @@ export default function Party() {
             {pinnedMsg.kind === 'poll' ? '📊 enquete' : (pinnedMsg.body || '').slice(0, 90)}
           </span>
           {isMediator && <button className="pin-x" onClick={unpin}>✕</button>}
+        </div>
+      )}
+
+      {dj && (
+        <div className="dj-card">
+          <div className="dj-card-head" onClick={() => setDjOpen(o => !o)}>
+            <span className="dj-badge"><Icon name="headphones" size={19} /></span>
+            <div className="dj-card-info">
+              <b>{dj.display_name}</b>
+              <span className="dj-role">DJ do rolê</span>
+            </div>
+            {dj.link && (
+              <a className="dj-link" href={dj.link} target="_blank" rel="noopener noreferrer"
+                onClick={e => { e.stopPropagation(); openExternal(dj.link); }}>
+                ▶️ {djLinkLabel(dj.link)}
+              </a>
+            )}
+            <span className="dj-toggle">{djOpen ? '▾' : '▸'}</span>
+          </div>
+          {djOpen && (
+            <div className="dj-card-body">
+              {(dj.id === user?.id || isMediator) && (
+                <div className="dj-card-actions">
+                  <button className="dj-mini" onClick={() => {
+                    setDjLinkDraft(dj.link || '');
+                    setDjLinkOpen(o => !o);
+                  }}>{dj.link ? '✏️ Link de divulgação' : '+ Link de divulgação'}</button>
+                  {isMediator && dj.id !== user?.id && (
+                    <button className="dj-mini" onClick={() => setPartyDj({ id: dj.id, display_name: dj.display_name })}>✕ DJ</button>
+                  )}
+                </div>
+              )}
+              {djLinkOpen && (dj.id === user?.id || isMediator) && (
+                <div className="dj-link-form">
+                  <input
+                    className="text-input" value={djLinkDraft}
+                    onChange={e => setDjLinkDraft(e.target.value)}
+                    placeholder="https://open.spotify.com/... ou youtube.com/..."
+                    inputMode="url"
+                  />
+                  <button className="btn-primary dj-save" onClick={saveDjLink}>salvar</button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1780,7 +2067,9 @@ export default function Party() {
               ? <video ref={attachSelfPreview} autoPlay playsInline muted className="live-frame" />
               : rtcStream
               ? <video ref={attachRtcVideo} autoPlay playsInline className="live-frame" muted={rtcMuted}
-                  onClick={e => { e.target.muted = !e.target.muted; setRtcMuted(e.target.muted); }} />
+                  onClick={e => { e.target.muted = !e.target.muted; e.target.play().catch(() => {}); setRtcMuted(e.target.muted); }}
+                  onPause={e => { if (document.visibilityState === 'visible' && rtcStreamRef.current) setTimeout(() => e.target.play().catch(() => {}), 400); }}
+                  onStalled={e => { setTimeout(() => e.target.play().catch(() => {}), 800); }} />
               : liveFrame
                 ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>
@@ -1841,14 +2130,23 @@ export default function Party() {
         )}
         {visibleMessages.map(m => {
           if (m.kind === 'system') {
-            return <div key={m.id} className="msg-system">{m.body}</div>;
+            return (
+              <React.Fragment key={m.id}>
+                <div className="msg-system">{m.body}<span className="msg-system-time">{dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
+                {m.id === firstJoinMsgId && !!user?.is_anon && (
+                  <button className="msg-login-chip" onClick={openAuth}>
+                    ✨ Entra com sua conta — responde, reage e aparece com seu nome
+                  </button>
+                )}
+              </React.Fragment>
+            );
           }
           if (m.kind === 'poll') {
             return (
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   {renderPoll(m)}
                   <span className="msg-time">
@@ -1867,7 +2165,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className="msg prompt-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="msg-body">{m.body}</span>
                   <span className="msg-time">
@@ -1887,7 +2185,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className="msg meetup-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <a className="meetup-card" href={`https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`} target="_blank" rel="noreferrer"
                     onClick={ev => { ev.stopPropagation(); ev.preventDefault(); openExternal(ev.currentTarget.href); }}>
@@ -1913,7 +2211,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="msg-body">🚗 {m.body}</span>
                   <span className="msg-time">
@@ -1932,7 +2230,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   <span className="flirt-body">
                     😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
@@ -1953,7 +2251,7 @@ export default function Party() {
               <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
                 <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                   </span>
                   {src ? (
                     <span className="voice-body">
@@ -1978,7 +2276,7 @@ export default function Party() {
             <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isPhoto ? 'photo' : ''}`}>
                 {!isPhoto && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                  {msgAvatar(m)}{m.display_name || 'Alguém'}{m.from_far ? <i className="far-tag">fora</i> : null}
+                  {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                 </span>}
                 {isPhoto
                   ? <img className="msg-img" src={m.body} alt="foto do rolê" loading="lazy" />
@@ -1992,7 +2290,7 @@ export default function Party() {
                           </div>
                         ) : null;
                       })()}
-                      <span className="msg-body">{m.body}</span>
+                      <span className="msg-body">{renderMentionText(m.body)}</span>
                     </>}
                 <span className="msg-time">
                   {dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
@@ -2117,10 +2415,16 @@ export default function Party() {
             <>
               <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
+              {active && (
+                live?.is_me
+                  ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
+                  : (live && !(dj && dj.id === user?.id))
+                    ? null
+                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}`} onClick={startLive} title={dj && dj.id === user?.id && live ? 'Live do DJ — toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)'}><Icon name="video" /></button>
+              )}
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
             </>
           )}
-          <button type="button" className="btn-attach" onClick={sendPrompt} title="Pergunta quebra-gelo"><Icon name="dice" /></button>
           {!youHere && (
             <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
           )}
@@ -2130,14 +2434,19 @@ export default function Party() {
           {youHere && (
             <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
           )}
-          {active && youHere && (
-            live?.is_me
-              ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
-              : live
-                ? null
-                : <button type="button" className="btn-attach" onClick={startLive} title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
-          )}
         </div>
+        {mentionMatches.length > 0 && (
+          <div className="mention-picker">
+            {mentionMatches.map(p => (
+              <button type="button" key={p.id} className="mention-opt" onClick={() => pickMention(p)}>
+                {p.photo_url
+                  ? <img src={p.photo_url} alt="" referrerPolicy="no-referrer" />
+                  : <span>{p.avatar || (p.is_anon ? '🎭' : '😎')}</span>}
+                {p.display_name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="input-row">
           <input
             className="text-input"
@@ -2232,6 +2541,13 @@ export default function Party() {
                 <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
                   🛡️ Pedir confirmação de encontro
                 </button>
+                {isMediator && !personMenu.is_anon && (
+                  <button className="btn-secondary" onClick={() => { setPartyDj(personMenu); setPersonMenu(null); }}>
+                    {dj?.id === personMenu.id
+                      ? <><Icon name="headphones" size={13} /> Remover DJ</>
+                      : <><Icon name="headphones" size={13} /> Marcar como DJ</>}
+                  </button>
+                )}
               </div>
             )}
             {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
@@ -2464,6 +2780,44 @@ export default function Party() {
             <div className="confirm-actions">
               <button className="btn-primary" onClick={() => answerConfirm(true)}>✅ Tô com essa pessoa</button>
               <button className="btn-secondary" onClick={() => answerConfirm(false)}>Não confirmo</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmAsk && (
+        <div className="modal-backdrop" onClick={() => setConfirmAsk(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setConfirmAsk(null)}>✕</button>
+            <h2>{confirmAsk.title}</h2>
+            <p>{confirmAsk.text}</p>
+            <div className="confirm-actions">
+              <button
+                className={confirmAsk.danger ? 'btn-danger' : 'btn-primary'}
+                onClick={() => { const f = confirmAsk.onOk; setConfirmAsk(null); f?.(); }}
+              >
+                {confirmAsk.okText || 'Confirmar'}
+              </button>
+              <button className="btn-secondary" onClick={() => setConfirmAsk(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renameDraft !== null && (
+        <div className="modal-backdrop" onClick={() => setRenameDraft(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setRenameDraft(null)}>✕</button>
+            <h2>✏️ Renomear rolê</h2>
+            <input
+              className="text-input" style={{ width: '100%', margin: '10px 0 4px' }}
+              maxLength={60} autoFocus
+              value={renameDraft} onChange={e => setRenameDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') saveRename(); }}
+            />
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={saveRename}>Salvar</button>
+              <button className="btn-secondary" onClick={() => setRenameDraft(null)}>Cancelar</button>
             </div>
           </div>
         </div>

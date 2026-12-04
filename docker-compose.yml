@@ -31,5 +31,5 @@ services:
 volumes:
   agita-data:
     # nome fixo: o volume foi criado quando a pasta se chamava festa-app —
-    # pinar o nome preserva o banco (agita.db) na renomeação pra agita-app
+    # pinar o nome preserva o banco (agita.db) na renomeação pra agita
     name: festa-app_agita-data

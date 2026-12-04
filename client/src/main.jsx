@@ -21,9 +21,12 @@ window.addEventListener('unhandledrejection', (e) => {
   }
 });
 
+// app mora em /app (raiz é o site); paths legados (/festa/x etc.) seguem no root
+const routerBase = window.location.pathname === '/app' || window.location.pathname.startsWith('/app/') ? '/app' : '/';
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={routerBase}>
       <App />
     </BrowserRouter>
   </React.StrictMode>

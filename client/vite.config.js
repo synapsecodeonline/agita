@@ -16,7 +16,7 @@ export default defineConfig({
         // preso na versão antiga do precache pra sempre
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/site\//]
+        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/site\//, /^\/$/]
       },
       manifest: {
         name: 'Agita',
@@ -25,7 +25,7 @@ export default defineConfig({
         theme_color: '#7c3aed',
         background_color: '#1a0b2e',
         display: 'standalone',
-        start_url: '/',
+        start_url: '/app',
         icons: [
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

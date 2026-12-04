@@ -320,6 +320,23 @@ app.get('/api/config', (req, res) => res.json({
   partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }]))
 }));
 
+// ---------- waitlist do site (aviso de saída de testes) ----------
+const waitlistHits = new Map(); // ip -> timestamps (rate limit simples)
+app.post('/api/waitlist', (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120)
+    return res.status(400).json({ error: 'e-mail inválido' });
+  // honeypot anti-bot: campo invisível que humano não preenche
+  if (req.body?.website) return res.json({ ok: true });
+  const ip = req.ip || 'x';
+  const now = Date.now();
+  const hits = (waitlistHits.get(ip) || []).filter(t => now - t < 3600e3);
+  if (hits.length >= 5) return res.status(429).json({ error: 'muitas tentativas, depois tenta de novo' });
+  hits.push(now); waitlistHits.set(ip, hits);
+  db.prepare('INSERT OR IGNORE INTO waitlist (email) VALUES (?)').run(email);
+  res.json({ ok: true });
+});
+
 // ---------- prompt do dado via IA ----------
 // gera frase quebra-gelo coerente com o contexto real da festa (tipo, horário, estilos, som)
 const aiPromptLast = new Map();
@@ -484,7 +501,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     if (isPopup) return res.redirect(popupDone({ error: msg }));
     return isApp
       ? res.redirect('agita://auth?token=__error__&msg=' + encodeURIComponent(msg))
-      : res.redirect('/?g_error=' + encodeURIComponent(msg));
+      : res.redirect((st?.next || '/') + (st?.next?.includes('?') ? '&' : '?') + 'g_error=' + encodeURIComponent(msg));
   };
   if (error) return fail('login cancelado');
   if (!code || !st || st.exp < Date.now()) return fail('sessão expirada, tenta de novo');
@@ -712,10 +729,11 @@ app.post('/api/checkin', auth, async (req, res) => {
       return res.status(400).json({ error: 'longe demais desse rolê' });
   } else {
     // acha festa próxima ou cria uma nova
-    // auto-join só em ponto praticamente igual (<=200m) — antes era
-    // radius+200 (~700m numa festinha) e sugava quem tava em outro
-    // endereço da mesma região. Entrar em festa existente é pelo botão
-    // "confirmar presença" (party_id), não pelo check-in.
+    // auto-join num raio fixo de 400m — cobre o drift de GPS de aparelhos
+    // diferentes no MESMO endereço (rolê não pode virar 2 chats). Antes era
+    // 200m e ficava curto demais; mais que isso já pode ser outro lugar.
+    // Entrar em festa existente também é pelo botão "confirmar presença"
+    // (party_id), não só pelo check-in.
     const nearby = db.prepare(`
       SELECT * FROM parties
       WHERE status IN ('CANDIDATE','LIVE','COOLING')
@@ -723,7 +741,7 @@ app.post('/api/checkin', auth, async (req, res) => {
         AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.01
     `).all(lat, lat, lng, lng)
       .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
-      .filter(p => p.dist <= 200)
+      .filter(p => p.dist <= 400)
       .sort((a, b) => a.dist - b.dist)[0];
 
     if (nearby && !isPrivate) {
@@ -848,6 +866,9 @@ app.get('/api/parties/:id', auth, (req, res) => {
   const liveUser = liveFresh && party.live_by
     ? db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id=?').get(party.live_by)
     : null;
+  const djUser = party.dj_user_id
+    ? db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id)
+    : null;
   res.json({
     party: partyWithStyles(party),
     people_here: people,
@@ -862,6 +883,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
       return {
         ...p,
         is_mediator: mediator && p.id === mediator.id,
+        is_dj: p.id === party.dj_user_id,
         same_style: !!(myStyle && yourVotes[p.id] === myStyle),
         dist_m: d,
         presence,
@@ -881,6 +903,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
       frame: party.live_frame || null,
       is_me: party.live_by === req.user.id,
     } : null,
+    dj: djUser ? { ...djUser, link: party.dj_link || null } : null,
     confirm_reqs: db.prepare(`
       SELECT cr.id, cr.requester_id, cr.created_at, u.display_name, u.avatar, u.is_anon
       FROM confirm_requests cr JOIN users u ON u.id = cr.requester_id
@@ -941,6 +964,57 @@ app.delete('/api/parties/:id/comods/:uid', auth, (req, res) => {
   const target = db.prepare('SELECT display_name FROM users WHERE id=?').get(req.params.uid);
   postSystem(party.id, req.user.id, `👥 ${target?.display_name || 'Alguém'} saiu da mídia`);
   io.emit('party:update', { id: party.id });
+  res.json({ ok: true });
+});
+
+// ---------- DJ do rolê (1 por vez; mediador marca/desmarca; link = conteúdo dele) ----------
+function djPayload(party) {
+  if (!party.dj_user_id) return null;
+  const u = db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id);
+  return u ? { ...u, link: party.dj_link || null } : null;
+}
+function emitDj(partyId) {
+  const p = db.prepare('SELECT dj_user_id, dj_link FROM parties WHERE id=?').get(partyId);
+  io.to('party:' + partyId).emit('party:dj', { party_id: partyId, dj: p ? djPayload(p) : null });
+}
+
+app.post('/api/parties/:id/dj', auth, (req, res) => {
+  const party = requireMediator(req, res);
+  if (!party) return;
+  const targetId = String(req.body?.user_id || '');
+  // sem user_id = remover o DJ atual
+  if (!targetId) {
+    if (!party.dj_user_id) return res.json({ ok: true });
+    const old = db.prepare('SELECT display_name FROM users WHERE id=?').get(party.dj_user_id);
+    db.prepare(`UPDATE parties SET dj_user_id=NULL, dj_link=NULL WHERE id=?`).run(party.id);
+    postSystem(party.id, req.user.id, `🎧 ${old?.display_name || 'O DJ'} deixou de ser DJ do rolê`);
+    emitDj(party.id);
+    io.emit('party:update', { id: party.id });
+    return res.json({ ok: true });
+  }
+  const target = db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(targetId);
+  if (!target) return res.status(404).json({ error: 'pessoa não existe' });
+  if (target.is_anon) return res.status(400).json({ error: 'só conta logada pode ser DJ' });
+  if (!isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
+  const same = party.dj_user_id === targetId;
+  db.prepare(`UPDATE parties SET dj_user_id=?, dj_link=NULL WHERE id=?`).run(targetId, party.id);
+  if (!same) postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} marcou ${target.display_name} como DJ do rolê`);
+  emitDj(party.id);
+  io.emit('party:update', { id: party.id });
+  res.json({ ok: true });
+});
+
+// link de conteúdo do DJ (Spotify/YouTube/etc) — só o DJ ou o mediador
+app.post('/api/parties/:id/dj/link', auth, (req, res) => {
+  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  if (party.dj_user_id !== req.user.id && !isModerator(req.user.id, party))
+    return res.status(403).json({ error: 'só o DJ ou o mediador' });
+  if (!party.dj_user_id) return res.status(400).json({ error: 'não tem DJ nesse rolê' });
+  const url = String(req.body?.url || '').trim().slice(0, 500);
+  if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'link inválido — começa com http' });
+  db.prepare('UPDATE parties SET dj_link=? WHERE id=?').run(url || null, party.id);
+  emitDj(party.id);
   res.json({ ok: true });
 });
 
@@ -1199,6 +1273,32 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
         .run(party.id, req.user.id, '💡 Dica: combine carona pela funcionalidade 🛻 do rolê — fica registrado e é mais seguro que combinar no chat');
       const tmsg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(tr.lastInsertRowid);
       io.to('party:' + party.id).emit('message', tmsg);
+    }
+  }
+
+  // @menção: varre o texto atrás de "@Nome" dos membros do rolê e notifica.
+  // Casa por display_name com fronteira de palavra pra não pegar substring.
+  if ((finalKind === 'text' || finalKind === 'reply') && finalBody.includes('@')) {
+    const members = db.prepare(`
+      SELECT DISTINCT u.id, u.display_name FROM checkins c
+      JOIN users u ON u.id = c.user_id
+      WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
+    `).all(party.id);
+    const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const snippet = String(finalBody).slice(0, 80);
+    for (const mb of members) {
+      if (mb.id === req.user.id || !mb.display_name) continue;
+      const re = new RegExp('@' + esc(mb.display_name) + '(?![\\p{L}\\p{N}])', 'iu');
+      if (!re.test(finalBody)) continue;
+      io.to('party:' + party.id).emit('party:mention', {
+        party_id: party.id, to_id: mb.id, from_id: req.user.id,
+        from_name: req.user.display_name, snippet,
+      });
+      sendFcmToUser(mb.id, {
+        title: '📣 Menção no rolê',
+        body: `${req.user.display_name} te marcou: "${snippet}"`,
+        url: '/festa/' + party.id
+      }).catch(() => {});
     }
   }
 
@@ -1488,14 +1588,18 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
     WHERE c.caller_id=? AND c.status='accepted' AND r.user_id=? AND r.party_id=?
   `).get(req.user.id, ride.user_id, party.id);
   if (accepted) return res.status(400).json({ error: 'vocês já combinaram carona 🤝' });
-  // 1 chamada pendente por pessoa por carona — chamar de novo só atualiza
+  // 1 chamada pendente por pessoa por carona — chamar de novo só atualiza.
+  // Re-chamada NÃO re-notifica: push/socket/mensagem no chat só saem quando
+  // a chamada é nova — senão cada retry/toque duplo vira "carona fantasma".
   const pend = db.prepare(`SELECT id FROM ride_calls WHERE ride_id=? AND caller_id=? AND status='pending'`).get(ride.id, req.user.id);
+  const isNewCall = !pend;
   if (!pend) {
     db.prepare(`INSERT INTO ride_calls (ride_id, caller_id) VALUES (?,?)`).run(ride.id, req.user.id);
   } else {
     db.prepare(`UPDATE ride_calls SET status='pending', created_at=datetime('now') WHERE id=?`).run(pend.id);
   }
   emitRides(party.id);
+  if (!isNewCall) return res.json({ ok: true, again: true });
   // aviso no chat + ping direto pro dono da carona
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝 · mais seguro pela funcionalidade, fica registrado`);
@@ -1594,15 +1698,52 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
     return res.status(403).json({ error: '📍 Transmitir ao vivo só pra quem tá no rolê', presence: true });
   const liveFresh = party.live_started &&
     (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
-  if (liveFresh && party.live_by && party.live_by !== req.user.id)
+  const isPartyDj = party.dj_user_id === req.user.id;
+  const hadLive = liveFresh && party.live_by && party.live_by !== req.user.id;
+  const ownLive = liveFresh && party.live_by === req.user.id;
+  if (hadLive && !isPartyDj)
     return res.status(409).json({ error: 'Já tem alguém ao vivo', live_by: party.live_by });
+  // DJ entrando ao vivo derruba qualquer transmissão rolando — o outro recebe push
+  const displacedId = hadLive ? party.live_by : null;
+  const displacedName = displacedId
+    ? (db.prepare('SELECT display_name FROM users WHERE id=?').get(displacedId)?.display_name || 'a outra transmissão')
+    : null;
   db.prepare(`UPDATE parties SET live_by=?, live_started=datetime('now'), live_frame=NULL WHERE id=?`)
     .run(req.user.id, party.id);
+  liveFrameRun.delete(party.id);
+  const liveBody = isPartyDj
+    ? (displacedName
+        ? `🎧 Live do DJ: ${req.user.display_name} assumiu o palco — a live de ${displacedName} foi encerrada`
+        : `🎧 Live do DJ: ${req.user.display_name} entrou ao vivo`)
+    : `📡 ${req.user.display_name} entrou ao vivo`;
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `📡 ${req.user.display_name} entrou ao vivo`);
+    .run(party.id, req.user.id, liveBody);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: req.user.id, live_started: new Date().toISOString() });
+  // anuncia "Live do DJ" só em entrada nova (não quando o próprio DJ dá refresh na live)
+  if (isPartyDj && !ownLive) {
+    const url = '/festa/' + party.id;
+    const announce = displacedId || !hadLive;
+    if (announce) {
+      if (displacedId) sendFcmToUser(displacedId, {
+        title: '🎧 Live do DJ',
+        body: `${req.user.display_name} começou a live do DJ — sua transmissão foi encerrada`,
+        url
+      }).catch(() => {});
+      const others = db.prepare(`
+        SELECT DISTINCT c.user_id FROM checkins c
+        JOIN fcm_tokens f ON f.user_id = c.user_id
+        WHERE c.party_id = ? AND c.user_id NOT IN (?,?)
+          AND c.last_seen > datetime('now','-45 minutes')
+      `).all(party.id, req.user.id, displacedId || '').map(x => x.user_id);
+      for (const uid of others) sendFcmToUser(uid, {
+        title: '🎧 Live do DJ',
+        body: `${req.user.display_name} tá transmitindo ao vivo`,
+        url
+      }).catch(() => {});
+    }
+  }
   res.json({ ok: true });
 });
 
@@ -1611,6 +1752,7 @@ app.post('/api/parties/:id/live/stop', auth, (req, res) => {
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
   db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  liveFrameRun.delete(party.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do ao vivo`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
@@ -1620,6 +1762,23 @@ app.post('/api/parties/:id/live/stop', auth, (req, res) => {
 });
 
 const lastFrameAt = new Map();
+// detecção de live congelada: frame idêntico por >12s = câmera morta
+// (app em background sem foreground service, câmera revogada, etc).
+// Sem isso o canvas do transmissor reenvia o MESMO jpeg pra sempre e
+// todo mundo fica olhando imagem parada — a live "nunca morre".
+const liveFrameRun = new Map(); // partyId -> { data, since }
+const FROZEN_MS = 12000;
+
+function killFrozenLive(party, userId) {
+  liveFrameRun.delete(party.id);
+  db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
+  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    .run(party.id, userId, '📡 Live encerrada — a imagem congelou (app saiu do ar ou câmera travou)');
+  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  io.to('party:' + party.id).emit('message', msg);
+}
+
 app.post('/api/parties/:id/live/frame', auth, (req, res) => {
   const { data } = req.body || {};
   const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
@@ -1638,11 +1797,21 @@ app.post('/api/parties/:id/live/frame', auth, (req, res) => {
     const pfull = db.prepare('SELECT * FROM parties WHERE id=?').get(party.id);
     if (pfull && !isHere(req.user.id, pfull)) {
       db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+      liveFrameRun.delete(party.id);
       io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
       return res.status(403).json({ error: '📍 Você se afastou — live encerrada', presence: true });
     }
   }
   // frame renova live_started — sem isso o live morre sozinho após 90s
+  const run = liveFrameRun.get(party.id);
+  if (run && run.data === data) {
+    if (Date.now() - run.since > FROZEN_MS) {
+      killFrozenLive(party, req.user.id);
+      return res.status(403).json({ error: 'imagem congelada — live encerrada', frozen: true });
+    }
+  } else {
+    liveFrameRun.set(party.id, { data, since: Date.now() });
+  }
   db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
   io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
   res.json({ ok: true });
@@ -1796,7 +1965,7 @@ app.post('/api/billing/portal', auth, async (req, res) => {
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer,
-      return_url: base + '/premium',
+      return_url: base + '/app/premium',
     });
     res.json({ url: session.url });
   } catch (e) {
@@ -1824,9 +1993,10 @@ app.get('/api/archive', auth, (req, res) => {
     SELECT p.*, s.duration_min, s.peak_users AS snap_peak, s.total_messages
     FROM parties p LEFT JOIN snapshots s ON s.party_id = p.id
     WHERE p.status IN ('ENDED','ARCHIVED')
-      AND EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
+      AND (EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
+        OR EXISTS (SELECT 1 FROM messages m WHERE m.party_id = p.id AND m.user_id = ?))
     ORDER BY p.ended_at DESC LIMIT 50
-  `).all(req.user.id);
+  `).all(req.user.id, req.user.id);
   // estatísticas da noite: todo mundo que participou vê
   {
     const msgStats = db.prepare(`
@@ -1923,7 +2093,7 @@ app.get('/billing/return', (req, res) => {
 <body><h2>${title}</h2>
 <p>Abrindo o app…</p>
 <p style="margin-top:24px"><a class="btn" href="agita://premium?sub=${sub}">📲 Abrir no app Agita</a></p>
-<p><a class="alt" href="/premium?sub=${sub}">Continuar no navegador</a></p>
+<p><a class="alt" href="/app/premium?sub=${sub}">Continuar no navegador</a></p>
 <script>
   var SUB = '${sub}';
   function tryApp() {
@@ -1937,7 +2107,7 @@ app.get('/billing/return', (req, res) => {
   }
   tryApp(); setTimeout(tryApp, 1500); setTimeout(tryApp, 3000);
   // fallback web só se continuar visível — app aberto deixa a aba hidden
-  setTimeout(function(){ if(!document.hidden) location.href='/premium?sub='+SUB; }, 10000);
+  setTimeout(function(){ if(!document.hidden) location.href='/app/premium?sub='+SUB; }, 10000);
 </script></body></html>`);
 });
 
@@ -1976,6 +2146,10 @@ if (fs.existsSync(siteDir)) {
   app.get('/site/*', (req, res) => res.redirect('/site/'));
 }
 
+// raiz = site institucional; o app vive em /app (e continua respondendo
+// nos paths legados /festa/x etc. pra não quebrar links já compartilhados)
+app.get('/', (req, res) => res.redirect('/site/'));
+
 // ---------- static (frontend build) ----------
 const dist = path.join(__dirname, '..', 'client', 'dist');
 app.get('/Agita.apk', (req, res) => {
@@ -1986,6 +2160,16 @@ app.get('/Agita.apk', (req, res) => {
   const name = `Agita-${randomBytes(4).toString('hex')}.apk`;
   res.setHeader('Cache-Control', 'no-store');
   res.download(apk, name);
+});
+// versão do APK disponível — o app compara com a versão instalada e mostra
+// banner de atualização. Gravado por scripts/build-apk.sh em client/public/
+// (o vite copia pra dist). Se não existir, responde 0 = sem update.
+app.get('/api/app-version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(dist, 'app-version.json'), 'utf8'));
+    res.json({ versionCode: v.versionCode || 0, versionName: v.versionName || '' });
+  } catch { res.json({ versionCode: 0, versionName: '' }); }
 });
 // hash do bundle atual — o APK compara com o JS carregado e recarrega se o
 // WebView serviu index.html velho do cache (versão antiga após update)
@@ -2004,6 +2188,11 @@ if (fs.existsSync(dist)) {
       else res.setHeader('Cache-Control', 'no-cache');
     },
   }));
+  // /app e sub-rotas do SPA (o build usa base '/', então assets ficam em /assets/*)
+  app.get(['/app', '/app/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(dist, 'index.html'));
+  });
   app.get('*', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(dist, 'index.html'));
@@ -2072,16 +2261,19 @@ io.on('connection', (socket) => {
         return;
       }
     }
+    // heartbeat pode vir sem coords (GPS falhou no client) — COALESCE
+    // preserva a última posição conhecida em vez de zerar
     db.prepare(`
-      UPDATE checkins SET last_seen=datetime('now'), lat=?, lng=?, install_id=COALESCE(?, install_id)
+      UPDATE checkins SET last_seen=datetime('now'),
+        lat=COALESCE(?, lat), lng=COALESCE(?, lng), install_id=COALESCE(?, install_id)
       WHERE user_id=? AND party_id=?
-    `).run(lat, lng, install_id || null, socket.data.user.id, party_id);
+    `).run(typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null, install_id || null, socket.data.user.id, party_id);
     // se não tinha checkin, cria — e avisa que chegou
     const had = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
     db.prepare(`
       INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
       VALUES (?,?,?,?,datetime('now'),?)
-    `).run(socket.data.user.id, party_id, lat, lng, install_id || null);
+    `).run(socket.data.user.id, party_id, typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null, install_id || null);
     if (!had && !isQuietJoin(socket.data.user.id)) {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);

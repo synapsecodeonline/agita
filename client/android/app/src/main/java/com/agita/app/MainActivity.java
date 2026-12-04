@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MicPermissionPlugin.class);
         registerPlugin(CameraPermissionPlugin.class);
+        registerPlugin(LiveServicePlugin.class);
         super.onCreate(savedInstanceState);
         handleIntent(getIntent());
         // ponte pro JS abrir a tela "Abrir links compatíveis" do Android

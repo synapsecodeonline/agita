@@ -162,6 +162,10 @@ CREATE TABLE IF NOT EXISTS claim_tokens (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS waitlist (
+  email TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 // ---------- migrações leves ----------
@@ -182,6 +186,8 @@ if (!partyCols.includes('live_by')) db.exec('ALTER TABLE parties ADD COLUMN live
 if (!partyCols.includes('live_started')) db.exec('ALTER TABLE parties ADD COLUMN live_started TEXT');
 if (!partyCols.includes('live_frame')) db.exec('ALTER TABLE parties ADD COLUMN live_frame TEXT');
 if (!partyCols.includes('party_type')) db.exec("ALTER TABLE parties ADD COLUMN party_type TEXT NOT NULL DEFAULT 'festinha'");
+if (!partyCols.includes('dj_user_id')) db.exec('ALTER TABLE parties ADD COLUMN dj_user_id TEXT');
+if (!partyCols.includes('dj_link')) db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
 if (!partyCols.includes('banned_words')) db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 
 const checkinCols = db.prepare('PRAGMA table_info(checkins)').all().map(c => c.name);

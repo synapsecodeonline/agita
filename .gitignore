@@ -8,3 +8,13 @@ client/android/app/*firebase-adminsdk*.json
 
 # APK gerado pelo build — servido pelo Docker, nao versionar
 client/Agita.apk
+
+# backups do banco SQLite (dados de usuarios)
+backups/
+*.db
+*.db-wal
+*.db-shm
+
+# IDE e lixo do Windows
+.idea/
+*:Zone.Identifier

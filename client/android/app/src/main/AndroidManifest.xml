@@ -92,6 +92,13 @@
             android:name=".ConfirmActionReceiver"
             android:exported="false" />
 
+        <!-- foreground service da live: sem ele o Android congela a câmera
+             e os timers do WebView em background → live "trava" pra todos -->
+        <service
+            android:name=".LiveForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
+
         <!-- ícone da notificação FCM (silhueta branca na barra de status) -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
@@ -111,4 +118,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 </manifest>

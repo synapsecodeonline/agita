@@ -4,8 +4,8 @@
 >
 > **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, Docker + ngrok).
 > Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
-> Node/Express/SQLite/Socket.IO — detalhes e estado atual em `CHECKPOINT.md`.
-> **Última atualização**: 29/11/2026
+> Node/Express/SQLite/Socket.IO — detalhes e estado atual em `README.md`.
+> **Última atualização**: 04/12/2026
 
 ---
 
@@ -123,7 +123,16 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 - [x] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
 - [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
-- [x] Check-in por geolocalização automático por GPS (auto-join só a ≤200m do centro — ponto diferente cria festa nova; heartbeat 60s, kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
+- [x] Check-in por geolocalização automático por GPS (auto-join só a ≤400m do centro, escolhendo o rolê mais próximo — ponto diferente cria festa nova; heartbeat 60s sempre emitido, server preserva última posição se GPS falha; kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
+- [x] **Tipos de rolê**: festa tem tipo (Rolêzinho, After, Open Air, Rave/Festival, Estúdio) com label/ícone/descrição via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
+- [x] **Termômetro do rolê**: Aquecendo → AO VIVO → NO TALO (LIVE + ≥10 pessoas) → Esfriando → Encerrado/Arquivado
+- [x] **@menção** estilo WhatsApp no chat: digita @ → sugere pessoas do rolê → destaque no texto + notificação (socket + FCM) pra quem foi marcado
+- [x] **Live-away**: sair do app durante live de outra pessoa dispara notificação "AO VIVO no rolê" que volta pro chat
+- [x] **DJ do rolê**: mediador marca 1 participante como DJ (só contas logadas) —
+  badge no nome, card fixo no topo do chat com link de divulgação clicável;
+  live do DJ derruba qualquer transmissão rolando (push pro derrubado + aviso
+  "🎧 Live do DJ" pra todos)
+- [x] **Arquivo**: "Encerradas" lista só rolês onde o usuário tem check-in **ou mensagem**
 - [x] **Fora do raio**: chat liberado (texto/reply/dado/ETA/reação) + live visível;
   foto/voz/enquete/ponto/paquera/transmitir bloqueados; msgs marcadas com selo `fora`
 - [x] Motor de detecção v1: massa crítica de check-ins + horário + duração mínima
@@ -133,7 +142,11 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] Fim de festa → snapshot automático e vai pro **Arquivo**
 - [x] Histórico: festa arquivada acessível pra sempre
 - [x] **Live de câmera ao vivo** (além do PRD original): WebRTC P2P mesh,
-  ~30fps com áudio, fallback JPEG, preview local, virar câmera, card recolhível
+  ~30fps com áudio, fallback JPEG, preview local, virar câmera, card recolhível.
+  **Vertical 9:16** (stories) pra transmissor e viewers; **anti-freeze**:
+  foreground service no APK + watchdogs no viewer + servidor derruba live
+  com frame congelado >12s (iOS segue limitado — WKWebView não roda câmera
+  em background)
 - [x] **Alerta de proximidade**: 2 participantes a ≤100m → aviso só pros dois
   + chime sonoro exclusivo
 - [x] **Presença por participante**: borda verde/amarela/vermelha + distância
@@ -150,8 +163,8 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
   vale pra anônimo e logado; mapa mostra todas as festas ativas do mundo
 - [x] Enquetes: criação + votação + **enquetes automáticas** a cada ~15min em
   festa LIVE com 2+ pessoas
-- [x] 🎲 Dado: mensagens adultas + perguntas sobre set/DJ/estrutura
-  (Gemini ou 33 templates locais)
+- [x] ~~🎲 Dado~~: prompts de IA **removidos do client** a pedido (botão do dado
+  não existe mais; endpoint `/ai-prompt` segue no server pra APKs antigos)
 - [x] Paquera: card do participante com frase adulta aleatória + confirmação
   de encontro (request/accept)
 - [ ] Wi-Fi SSID detection (sinal forte)
@@ -159,8 +172,20 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [ ] Modo undercover: festa só visível pra convidados/marcados
 - [ ] Tracklist colaborativa por voto
 - [ ] Lost & found dedicado por festa
-- [x] Ride-share board: carona offer/request + chamada bidirecional (ver CHECKPOINT.md)
+- [x] Ride-share board: carona offer/request + chamada bidirecional (re-chamada de pendente não re-notifica)
 - [ ] Live em grupo grande: mesh P2P degrada com muitos viewers — avaliar SFU
+- [ ] Recap da festa: resumo automático no fim (pessoas, msgs, fotos, duração)
+  + compartilhável — a tabela `snapshots` já existe
+- [ ] Match pós-festa: "rolê em comum" entre participantes → base pra
+  amizade/paquera que sobrevive ao app
+- [ ] Álbum de fotos do rolê: galeria compartilhada da festa (fotos hoje
+  ficam só como mensagens no chat)
+- [ ] Mapa de rolês: pins das festas ativas (hoje é lista)
+- [ ] Quiet hours / modo silencioso: horário sem push (ex: 7h–18h)
+- [ ] Botão de pânico / check-in de segurança: "tô indo embora, avisa fulano"
+- [ ] Denúncia de usuário com contexto (existe `flag_count`/`banned_words`,
+  falta fluxo de report)
+- [ ] iOS de verdade: hoje só web + APK Android (iOS via Appetize é teste)
 
 ### v3 (monetização)
 
@@ -171,7 +196,8 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [ ] Festas verificadas (selo pro organizador/DJ)
 - [ ] Destaque pago de festa no mapa
 - [ ] Painel pro organizer: métricas de público, check-ins ao vivo
-- [ ] Parcerias com venues/bebidas
+- [ ] Parcerias com venues/bebidas — plano B2B: venue paga pra patrocinar
+  rolê (badge + raio de notificação maior)
 
 ---
 
@@ -226,18 +252,29 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - [x] **Nome**: **Agita** — ⚠️ CONFLITO POTENCIAL: existe "Agitaí" (app brasileiro de contratação de artistas/eventos, de Curitiba) e "Agita Palco". "Agita" exato parece livre, mas avaliar marca antes de publicar. Alternativas: Agitaê, Agitando
 - [ ] Conta de dev Apple ($99/ano) e Google Play ($25) — necessário só quando for pras lojas
 - [x] **Deploy**: Docker local + **ngrok** (`slicer-rebel-catering.ngrok-free.dev`) porta 3100;
-  APK Android via **Capacitor** (não React Native — ver CHECKPOINT.md)
+  APK Android via **Capacitor** (não React Native — detalhes no README.md)
+- [x] **Rotas (02/12/2026)**: `/` → site institucional (`/site/`), `/app` → o app.
+  Paths legados (`/festa/:id`, `/arquivo`, `/premium`) seguem abrindo o app pra não
+  quebrar links compartilhados. Router usa `basename="/app"` quando a URL está em
+  `/app`; PWA `start_url=/app`; `capacitor.server.url` aponta pra `/app`;
+  links de compartilhar geram `/app/festa/:id`. Site usa wordmark texto "Agita."
+  (sem ícone) igual ao app. Pasta do projeto: `~/agita` (renomeada de `agita-app`)
 - [x] **Push**: FCM nativo no APK (web push removido — navegador sem push);
   APK usa plugin nativo de permissão de microfone/câmera
 
 ## 9.2 O que foi implementado ALÉM do PRD original
 
-- **Live de vídeo ao vivo** dentro do chat da festa (WebRTC P2P — ver CHECKPOINT.md)
+- **Live de vídeo ao vivo** dentro do chat da festa (WebRTC P2P — detalhes no README.md)
 - ~~Identificar música~~ 🎧 e "agora tocando": implementados e depois **removidos** a pedido
-- **🎲 Dado**, **paquera** com frases adultas, **confirmação de encontro**
+- **🎲 Dado** (depois removido do client), **paquera** com frases adultas, **confirmação de encontro**
+- **DJ do rolê**: mediador marca DJ, link de divulgação, live exclusiva que derruba outras lives
 - **Presença granular**: distância real e status (na festa/perto/longe) por participante
 - **Alerta de proximidade** a 100m entre participantes, com som exclusivo
 - **Enquetes automáticas** do sistema a cada ~15min
+- **Live vertical 9:16 + anti-freeze** (04/12/2026): foreground service no
+  APK (`LiveForegroundService`/`LiveServicePlugin`, tipos camera|microphone),
+  detecção de frame idêntico >12s no servidor, watchdogs de track e
+  retomada de `<video>` no viewer, JPEG fallback cropado 360×640
 
 ## 9.1 Direção de design
 
@@ -247,6 +284,6 @@ Visual **jovial mas inclusivo**: cores vibrantes (roxo/rosa/laranja), cantos bem
 
 Este arquivo é o **contexto completo** do projeto. Para continuar o desenvolvimento:
 
-1. Abrir pasta `C:\Users\tisom\agita-app` no Devin
+1. Abrir pasta `~/agita` (WSL; antes `C:\Users\tisom\agita-app`) no Devin
 2. Dizer: *"Leia o PRD.md e continue de onde parou"* — toda decisão de produto já está aqui
 3. As decisões pendentes da seção 9 precisam ser respondidas antes do scaffolding

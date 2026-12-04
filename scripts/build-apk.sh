@@ -2,7 +2,7 @@
 # build-apk.sh — pipeline completo do APK Agita (WSL)
 # SEMPRE rodar este script inteiro quando mudar código nativo ou gerar APK.
 # Faz: vite build → cap sync → gradle assembleDebug → copia p/ client/Agita.apk
-# e ~/Agita.apk → docker compose build+up (serve /Agita.apk novo).
+# → docker compose build+up (serve /Agita.apk novo).
 set -euo pipefail
 
 export JAVA_HOME="$HOME/tools/jdk"
@@ -10,7 +10,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$HOME/tools/node/bin:$PATH"
 
-ROOT="$HOME/agita-app"
+ROOT="$HOME/agita"
 cd "$ROOT/client"
 
 echo "== 1/5 vite build =="
@@ -29,12 +29,17 @@ sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/" "$GRADLE_FILE"
 sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.$NEW_CODE\"/" "$GRADLE_FILE"
 echo "versionCode -> $NEW_CODE"
 
+# versão publicada pro banner de update in-app (/api/app-version lê do dist;
+# public/ garante que o vite do docker rebuild copia pro dist também)
+echo "{\"versionCode\":$NEW_CODE,\"versionName\":\"1.0.$NEW_CODE\"}" \
+  > "$ROOT/client/public/app-version.json"
+cp "$ROOT/client/public/app-version.json" "$ROOT/client/dist/app-version.json" 2>/dev/null || true
+
 cd "$ROOT/client/android"
-./gradlew assembleDebug 2>&1 | tee "$ROOT/apk-build.log" | tail -15
+./gradlew assembleDebug 2>&1 | tee "$ROOT/scripts/apk-build.log" | tail -15
 
 echo "== 4/5 copiando APK =="
 APK="$ROOT/client/android/app/build/outputs/apk/debug/app-debug.apk"
-cp "$APK" "$HOME/Agita.apk"
 cp "$APK" "$ROOT/client/Agita.apk"
 
 echo "== 5/5 docker rebuild (serve /Agita.apk novo) =="
@@ -42,4 +47,4 @@ cd "$ROOT"
 docker compose build
 docker compose up -d
 
-echo "PRONTO — APK novo em ~/Agita.apk e servido em /Agita.apk"
+echo "PRONTO — APK novo em client/Agita.apk e servido em /Agita.apk"

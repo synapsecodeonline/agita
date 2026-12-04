@@ -71,7 +71,7 @@ export default function AuthModal({ onClose }) {
       window.AppleID.auth.init({
         clientId: appleId,
         scope: 'name email',
-        redirectURI: window.location.origin + '/',
+        redirectURI: window.location.origin + (window.location.pathname.startsWith('/app') ? '/app/' : '/'),
         usePopup: true,
       });
       setAppleReady(true);

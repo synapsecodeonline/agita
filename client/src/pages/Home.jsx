@@ -5,6 +5,7 @@ import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission }
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
+import { getGeo, saveGeo } from '../geo.js';
 import 'leaflet/dist/leaflet.css';
 
 function haversineKm(lat1, lng1, lat2, lng2) {
@@ -17,8 +18,12 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 const STATUS_STYLE = {
   LIVE: { color: '#22c55e', label: 'AO VIVO', emoji: '🎉' },
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
-  CANDIDATE: { color: '#a78bfa', label: 'ACENDENDO', emoji: '✨' },
+  CANDIDATE: { color: '#a78bfa', label: 'AQUECENDO', emoji: '✨' },
 };
+// festa LIVE com gente suficiente vira "NO TALO" no termômetro
+const BOMBANDO_MIN = 10;
+const partyLabel = (p, st) =>
+  p.status === 'LIVE' && (p.people || 0) >= BOMBANDO_MIN ? 'NO TALO' : st.label;
 
 function liveAge(liveSince) {
   if (!liveSince) return '';
@@ -79,7 +84,14 @@ export default function Home() {
   useEffect(() => {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
   }, []);
-  const typeInfo = (t) => partyTypes[t] || { label: 'Rolê íntimo', icon: '🎉' };
+  const typeInfo = (t) => partyTypes[t] || { label: 'Rolêzinho', icon: '🎉' };
+
+  // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
+  // "localiza" na hora e o GPS real refina em seguida
+  useEffect(() => {
+    const c = getGeo();
+    if (c) { setPos([c.lat, c.lng]); saveGeo(c.lat, c.lng); }
+  }, []);
 
   // geolocalização — watch contínuo mantém o ponto atualizado
   const [geoRetry, setGeoRetry] = useState(0);
@@ -91,7 +103,7 @@ export default function Home() {
     let retryTimer = null;
     const startWatch = () => {
       id = navigator.geolocation.watchPosition(
-        p => { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); },
+        p => { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); },
         () => {
           setGeoErr('📍 Liga a localização pra entrar no rolê');
           // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
@@ -103,6 +115,13 @@ export default function Home() {
           }, 5000);
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+      // fix rápido em paralelo: baixa precisão via rede/Wi-Fi (~1s) — a lista
+      // e o mapa já reagem; o watch de alta precisão refina depois
+      navigator.geolocation.getCurrentPosition(
+        p => { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); },
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
       );
     };
     // no APK: sequência rígida — 1) diálogo de localização, 2) diálogo de
@@ -124,8 +143,8 @@ export default function Home() {
           startWatch();              // 3º: GPS
           // reforço: posição via plugin nativo também (o watch do WebView
           // pode falhar no 1º boot — o que vier primeiro destrava o botão)
-          Geolocation.getCurrentPosition({ timeout: 10000 }).then(p => {
-            if (alive && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); setGeoErr(''); }
+          Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }).then(p => {
+            if (alive && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); }
           }).catch(() => {});
         } catch { if (alive) startWatch(); }
       })();
@@ -191,7 +210,11 @@ export default function Home() {
         body: JSON.stringify(body)
       });
       if (res.ok) { navigate('/festa/' + res.data.party.id); return; }
-      if (res.data?.premium) notify('🔒 Rolê secreto é premium — entra com sua conta e fala com o suporte');
+      if (res.data?.premium) {
+        notify('🔒 Rolê secreto é premium');
+        try { localStorage.setItem('agita_premium_from', '/'); } catch {}
+        navigate('/premium');
+      }
       else notify(res.data.error || 'Erro ao fazer check-in');
     } catch (e) {
       notify('Sem conexão com o servidor — tenta de novo');
@@ -201,6 +224,7 @@ export default function Home() {
   }
 
   async function quickJoin(p) {
+    if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
     const body = { party_id: p.id, install_id: getInstallId() };
     if (pos) { body.lat = pos[0]; body.lng = pos[1]; }
     const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
@@ -208,7 +232,82 @@ export default function Home() {
     else notify(res.data.error || 'Erro ao confirmar presença');
   }
 
+  // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x
+  // não responde a swipe; com pointer events o usuário arrasta a file.
+  // Touch fica de fora: scroll nativo já funciona.
+  const pickerRef = useRef(null);
+  const pickerDrag = useRef(null);
+  const pickerSuppressClick = useRef(false);
+  const [pickerEdges, setPickerEdges] = useState({ left: false, right: false });
+  function updatePickerEdges() {
+    const el = pickerRef.current;
+    if (!el) return;
+    setPickerEdges({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    });
+  }
+  useEffect(() => {
+    updatePickerEdges();
+    window.addEventListener('resize', updatePickerEdges);
+    return () => window.removeEventListener('resize', updatePickerEdges);
+  }, [partyTypes]);
+
+  // rodinha do mouse → scroll horizontal do seletor (precisa non-passive
+  // pra impedir que a roda também role a página)
+  useEffect(() => {
+    const el = pickerRef.current;
+    if (!el) return;
+    function onWheel(e) {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      el.scrollLeft += d;
+    }
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [partyTypes]);
+  function onPickerDown(e) {
+    if (e.pointerType === 'touch') return;
+    pickerSuppressClick.current = false;
+    pickerDrag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+    // sem setPointerCapture: ele sequestra o click e o chip nunca recebe.
+    // move/up na window cobrem o arrasto mesmo fora do elemento.
+    window.addEventListener('pointermove', onPickerWinMove);
+    window.addEventListener('pointerup', onPickerWinUp, { once: true });
+    window.addEventListener('pointercancel', onPickerWinUp, { once: true });
+  }
+  function onPickerWinMove(e) {
+    const d = pickerDrag.current;
+    if (!d || !pickerRef.current) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 4) d.moved = true;
+    if (d.moved) pickerRef.current.scrollLeft = d.left - dx;
+  }
+  function onPickerWinUp() {
+    const d = pickerDrag.current;
+    if (d?.moved) pickerSuppressClick.current = true;
+    pickerDrag.current = null;
+    window.removeEventListener('pointermove', onPickerWinMove);
+  }
+  function onPickerClickCapture(e) {
+    if (!pickerSuppressClick.current) return;
+    pickerSuppressClick.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   const liveCount = parties.filter(p => p.status === 'LIVE').length;
+
+  // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor
+  const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
+  const sortedParties = pos
+    ? [...parties].sort((a, b) => partyDist(a) - partyDist(b))
+    : parties;
+  const openParty = (p) => {
+    if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
+    navigate('/festa/' + p.id);
+  };
 
   const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
@@ -264,26 +363,29 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>O rolê é agora.</h1>
-          <p>{liveCount > 0
+          {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
             ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-            : parties.length > 0
-              ? `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`
-              : 'O rolê ainda não começou — seja o primeiro a agitar'}</p>
+            : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`}</p>}
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Tô no rolê'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Toque para começar'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
-            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
+            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
         </div>
-        <div className="type-picker">
+        <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
+          onScroll={updatePickerEdges}
+          onPointerDown={onPickerDown}
+          onClickCapture={onPickerClickCapture}>
           {Object.entries(partyTypes).map(([key, t]) => (
             <button key={key}
               className={`type-chip ${ptype === key ? 'sel' : ''}`}
               onClick={() => setPtype(key)}
               title={t.desc}>
-              {t.icon} {t.label}
+              <span className="type-chip-icon">{t.icon}</span>
+              <span className="type-chip-main">{t.label}</span>
+              <small className="type-chip-desc">{t.desc}</small>
             </button>
           ))}
         </div>
@@ -310,10 +412,10 @@ export default function Home() {
                   pathOptions={{ color: st.color, weight: 1, dashArray: '4 6', fillOpacity: 0.04 }} />
                 <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
                   pathOptions={{ color: '#fff', fillColor: st.color, fillOpacity: .95, weight: 3 }}
-                  eventHandlers={{ click: () => navigate('/festa/' + p.id) }}>
+                  eventHandlers={{ click: () => openParty(p) }}>
                   <Popup>
                     <b>{st.emoji} {p.name}</b><br />
-                    {st.label} · {p.people || 0} no rolê
+                    {partyLabel(p, st)} · {p.people || 0} no rolê
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                   </Popup>
                 </CircleMarker>
@@ -325,12 +427,13 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
-        <h2>🎧 Rolês no ar</h2>
-        {parties.length === 0 && <p className="empty">Nenhum rolê por perto ainda. Bota o som e abre o primeiro!</p>}
-        {parties.map(p => {
+        <h2>🎧 Rolando Agora</h2>
+        {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
+        {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda. Abra o primeiro!</p>}
+        {sortedParties.map(p => {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (
-            <button key={p.id} className="chat-row" onClick={() => navigate('/festa/' + p.id)}>
+            <button key={p.id} className={`chat-row${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
               <span className="chat-avatar" style={{ background: st.color }}>{p.is_private ? '🔒' : st.emoji}</span>
               <span className="chat-main">
                 <span className="chat-top">
@@ -341,7 +444,7 @@ export default function Home() {
                   {lastMsgPreview(p.last_msg)}
                 </span>
                 <span className="chat-meta">
-                  <span style={{ color: st.color }}>● {st.label}</span>
+                  <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
                   {p.status === 'LIVE' && p.live_since ? ` ${liveAge(p.live_since)}` : ''}
                   {' '}· {p.people || 0} no rolê
                   {p.top_styles?.length ? ` · ${p.top_styles.slice(0, 2).join(' + ')}` : ''}
