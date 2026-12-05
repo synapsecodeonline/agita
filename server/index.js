@@ -661,6 +661,7 @@ function referralStats(userId) {
 }
 
 app.get('/api/referral', auth, (req, res) => {
+  if (req.user.is_anon) return res.status(403).json({ error: 'indicação é só pra conta logada' });
   res.json({ code: req.user.id, ...referralStats(req.user.id), premium: !!req.user.is_premium });
 });
 
@@ -669,8 +670,9 @@ app.post('/api/referral/claim', auth, (req, res) => {
   // só conta quando o indicado é usuário de verdade (fez login, não é anônimo)
   if (req.user.is_anon) return res.status(403).json({ error: 'entre na sua conta pra indicação valer' });
   if (!code || code === req.user.id) return res.status(400).json({ error: 'indicação inválida' });
-  if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(code))
-    return res.status(404).json({ error: 'código inválido' });
+  const referrer = db.prepare('SELECT is_anon FROM users WHERE id=?').get(code);
+  // quem indica também precisa ser conta logada — anônimo não ganha prêmio
+  if (!referrer || referrer.is_anon) return res.status(404).json({ error: 'código inválido' });
   const ins = db.prepare('INSERT OR IGNORE INTO referrals (referrer_id, referee_id) VALUES (?,?)')
     .run(code, req.user.id);
   if (!ins.changes) return res.json({ ok: true, counted: false });

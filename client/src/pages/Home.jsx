@@ -428,7 +428,7 @@ export default function Home() {
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
-          {pos && (
+          {pos && user && !user.is_anon && (
             <button className="btn-secondary ref-btn" onClick={openRef}
               title="Indica o Agita — a cada 3 amigos que entram, tu ganha Premium">🎁 Indique e ganhe</button>
           )}
