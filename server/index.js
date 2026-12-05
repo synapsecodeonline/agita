@@ -648,16 +648,48 @@ app.post('/api/me/display-name', auth, (req, res) => {
 
 // ---------- indicações (🎁 a cada 3 amigos que viram usuário = Premium) ----------
 const REFERRAL_TARGET = 3;
+// conta só indicações QUALIFICADAS: login + primeiro check-in (atividade
+// real) + aparelho não repetido. Login sozinho não vale mais.
 function qualifiedReferrals(referrerId) {
-  return db.prepare(`
-    SELECT COUNT(*) n FROM referrals r JOIN users u ON u.id = r.referee_id
-    WHERE r.referrer_id = ? AND u.is_anon = 0`).get(referrerId).n;
+  return db.prepare(`SELECT COUNT(*) n FROM referrals WHERE referrer_id=? AND qualified_at IS NOT NULL`).get(referrerId).n;
 }
 function referralStats(userId) {
   const invited = db.prepare('SELECT COUNT(*) n FROM referrals WHERE referrer_id=?').get(userId).n;
   const qualified = qualifiedReferrals(userId);
   const rewards = +(db.prepare('SELECT value FROM meta WHERE key=?').get('ref_reward:' + userId)?.value || 0);
-  return { invited, qualified, rewards, progress: qualified - rewards * REFERRAL_TARGET };
+  return { invited, qualified, pending: invited - qualified, rewards, progress: qualified - rewards * REFERRAL_TARGET };
+}
+
+// concede premium a cada 3 qualificados — separado do claim pra poder
+// rodar tanto no check-in quanto em futuras fontes de qualificação
+function grantReferralRewards(referrerId) {
+  const qualified = qualifiedReferrals(referrerId);
+  const key = 'ref_reward:' + referrerId;
+  const granted = +(db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value || 0);
+  if (qualified >= (granted + 1) * REFERRAL_TARGET) {
+    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)').run(key, String(granted + 1));
+    db.prepare('UPDATE users SET is_premium = 1 WHERE id=?').run(referrerId);
+    sendFcmToUser(referrerId, {
+      title: '🎁 Indicação compensada!',
+      body: `${REFERRAL_TARGET} amigos entraram e começaram a usar o Agita — Premium ativado!`,
+      url: '/'
+    }).catch(() => {});
+  }
+}
+
+// chamado no 1º check-in do usuário: qualifica a indicação pendente dele.
+// install_id impede o mesmo aparelho de qualificar várias contas fake.
+function maybeQualifyReferral(userId, installId) {
+  const ref = db.prepare('SELECT * FROM referrals WHERE referee_id=? AND qualified_at IS NULL').get(userId);
+  if (!ref) return;
+  if (installId) {
+    const dup = db.prepare(`SELECT 1 FROM referrals WHERE install_id=? AND qualified_at IS NOT NULL AND referee_id != ? LIMIT 1`)
+      .get(installId, userId);
+    if (dup) return; // aparelho já qualificou outra indicação — fica pendente
+  }
+  db.prepare(`UPDATE referrals SET qualified_at=datetime('now'), install_id=? WHERE id=?`)
+    .run(installId || null, ref.id);
+  grantReferralRewards(ref.referrer_id);
 }
 
 app.get('/api/referral', auth, (req, res) => {
@@ -676,18 +708,8 @@ app.post('/api/referral/claim', auth, (req, res) => {
   const ins = db.prepare('INSERT OR IGNORE INTO referrals (referrer_id, referee_id) VALUES (?,?)')
     .run(code, req.user.id);
   if (!ins.changes) return res.json({ ok: true, counted: false });
-  const { qualified } = referralStats(code);
-  const key = 'ref_reward:' + code;
-  const granted = +(db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value || 0);
-  if (qualified >= (granted + 1) * REFERRAL_TARGET) {
-    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)').run(key, String(granted + 1));
-    db.prepare('UPDATE users SET is_premium = 1 WHERE id=?').run(code);
-    sendFcmToUser(code, {
-      title: '🎁 Indicação compensada!',
-      body: `${REFERRAL_TARGET} amigos entraram pelo teu link — Premium ativado!`,
-      url: '/'
-    }).catch(() => {});
-  }
+  // NÃO qualifica aqui: indicação só vale quando o indicado der o 1º
+  // check-in (atividade real) — ver maybeQualifyReferral
   res.json({ ok: true, counted: true });
 });
 
@@ -839,6 +861,8 @@ app.post('/api/checkin', auth, async (req, res) => {
     VALUES (?,?,?,?,?,datetime('now'),?)
     ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, install_id=excluded.install_id
   `).run(req.user.id, party.id, effLat, effLng, effAcc, install_id || null);
+  // 1º check-in = atividade real → qualifica a indicação pendente (se houver)
+  maybeQualifyReferral(req.user.id, install_id || null);
   // entrou num rolê secreto (criador ou convidado via link) → libera ele
   // na lista de chats/mapa dessa pessoa
   if (party.is_private)

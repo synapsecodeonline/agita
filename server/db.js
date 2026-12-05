@@ -175,6 +175,15 @@ CREATE TABLE IF NOT EXISTS referrals (
 );
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
 `);
+// indicações endurecidas: qualificação exige ATIVIDADE (1º check-in) e
+// install_id deduplica aparelho — login sozinho não conta mais
+const refCols = db.prepare('PRAGMA table_info(referrals)').all().map(c => c.name);
+if (!refCols.includes('qualified_at')) {
+  db.exec('ALTER TABLE referrals ADD COLUMN qualified_at TEXT');
+  db.exec('ALTER TABLE referrals ADD COLUMN install_id TEXT');
+  // legado: indicações antigas já contavam no login — preserva o status
+  db.exec("UPDATE referrals SET qualified_at=created_at WHERE qualified_at IS NULL");
+}
 
 // ---------- migrações leves ----------
 const msgCols = db.prepare('PRAGMA table_info(messages)').all().map(c => c.name);

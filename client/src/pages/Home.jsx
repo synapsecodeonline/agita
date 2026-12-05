@@ -529,12 +529,13 @@ export default function Home() {
           <div className="modal ref-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setRefOpen(false)}>✕</button>
             <h2>🎁 Indique e ganhe Premium</h2>
-            <p className="ref-sub">Cada <b>3 amigos</b> que entrarem pelo teu link e virarem usuário de verdade, tu ganha <b>Premium</b> — sem pagar nada.</p>
+            <p className="ref-sub">Cada <b>3 amigos</b> que entrarem pelo teu link, <b>logarem e começarem a usar</b> o Agita, tu ganha <b>Premium</b> — sem pagar nada.</p>
             {refStats && (
               <div className="ref-progress">
                 <div className="ref-bar"><div className="ref-fill" style={{ width: `${Math.min(100, (refStats.progress || 0) / 3 * 100)}%` }} /></div>
                 <span className="ref-count">
-                  {(refStats.progress || 0)}/3 nesta rodada · {refStats.qualified || 0} indicado{(refStats.qualified || 0) === 1 ? '' : 's'} no total
+                  {(refStats.progress || 0)}/3 nesta rodada · {refStats.qualified || 0} usando o app{(refStats.qualified || 0) === 1 ? '' : 's'}
+                  {refStats.pending > 0 ? ` (+${refStats.pending} aguardando 1º uso)` : ''}
                   {refStats.rewards > 0 ? ` · 🏆 ${refStats.rewards} prêmio${refStats.rewards > 1 ? 's' : ''}` : ''}
                 </span>
               </div>
@@ -542,7 +543,7 @@ export default function Home() {
             {refStats?.premium && <p className="ref-premium">💎 Tu já é Premium — continua indicando que o prêmio se repete!</p>}
             <button className="btn-primary ref-share" onClick={shareRef}>📤 Compartilhar meu link</button>
             {refCopied && <p className="hint">✅ Link copiado!</p>}
-            <p className="ref-hint">O amigo precisa <b>entrar com Google</b> (ou conta) pra indicação contar — anônimo não vale.</p>
+            <p className="ref-hint">Conta quando o amigo <b>entra com Google</b> (ou conta) <b>e faz o primeiro check-in</b> — só login não vale, e cada aparelho conta uma vez só.</p>
           </div>
         </div>
       )}
