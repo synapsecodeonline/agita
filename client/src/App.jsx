@@ -171,6 +171,34 @@ export default function App() {
     if (user && !user.is_anon) claimDevice();
   }, [user?.id, user?.is_anon]);
 
+  // indicação 🎁: guarda ?ref=CODE (ou #/?ref=) e, quando o usuário é real
+  // (fez login), registra a indicação uma vez — anônimo não conta
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      let ref = q.get('ref');
+      if (!ref) {
+        const h = window.location.hash.split('?')[1];
+        if (h) ref = new URLSearchParams(h).get('ref');
+      }
+      if (ref) localStorage.setItem('agita_ref', ref);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!user || user.is_anon) return;
+    let ref = null;
+    try { ref = localStorage.getItem('agita_ref'); } catch {}
+    if (!ref || ref === user.id) return;
+    api('/referral/claim', { method: 'POST', body: JSON.stringify({ code: ref }) })
+      .then(r => {
+        if (r.ok) {
+          try { localStorage.removeItem('agita_ref'); } catch {}
+          if (r.data?.counted) setLoginToast('🎁 Indicação registrada — tu tá concorrendo a Premium!');
+        }
+      })
+      .catch(() => {});
+  }, [user?.id, user?.is_anon]);
+
   // processa um token de login social (popup web, deep link do app ou ?g_token=)
   const handleSocialToken = async (token, errMsg) => {
     if (errMsg || token === '__error__') { alert('Login Google: ' + (errMsg || 'erro')); return; }

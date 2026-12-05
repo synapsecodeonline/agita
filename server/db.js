@@ -166,6 +166,14 @@ CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- indicações: quem trouxe quem. Só conta quando o indicado vira usuário real
+CREATE TABLE IF NOT EXISTS referrals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  referrer_id TEXT NOT NULL,
+  referee_id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
 `);
 
 // ---------- migrações leves ----------
@@ -192,6 +200,7 @@ if (!partyCols.includes('banned_words')) db.exec("ALTER TABLE parties ADD COLUMN
 
 const checkinCols = db.prepare('PRAGMA table_info(checkins)').all().map(c => c.name);
 if (!checkinCols.includes('install_id')) db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
+if (!checkinCols.includes('accuracy')) db.exec('ALTER TABLE checkins ADD COLUMN accuracy REAL');
 
 const rideCols = db.prepare('PRAGMA table_info(rides)').all().map(c => c.name);
 if (!rideCols.includes('msg_id')) db.exec('ALTER TABLE rides ADD COLUMN msg_id INTEGER');

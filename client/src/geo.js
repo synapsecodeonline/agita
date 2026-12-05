@@ -3,8 +3,8 @@
 // chat em vez de pedir GPS de novo ("buscando localização" a cada entrada).
 const KEY = 'agita_geo';
 
-export function saveGeo(lat, lng) {
-  try { localStorage.setItem(KEY, JSON.stringify({ lat, lng, ts: Date.now() })); } catch {}
+export function saveGeo(lat, lng, acc) {
+  try { localStorage.setItem(KEY, JSON.stringify({ lat, lng, acc: typeof acc === 'number' ? acc : null, ts: Date.now() })); } catch {}
 }
 
 export function getGeo(maxAgeMs = 300000) {

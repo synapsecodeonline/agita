@@ -646,6 +646,49 @@ app.post('/api/me/display-name', auth, (req, res) => {
   res.json({ ok: true, user });
 });
 
+// ---------- indicações (🎁 a cada 3 amigos que viram usuário = Premium) ----------
+const REFERRAL_TARGET = 3;
+function qualifiedReferrals(referrerId) {
+  return db.prepare(`
+    SELECT COUNT(*) n FROM referrals r JOIN users u ON u.id = r.referee_id
+    WHERE r.referrer_id = ? AND u.is_anon = 0`).get(referrerId).n;
+}
+function referralStats(userId) {
+  const invited = db.prepare('SELECT COUNT(*) n FROM referrals WHERE referrer_id=?').get(userId).n;
+  const qualified = qualifiedReferrals(userId);
+  const rewards = +(db.prepare('SELECT value FROM meta WHERE key=?').get('ref_reward:' + userId)?.value || 0);
+  return { invited, qualified, rewards, progress: qualified - rewards * REFERRAL_TARGET };
+}
+
+app.get('/api/referral', auth, (req, res) => {
+  res.json({ code: req.user.id, ...referralStats(req.user.id), premium: !!req.user.is_premium });
+});
+
+app.post('/api/referral/claim', auth, (req, res) => {
+  const code = String(req.body?.code || '');
+  // só conta quando o indicado é usuário de verdade (fez login, não é anônimo)
+  if (req.user.is_anon) return res.status(403).json({ error: 'entre na sua conta pra indicação valer' });
+  if (!code || code === req.user.id) return res.status(400).json({ error: 'indicação inválida' });
+  if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(code))
+    return res.status(404).json({ error: 'código inválido' });
+  const ins = db.prepare('INSERT OR IGNORE INTO referrals (referrer_id, referee_id) VALUES (?,?)')
+    .run(code, req.user.id);
+  if (!ins.changes) return res.json({ ok: true, counted: false });
+  const { qualified } = referralStats(code);
+  const key = 'ref_reward:' + code;
+  const granted = +(db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value || 0);
+  if (qualified >= (granted + 1) * REFERRAL_TARGET) {
+    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)').run(key, String(granted + 1));
+    db.prepare('UPDATE users SET is_premium = 1 WHERE id=?').run(code);
+    sendFcmToUser(code, {
+      title: '🎁 Indicação compensada!',
+      body: `${REFERRAL_TARGET} amigos entraram pelo teu link — Premium ativado!`,
+      url: '/'
+    }).catch(() => {});
+  }
+  res.json({ ok: true, counted: true });
+});
+
 // ---------- helpers de festa ----------
 function tallyStyles(json) {
   try {
@@ -707,17 +750,22 @@ async function nearbyPlaceName(lat, lng) {
 // (heartbeat atualiza a cada 60s). Sem coordenada nenhuma → não dá pra provar
 // que tá na festa → tratado como "fora" (modo longe).
 function isHere(userId, party, coords) {
-  const c = db.prepare(`SELECT lat, lng FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, userId);
+  const c = db.prepare(`SELECT lat, lng, accuracy FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, userId);
   if (!c) return false;
   const lat = (typeof coords?.lat === 'number' ? coords.lat : c.lat);
   const lng = (typeof coords?.lng === 'number' ? coords.lng : c.lng);
   if (typeof lat !== 'number' || typeof lng !== 'number') return false;
-  return haversineM(lat, lng, party.lat, party.lng) <= party.radius_m + 200;
+  // margem = raio + 200m fixos + accuracy do GPS (teto 500m): fix de rede/Wi-Fi
+  // erra 100-500m e derrubava a presença em rolê de raio pequeno (300m)
+  const acc = Math.min(
+    typeof coords?.acc === 'number' ? coords.acc : (c.accuracy || 0), 500);
+  return haversineM(lat, lng, party.lat, party.lng) <= party.radius_m + 200 + acc;
 }
 
 app.post('/api/checkin', auth, async (req, res) => {
-  const { lat, lng, party_id, name, private: isPrivate, type, install_id } = req.body || {};
+  const { lat, lng, acc, party_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
+  const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS
   if (!hasCoords && !party_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
@@ -727,7 +775,7 @@ app.post('/api/checkin', auth, async (req, res) => {
   if (party_id) {
     party = db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
     if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-    if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200)
+    if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
       return res.status(400).json({ error: 'longe demais desse rolê' });
   } else {
     // acha festa próxima ou cria uma nova
@@ -782,12 +830,13 @@ app.post('/api/checkin', auth, async (req, res) => {
   // qualquer checagem de distância via "distância zero" (bug do modo longe)
   const effLat = hasCoords ? lat : null;
   const effLng = hasCoords ? lng : null;
+  const effAcc = hasCoords ? accM : null;
   const existed = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
   db.prepare(`
-    INSERT INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
-    VALUES (?,?,?,?,datetime('now'),?)
-    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, install_id=excluded.install_id
-  `).run(req.user.id, party.id, effLat, effLng, install_id || null);
+    INSERT INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
+    VALUES (?,?,?,?,?,datetime('now'),?)
+    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, install_id=excluded.install_id
+  `).run(req.user.id, party.id, effLat, effLng, effAcc, install_id || null);
   // entrou num rolê secreto (criador ou convidado via link) → libera ele
   // na lista de chats/mapa dessa pessoa
   if (party.is_private)
@@ -843,17 +892,18 @@ app.get('/api/parties/:id', auth, (req, res) => {
   // abriu o link de festa secreta → libera ela na lista de chats dele
   if (party.is_private)
     db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
-  const { lat, lng } = req.query;
+  const { lat, lng, acc } = req.query;
+  const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS (teto 500m)
   const distance_m = (lat && lng) ? Math.round(haversineM(+lat, +lng, party.lat, party.lng)) : null;
-  const within_radius = distance_m !== null ? distance_m <= party.radius_m + 200 : null;
+  const within_radius = distance_m !== null ? distance_m <= party.radius_m + 200 + accM : null;
   const people = db.prepare(`
     SELECT COUNT(DISTINCT user_id) n FROM checkins
     WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
   `).get(party.id).n;
-  const youCoords = (lat && lng) ? { lat: +lat, lng: +lng } : null;
+  const youCoords = (lat && lng) ? { lat: +lat, lng: +lng, acc: accM } : null;
   const you = isHere(req.user.id, party, youCoords);
   const peopleList = db.prepare(`
-    SELECT u.id, u.display_name, u.is_anon, u.is_premium, u.color, u.avatar, u.photo_url, c.lat, c.lng, MAX(c.last_seen) last_seen
+    SELECT u.id, u.display_name, u.is_anon, u.is_premium, u.color, u.avatar, u.photo_url, c.lat, c.lng, c.accuracy, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
     GROUP BY u.id ORDER BY u.display_name LIMIT 60
@@ -882,7 +932,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
     people_list: peopleList.map(p => {
       const d = (p.lat != null && p.lng != null)
         ? Math.round(haversineM(p.lat, p.lng, party.lat, party.lng)) : null;
-      const hereLimit = party.radius_m + 200;
+      const hereLimit = party.radius_m + 200 + Math.min(p.accuracy || 0, 500);
       const presence = d === null ? null
         : d <= hereLimit ? 'here'
         : d <= hereLimit * 3 ? 'near' : 'far';
@@ -2112,6 +2162,13 @@ app.get('/api/archive', auth, (req, res) => {
   res.json({ parties, premium: !!req.user.is_premium });
 });
 
+// diagnóstico do pipeline de GPS do client (chat demora pra localizar?)
+app.post('/api/geo-log', auth, (req, res) => {
+  const { event, ...rest } = req.body || {};
+  console.log('🧭 geo-log:', req.user?.id?.slice(0, 8), event, JSON.stringify(rest).slice(0, 300));
+  res.json({ ok: true });
+});
+
 // ---------- push ----------
 // log de diagnóstico do fluxo FCM no app (sem token — só eventos)
 app.post('/api/push/fcm-log', auth, (req, res) => {
@@ -2333,17 +2390,19 @@ io.on('connection', (socket) => {
   });
 
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
-  socket.on('heartbeat', ({ party_id, lat, lng, install_id }) => {
+  socket.on('heartbeat', ({ party_id, lat, lng, acc, install_id }) => {
     if (!socket.data.user || !party_id) return;
     // usuário pode ter sido mesclado/apagado depois do connect — ignora
     if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id)) {
       socket.data.user = null;
       return;
     }
-    // se afastou demais da festa, o check-in cai (kick geo)
+    const accM = Math.min(Math.max(+acc || 0, 0), 500);
+    // se afastou demais da festa, o check-in cai (kick geo) — com a margem
+    // de erro do GPS pra não derrubar quem tá no rolê com fix de rede
     if (typeof lat === 'number' && typeof lng === 'number') {
       const p = db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id = ?').get(party_id);
-      if (p && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300) {
+      if (p && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
         db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
         refreshMediator(party_id, io);
         io.to('party:' + party_id).emit('party:people_changed', { party_id });
@@ -2354,15 +2413,18 @@ io.on('connection', (socket) => {
     // preserva a última posição conhecida em vez de zerar
     db.prepare(`
       UPDATE checkins SET last_seen=datetime('now'),
-        lat=COALESCE(?, lat), lng=COALESCE(?, lng), install_id=COALESCE(?, install_id)
+        lat=COALESCE(?, lat), lng=COALESCE(?, lng),
+        accuracy=COALESCE(?, accuracy), install_id=COALESCE(?, install_id)
       WHERE user_id=? AND party_id=?
-    `).run(typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null, install_id || null, socket.data.user.id, party_id);
+    `).run(typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
+      typeof lat === 'number' ? accM : null, install_id || null, socket.data.user.id, party_id);
     // se não tinha checkin, cria — e avisa que chegou
     const had = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
     db.prepare(`
-      INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, last_seen, install_id)
-      VALUES (?,?,?,?,datetime('now'),?)
-    `).run(socket.data.user.id, party_id, typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null, install_id || null);
+      INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
+      VALUES (?,?,?,?,?,datetime('now'),?)
+    `).run(socket.data.user.id, party_id, typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
+      typeof lat === 'number' ? accM : null, install_id || null);
     if (!had && !isQuietJoin(socket.data.user.id)) {
       const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);

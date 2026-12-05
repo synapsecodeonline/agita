@@ -364,7 +364,12 @@ export default function Party() {
   const lastFixAt = useRef(0);   // timestamp do último fix — detecta GPS "morto" em silêncio
   const geoCtl = useRef({ restart: null }); // startWatch/clearWatch expostos p/ requestGeo e visibilitychange
   // posição atual vai junto nas chamadas que o servidor usa pra checar presença
-  const geoFields = () => { const p = posRef.current || pos; return p ? { lat: p.lat, lng: p.lng } : {}; };
+  const geoFields = () => { const p = posRef.current || pos; return p ? { lat: p.lat, lng: p.lng, ...(typeof p.acc === 'number' ? { acc: p.acc } : {}) } : {}; };
+  // telemetria do pipeline de GPS — diagnostica "demora pra localizar" no server
+  const geoT0 = useRef(Date.now());
+  function geoLog(event, extra) {
+    api('/geo-log', { method: 'POST', body: JSON.stringify({ event, t: Date.now() - geoT0.current, ...extra }) }).catch(() => {});
+  }
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
   const [distance, setDistance] = useState(null);
   const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa — visível na tela de loading
@@ -1069,8 +1074,12 @@ export default function Party() {
     else flash(res.data?.error || 'Erro');
   }
 
-  function loadParty(lat, lng) {
-    const q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
+  function loadParty(lat, lng, acc) {
+    // acc vem do fix atual (posRef) — cobre todos os call sites que só
+    // passam lat/lng; acc explícito só quando difere (ex.: fix antigo)
+    const a = (typeof acc === 'number') ? acc : posRef.current?.acc;
+    let q = (lat && lng) ? `?lat=${lat}&lng=${lng}` : '';
+    if (q && typeof a === 'number') q += `&acc=${Math.round(a)}`;
     api('/parties/' + id + q).then(r => {
       if (r.ok) {
         partyReady.current = true;
@@ -1098,8 +1107,9 @@ export default function Party() {
           lastCheckinTry.current = Date.now();
           api('/checkin', {
             method: 'POST',
-            body: JSON.stringify({ party_id: id, lat, lng, install_id: getInstallId() })
+            body: JSON.stringify({ party_id: id, lat, lng, acc: typeof a === 'number' ? a : undefined, install_id: getInstallId() })
           }).then(cr => {
+            geoLog('checkin', { ok: !!cr.ok, err: cr.data?.error || null });
             if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
             else autoJoined.current = false; // libera nova tentativa no próximo load
           }).catch(() => { autoJoined.current = false; });
@@ -1120,7 +1130,7 @@ export default function Party() {
     if (user?.id && user.id !== lastUserId.current && pos) {
       lastUserId.current = user.id;
       autoJoined.current = false;
-      api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng, install_id: getInstallId() }) })
+      api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng, acc: pos.acc ?? undefined, install_id: getInstallId() }) })
         .then(cr => {
           if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
           loadParty(pos.lat, pos.lng);
@@ -1133,43 +1143,48 @@ export default function Party() {
 
   // toda posição nova passa por aqui: cache + refs sempre frescos; setPos
   // (que dispara loadParty) só quando anda >30m ou passam 30s
-  function applyGeoFix(lat, lng) {
+  function applyGeoFix(lat, lng, acc) {
     const prev = posRef.current;
-    posRef.current = { lat, lng };
+    posRef.current = { lat, lng, acc: typeof acc === 'number' ? acc : null };
     lastFixAt.current = Date.now();
-    saveGeo(lat, lng);
+    saveGeo(lat, lng, acc);
     setGeoState('ok');
+    geoLog('fix', { acc: typeof acc === 'number' ? Math.round(acc) : null, hadPrev: !!prev });
     const moved = !prev || haversineKm(prev.lat, prev.lng, lat, lng) > 0.03;
     if (moved || Date.now() - posUiAt.current > 30000) {
       posUiAt.current = Date.now();
-      setPos({ lat, lng });
+      setPos({ lat, lng, acc: posRef.current.acc });
     }
   }
 
   // tentativa única de GPS — usada pelo banner e como reforço do watch
   function attemptGeoNow() {
-    const ok = p => { if (p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude); };
+    const ok = p => { if (p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); };
     const fail = e => { if (e?.code === 1) setGeoState('denied'); };
     if (window.Capacitor?.isNativePlatform?.()) {
       setGeoState(s => (s === 'ok' ? s : 'pending'));
       requestNativeGeoPermission(); // dispara o diálogo nativo (compartilhado c/ Home)
       import('@capacitor/geolocation').then(({ Geolocation }) =>
-        // baixa precisão primeiro: fix quase instantâneo via rede/Wi-Fi; o watch
-        // de alta precisão refina depois
-        Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }).then(ok).catch(fail)
+        // baixa precisão primeiro: fix quase instantâneo via rede/Wi-Fi (e o
+        // maximumAge generoso devolve a posição em cache do SO na hora);
+        // o watch de alta precisão refina depois
+        Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 }).then(ok).catch(fail)
       ).catch(fail);
       return;
     }
     if (!navigator.geolocation) { setGeoState('denied'); return; }
-    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 });
   }
 
   // pede localização — no app nativo usa o plugin Capacitor (o navigator.geolocation
   // do WKWebView no iOS não dispara a permissão nativa); na web usa o browser
   function requestGeo() {
-    // se a Home já localizou (cache fresco), usa de cara — sem "buscando" de novo
-    const cached = getGeo();
-    if (cached && !posRef.current) applyGeoFix(cached.lat, cached.lng);
+    // cache de QUALQUER idade pinta a posição na hora — o fix fresco do GPS
+    // refina segundos depois. Antes era só <5min: cache velho = chat ficava
+    // "Localizando..." por até 1min esperando o 1º fix real do GPS.
+    const cached = getGeo(86400000);
+    geoLog('cache', cached ? { ageS: Math.round((Date.now() - (cached.ts || 0)) / 1000), acc: cached.acc } : { hit: false });
+    if (cached && !posRef.current) applyGeoFix(cached.lat, cached.lng, cached.acc);
     // restart completo: sobe watch novo + fix rápido — não basta o getCurrent
     //Position, que morre junto se o watch tiver sido morto pelo SO
     if (geoCtl.current.restart) geoCtl.current.restart();
@@ -1182,45 +1197,63 @@ export default function Party() {
   useEffect(() => {
     let alive = true;
     let retryTimer = null;
-    let watchId = null;
+    let watchGen = 0;
+    const watchIds = new Set(); // TODOS os watches vivos — antes era 1 id e
+    // watches sobrepostos vazavam (id sobrescrito, watch zumbi comendo GPS)
     const isNative = () => !!window.Capacitor?.isNativePlatform?.();
+    const geoWaitStart = Date.now(); // p/ escalar o pending mesmo sem nunca ter fix
     const clearWatch = () => {
-      const id = watchId; watchId = null;
-      if (id == null) return;
-      try {
-        if (isNative()) import('@capacitor/geolocation').then(({ Geolocation }) => Geolocation.clearWatch({ id })).catch(() => {});
-        else navigator.geolocation.clearWatch(id);
-      } catch {}
+      watchGen++; // invalida callbacks pendentes dos watches mortos já
+      const ids = [...watchIds]; watchIds.clear();
+      for (const id of ids) {
+        try {
+          if (isNative()) import('@capacitor/geolocation').then(({ Geolocation }) => Geolocation.clearWatch({ id })).catch(() => {});
+          else navigator.geolocation.clearWatch(id);
+        } catch {}
+      }
     };
     const onErr = e => {
       if (!alive) return;
+      geoLog('err', { code: e?.code ?? null, msg: e?.message || null });
       if (e?.code === 1) setGeoState('denied'); // permissão negada — segue retentando (pode liberar nas configs)
       clearWatch();
-      if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; if (alive) startWatch(); }, 5000);
+      if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; if (alive) { startWatch(); attemptGeoNow(); } }, 5000);
     };
     const startWatch = () => {
       if (!alive) return;
+      const gen = ++watchGen;
+      const stale = () => !alive || gen !== watchGen;
+      // DOIS watches em paralelo: alta precisão (GPS) + baixa (rede/Wi-Fi).
+      // Em ambiente fechado o GPS demora ou não fixa nunca — a rede responde
+      // em ~1s e já basta pra presença/distância. Antes era só alta precisão:
+      // "tem hora que funciona, tem hora que não".
+      const onFix = p => { if (!stale() && p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); };
       if (isNative()) {
         requestNativeGeoPermission();
         import('@capacitor/geolocation').then(({ Geolocation }) => {
-          if (!alive) return;
-          Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000 }, (pos, err) => {
-            if (!alive) return;
-            if (pos?.coords) applyGeoFix(pos.coords.latitude, pos.coords.longitude);
+          if (stale()) return;
+          const mk = opts => Geolocation.watchPosition(opts, (pos, err) => {
+            if (stale()) return;
+            if (pos?.coords) applyGeoFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
             else onErr(err || {});
-          }).then(id => { if (alive) watchId = id; else Geolocation.clearWatch({ id }).catch(() => {}); })
-            .catch(() => onErr({}));
-        }).catch(() => onErr({}));
+          }).then(id => {
+            if (stale()) { Geolocation.clearWatch({ id }).catch(() => {}); return; }
+            watchIds.add(id);
+          }).catch(() => { if (!stale()) onErr({}); });
+          mk({ enableHighAccuracy: true, timeout: 15000 });
+          mk({ enableHighAccuracy: false, timeout: 15000 });
+        }).catch(() => { if (!stale()) onErr({}); });
         return;
       }
       if (!navigator.geolocation) { setGeoState('denied'); return; }
-      try {
-        watchId = navigator.geolocation.watchPosition(
-          p => { if (p?.coords) applyGeoFix(p.coords.latitude, p.coords.longitude); },
-          onErr,
-          { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
-        );
-      } catch { onErr({}); }
+      const mk = opts => {
+        try {
+          const id = navigator.geolocation.watchPosition(onFix, e => { if (!stale()) onErr(e); }, opts);
+          if (gen === watchGen) watchIds.add(id);
+        } catch { if (!stale()) onErr({}); }
+      };
+      mk({ enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+      mk({ enableHighAccuracy: false, maximumAge: 30000, timeout: 15000 });
     };
     startWatch();
     // posição única imediata — o watch pode demorar o 1º fix
@@ -1235,11 +1268,15 @@ export default function Party() {
     };
     // GPS morto em silêncio: o WebView pode parar de entregar fixes sem
     // disparar erro (app em background, economia de bateria). Se ficar >45s
-    // sem fix novo, volta o banner e tenta subir o watch de novo
+    // sem fix novo — ou se NUNCA fixou desde que abriu — volta o banner e
+    // tenta subir o watch de novo. Antes o check pulava quando lastFixAt=0:
+    // GPS morto desde o início deixava a tela pendurada em "Localizando".
     const staleTimer = setInterval(() => {
-      if (!alive || !lastFixAt.current) return;
-      if (Date.now() - lastFixAt.current > 45000) {
+      if (!alive) return;
+      const last = lastFixAt.current || geoWaitStart;
+      if (Date.now() - last > 45000) {
         setGeoState('pending');
+        geoLog('stale-restart', { lastFixAgeS: Math.round((Date.now() - last) / 1000) });
         geoCtl.current.restart?.();
       }
     }, 15000);
@@ -1533,16 +1570,16 @@ export default function Party() {
       // fechado), manda sem coords: o servidor preserva as últimas e só
       // atualiza last_seen. Antes o heartbeat inteiro era pulado e a
       // presença expirava em 45min ("perdia o sinal").
-      const emit = (lat, lng) => socket.emit('heartbeat', {
+      const emit = (lat, lng, acc) => socket.emit('heartbeat', {
         party_id: id, install_id: getInstallId(),
-        ...(typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : {}),
+        ...(typeof lat === 'number' && typeof lng === 'number' ? { lat, lng, acc: typeof acc === 'number' ? acc : undefined } : {}),
       });
       // 1) fix mais fresco do watch contínuo; 2) cache da Home; 3) GPS avulso
       const fresh = posRef.current;
-      if (fresh) { emit(fresh.lat, fresh.lng); return; }
+      if (fresh) { emit(fresh.lat, fresh.lng, fresh.acc); return; }
       const cached = getGeo(300000);
-      if (cached) { emit(cached.lat, cached.lng); return; }
-      const gpsOk = p => { if (p?.coords) { applyGeoFix(p.coords.latitude, p.coords.longitude); emit(p.coords.latitude, p.coords.longitude); } else emit(); };
+      if (cached) { emit(cached.lat, cached.lng, cached.acc); return; }
+      const gpsOk = p => { if (p?.coords) { applyGeoFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); emit(p.coords.latitude, p.coords.longitude, p.coords.accuracy); } else emit(); };
       if (window.Capacitor?.isNativePlatform?.()) {
         import('@capacitor/geolocation').then(({ Geolocation }) =>
           Geolocation.getCurrentPosition({ timeout: 5000 }).then(gpsOk).catch(() => emit())
@@ -1821,6 +1858,25 @@ export default function Party() {
     } else flash(res.data.error || 'Erro');
   }
 
+  // presença pendente (GPS ok mas servidor ainda não confirmou): re-tenta o
+  // loadParty a cada 15s — antes não existia poll nenhum e o chat ficava
+  // travado em "Toca pra ativar" até a posição andar 30m ou trocar de tela.
+  // PRECISA ficar ANTES do early-return de !party: hook depois de return
+  // condicional quebra a ordem de hooks e derruba a tela inteira.
+  const presencePending = !!(party
+    && party.status !== 'ENDED' && party.status !== 'ARCHIVED'
+    && !party.chat_locked && !youHere
+    && !(pos && distance !== null
+      && distance > (party.radius_m + 200 + Math.min(((pos?.acc ?? posRef.current?.acc) || 0), 500))));
+  useEffect(() => {
+    if (!presencePending) return;
+    const t = setInterval(() => {
+      const p = posRef.current;
+      if (p) loadParty(p.lat, p.lng); else loadParty();
+    }, 15000);
+    return () => clearInterval(t);
+  }, [presencePending]);
+
   if (!party) return (
     <div className="loading">
       <p>Entrando no rolê...</p>
@@ -1830,7 +1886,10 @@ export default function Party() {
   const st = party.status === 'LIVE' && people >= BOMBANDO_MIN ? 'No talo' : (STATUS_LABEL[party.status] || party.status);
   const active = party.status !== 'ENDED' && party.status !== 'ARCHIVED';
   const chatLocked = !!party.chat_locked;
-  const tooFar = pos && distance !== null && distance > (party.radius_m + 200) && !youHere;
+  // tooFar usa a MESMA tolerância do servidor (raio + 200 + accuracy, teto
+  // 500m) — antes era raio+200 fixo e divergia do within_radius do backend
+  const geoAcc = (pos?.acc ?? posRef.current?.acc) || 0;
+  const tooFar = pos && distance !== null && distance > (party.radius_m + 200 + Math.min(geoAcc, 500)) && !youHere;
   const canPost = active && !chatLocked && (youHere || tooFar);
 
   const reactionsByTarget = {};
@@ -2004,11 +2063,9 @@ export default function Party() {
                 ? 'Localizando...'
                 : 'Localização perdida — reativa pra participar do chat'}
           </span>
-          {geoState !== 'pending' && (
-            <button className="geo-banner-btn" onClick={requestGeo}>
-              {geoState === 'denied' ? '🔓 Liberar' : '📍 Ativar'}
-            </button>
-          )}
+          <button className="geo-banner-btn" onClick={requestGeo}>
+            {geoState === 'denied' ? '🔓 Liberar' : geoState === 'pending' ? '📍 Tentar de novo' : '📍 Ativar'}
+          </button>
         </div>
       )}
 
@@ -2469,9 +2526,9 @@ export default function Party() {
       )}
       {!canPost && !tooFar && (
         <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}
-          onClick={geoState !== 'ok' ? requestGeo : undefined}
-          style={geoState !== 'ok' ? { cursor: 'pointer' } : undefined}>
-          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Toca pra ativar a localização'} />
+          onClick={() => { requestGeo(); const p = posRef.current; if (p) loadParty(p.lat, p.lng); }}
+          style={{ cursor: 'pointer' }}>
+          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : geoState !== 'ok' ? '📍 Toca pra ativar a localização' : '⏳ Confirmando presença no rolê...'} />
           <button type="submit" className="btn-send" disabled>➤</button>
         </form>
       )}

@@ -71,12 +71,16 @@ function FitAll({ parties, pos }) {
 
 export default function Home() {
   const [pos, setPos] = useState(null);
+  const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m) — vai pro servidor na tolerância
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
+  const [refOpen, setRefOpen] = useState(false);
+  const [refStats, setRefStats] = useState(null);
+  const [refCopied, setRefCopied] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   const socketRef = useRef(null);
@@ -89,40 +93,53 @@ export default function Home() {
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
   useEffect(() => {
-    const c = getGeo();
-    if (c) { setPos([c.lat, c.lng]); saveGeo(c.lat, c.lng); }
+    // cache de qualquer idade: pinta o mapa na hora; o watch corrige em segundos
+    const c = getGeo(86400000);
+    if (c) { setPos([c.lat, c.lng]); setPosAcc(typeof c.acc === 'number' ? c.acc : null); saveGeo(c.lat, c.lng, c.acc); }
   }, []);
 
   // geolocalização — watch contínuo mantém o ponto atualizado
   const [geoRetry, setGeoRetry] = useState(0);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
+  const [geoStale, setGeoStale] = useState(false); // GPS sem fix novo há >45s
+  const posAtRef = useRef(0);       // ts do último fix — sobrevive a restarts
+  const lastGeoRestart = useRef(0); // throttle do auto-restart (máx 1x/30s)
   useEffect(() => {
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
-    let id = null;
     let alive = true;
     let retryTimer = null;
+    const watchIds = [];
+    const effectStart = Date.now();
+    const ok = p => {
+      posAtRef.current = Date.now();
+      setPos([p.coords.latitude, p.coords.longitude]);
+      setPosAcc(typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null);
+      saveGeo(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+      setGeoErr(''); setGeoStale(false);
+    };
     const startWatch = () => {
-      id = navigator.geolocation.watchPosition(
-        p => { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); },
-        () => {
-          setGeoErr('📍 Liga a localização pra entrar no rolê');
-          // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
-          if (alive && !retryTimer) retryTimer = setTimeout(() => {
-            retryTimer = null;
-            if (!alive) return;
-            if (id != null) navigator.geolocation.clearWatch(id);
-            startWatch();
-          }, 5000);
-        },
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-      );
+      // DOIS watches: alta precisão (GPS) + baixa (rede/Wi-Fi). Indoor o GPS
+      // demora ou não fixa nunca — a rede responde em ~1s. Antes era só alta.
+      const mk = opts => {
+        try { watchIds.push(navigator.geolocation.watchPosition(ok, onWatchErr, opts)); } catch {}
+      };
+      mk({ enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+      mk({ enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
       // fix rápido em paralelo: baixa precisão via rede/Wi-Fi (~1s) — a lista
       // e o mapa já reagem; o watch de alta precisão refina depois
-      navigator.geolocation.getCurrentPosition(
-        p => { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); },
-        () => {},
-        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
-      );
+      navigator.geolocation.getCurrentPosition(ok, () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
+    };
+    const onWatchErr = () => {
+      setGeoErr('📍 Liga a localização pra entrar no rolê');
+      // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
+      if (alive && !retryTimer) retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (!alive) return;
+        watchIds.forEach(w => { try { navigator.geolocation.clearWatch(w); } catch {} });
+        watchIds.length = 0;
+        startWatch();
+      }, 5000);
     };
     // no APK: sequência rígida — 1) diálogo de localização, 2) diálogo de
     // notificação, 3) liga o GPS. Pedidos simultâneos = Android mostra só um.
@@ -144,12 +161,30 @@ export default function Home() {
           // reforço: posição via plugin nativo também (o watch do WebView
           // pode falhar no 1º boot — o que vier primeiro destrava o botão)
           Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }).then(p => {
-            if (alive && p?.coords) { setPos([p.coords.latitude, p.coords.longitude]); saveGeo(p.coords.latitude, p.coords.longitude); setGeoErr(''); }
+            if (alive && p?.coords) { posAtRef.current = Date.now(); setPos([p.coords.latitude, p.coords.longitude]); setPosAcc(typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null); saveGeo(p.coords.latitude, p.coords.longitude, p.coords.accuracy); setGeoErr(''); setGeoStale(false); }
           }).catch(() => {});
         } catch { if (alive) startWatch(); }
       })();
     } else startWatch();
-    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (id != null) navigator.geolocation.clearWatch(id); };
+    // stale-check: watch pode morrer em silêncio (background, economia de
+    // bateria) sem disparar erro — sem isso o pos ficava congelado PRA
+    // SEMPRE e o check-in mandava coordenada velha ("longe demais"/rolê errado)
+    const staleT = setInterval(() => {
+      if (!alive) return;
+      const last = posAtRef.current || effectStart;
+      if (Date.now() - last <= 45000) return;
+      setGeoStale(true);
+      if (Date.now() - lastGeoRestart.current > 30000) {
+        lastGeoRestart.current = Date.now();
+        setGeoRetry(r => r + 1); // re-executa o efeito inteiro = restart limpo
+      }
+    }, 15000);
+    return () => {
+      alive = false;
+      clearInterval(staleT);
+      if (retryTimer) clearTimeout(retryTimer);
+      watchIds.forEach(w => { try { navigator.geolocation.clearWatch(w); } catch {} });
+    };
   }, [geoRetry]);
 
   // socket + polling de festas
@@ -201,7 +236,7 @@ export default function Home() {
   async function checkin(privateParty = false) {
     if (!pos) return;
     setChecking(true);
-    const body = { lat: pos[0], lng: pos[1], install_id: getInstallId() };
+    const body = { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined, install_id: getInstallId() };
     if (!privateParty) body.type = ptype;
     if (privateParty) body.private = true; // nome vem do app (pool secreto) — sem digitar nada
     try {
@@ -226,7 +261,7 @@ export default function Home() {
   async function quickJoin(p) {
     if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
     const body = { party_id: p.id, install_id: getInstallId() };
-    if (pos) { body.lat = pos[0]; body.lng = pos[1]; }
+    if (pos) { body.lat = pos[0]; body.lng = pos[1]; if (typeof posAcc === 'number') body.acc = posAcc; }
     const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
     if (res.ok) navigate('/festa/' + p.id);
     else notify(res.data.error || 'Erro ao confirmar presença');
@@ -295,6 +330,24 @@ export default function Home() {
     pickerSuppressClick.current = false;
     e.preventDefault();
     e.stopPropagation();
+  }
+
+  // 🎁 indicações: modal com progresso + link compartilhável
+  function openRef() {
+    setRefOpen(true);
+    api('/referral').then(r => { if (r.ok) setRefStats(r.data); });
+  }
+  async function shareRef() {
+    const url = `${window.location.origin}/app?ref=${user?.id || ''}`;
+    const text = 'Bora pro rolê? Baixa o Agita e entra pelo meu link 🎉';
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Agita', text, url }); return; } catch {}
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setRefCopied(true);
+      setTimeout(() => setRefCopied(false), 2000);
+    } catch {}
   }
 
   const liveCount = parties.filter(p => p.status === 'LIVE').length;
@@ -375,6 +428,10 @@ export default function Home() {
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
+          {pos && (
+            <button className="btn-secondary ref-btn" onClick={openRef}
+              title="Indica o Agita — a cada 3 amigos que entram, tu ganha Premium">🎁 Indique e ganhe</button>
+          )}
         </div>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
           onScroll={updatePickerEdges}
@@ -396,6 +453,9 @@ export default function Home() {
             {geoErr}{' '}
             <button className="linklike" onClick={() => setGeoRetry(r => r + 1)}>tentar de novo</button>
           </p>
+        )}
+        {geoStale && !geoErr && (
+          <p className="hint">📍 Atualizando localização… já já volta</p>
         )}
       </div>
 
@@ -463,6 +523,29 @@ export default function Home() {
           );
         })}
       </section>
+
+      {refOpen && (
+        <div className="modal-backdrop" onClick={() => setRefOpen(false)}>
+          <div className="modal ref-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setRefOpen(false)}>✕</button>
+            <h2>🎁 Indique e ganhe Premium</h2>
+            <p className="ref-sub">Cada <b>3 amigos</b> que entrarem pelo teu link e virarem usuário de verdade, tu ganha <b>Premium</b> — sem pagar nada.</p>
+            {refStats && (
+              <div className="ref-progress">
+                <div className="ref-bar"><div className="ref-fill" style={{ width: `${Math.min(100, (refStats.progress || 0) / 3 * 100)}%` }} /></div>
+                <span className="ref-count">
+                  {(refStats.progress || 0)}/3 nesta rodada · {refStats.qualified || 0} indicado{(refStats.qualified || 0) === 1 ? '' : 's'} no total
+                  {refStats.rewards > 0 ? ` · 🏆 ${refStats.rewards} prêmio${refStats.rewards > 1 ? 's' : ''}` : ''}
+                </span>
+              </div>
+            )}
+            {refStats?.premium && <p className="ref-premium">💎 Tu já é Premium — continua indicando que o prêmio se repete!</p>}
+            <button className="btn-primary ref-share" onClick={shareRef}>📤 Compartilhar meu link</button>
+            {refCopied && <p className="hint">✅ Link copiado!</p>}
+            <p className="ref-hint">O amigo precisa <b>entrar com Google</b> (ou conta) pra indicação contar — anônimo não vale.</p>
+          </div>
+        </div>
+      )}
 
       {showNotifPrompt && (
         <div className="modal-backdrop" onClick={() => setShowNotifPrompt(false)}>
