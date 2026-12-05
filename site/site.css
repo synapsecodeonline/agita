@@ -270,6 +270,52 @@ p.section-sub { text-align: center; color: var(--muted); max-width: 620px; margi
 .ps-meta { font-size: 6.5px; color: var(--muted); }
 .ps-meta em { font-style: normal; font-weight: 800; }
 
+/* mock de chat p/ seção do recap */
+.ps-chat {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  gap: 5px; padding: 5px 8px 8px; overflow: hidden;
+}
+.ps-msg { display: flex; gap: 5px; align-items: flex-start; }
+.ps-bubble {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 4px 7px;
+  font-size: 7.5px; color: var(--text); line-height: 1.35;
+  max-width: 130px;
+}
+.ps-sys {
+  text-align: center; font-size: 7px; font-weight: 800;
+  color: var(--muted); padding: 1px 0;
+}
+.ps-video {
+  position: relative; margin: 1px 0 1px 23px; height: 76px;
+  border-radius: 10px; overflow: hidden;
+  background:
+    radial-gradient(90px 60px at 30% 30%, rgba(255,107,74,.35), transparent 70%),
+    radial-gradient(80px 60px at 75% 70%, rgba(139,92,246,.35), transparent 70%),
+    #1a1030;
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+}
+.ps-live-tag {
+  position: absolute; top: 4px; left: 6px;
+  font-size: 6px; font-weight: 800; letter-spacing: .5px;
+  color: #fff; background: rgba(255,107,74,.92);
+  padding: 1px 6px; border-radius: 999px;
+}
+.ps-play {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: #1a0e08;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 800;
+}
+.ps-vtime {
+  position: absolute; bottom: 4px; right: 6px;
+  font-size: 6.5px; font-weight: 700; color: #fff;
+  background: rgba(0,0,0,.55); padding: 1px 5px; border-radius: 6px;
+}
+.recap-list { list-style: none; padding: 0; margin: 14px 0 0; }
+.recap-list li { color: var(--muted); font-size: .95rem; padding: 5px 0; font-weight: 600; }
+
 /* ---------- CTA final ---------- */
 .final { text-align: center; }
 .final h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin-bottom: 14px; }

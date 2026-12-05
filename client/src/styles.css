@@ -185,13 +185,20 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .eta-msg { border-left: 3px solid #38bdf8; }
 .eta-msg .msg-body { color: #7dd3fc; }
 .geo-banner {
-  display: block; width: calc(100% - 24px); margin: 0 auto 8px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: calc(100% - 24px); margin: 0 auto 8px;
   background: linear-gradient(90deg, rgba(56,189,248,.2), rgba(168,85,247,.2));
   color: #7dd3fc; border: 1px solid rgba(56,189,248,.45);
   border-radius: 12px; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: .85rem;
-  padding: 12px 14px; cursor: pointer; text-align: center;
+  padding: 12px 14px; text-align: center;
   animation: geo-pulse 1.6s ease-in-out infinite;
 }
+.geo-banner-btn {
+  background: #38bdf8; color: #082f49; border: none; border-radius: 10px;
+  font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: .8rem;
+  padding: 7px 14px; cursor: pointer; flex-shrink: 0;
+}
+.geo-banner-btn:active { transform: scale(.96); }
 @keyframes geo-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(56,189,248,.35); } 50% { box-shadow: 0 0 0 6px rgba(56,189,248,0); } }
 
 .party-actions {
@@ -755,8 +762,26 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
   padding: 4px 16px 80px; align-content: start;
 }
-.photos-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+.photos-grid img, .photos-grid video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: #000; }
 .photos-grid .empty { grid-column: 1 / -1; }
+
+/* mídia com botão de download (chat + grade) */
+.media-cell { position: relative; }
+.media-cell > a { display: block; }
+.media-cell .media-badge {
+  position: absolute; top: 6px; left: 6px;
+  background: rgba(0,0,0,.65); color: #fff; font-size: 11px;
+  padding: 2px 6px; border-radius: 6px; pointer-events: none;
+}
+.media-dl {
+  position: absolute; top: 6px; right: 6px;
+  width: 28px; height: 28px; border-radius: 8px; border: none;
+  background: rgba(0,0,0,.6); color: #fff; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.media-dl:active { background: rgba(0,0,0,.85); }
+.msg .media-dl { position: static; margin-top: 6px; }
 
 /* ---------- enquete ---------- */
 .poll { min-width: 200px; max-width: 100%; }

@@ -299,7 +299,9 @@ export default function Home() {
 
   const liveCount = parties.filter(p => p.status === 'LIVE').length;
 
-  // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor
+  // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor.
+  // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
+  // e aparece com cadeado 🔒.
   const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
   const sortedParties = pos
     ? [...parties].sort((a, b) => partyDist(a) - partyDist(b))
@@ -404,7 +406,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {parties.filter(p => !p.is_private).map(p => {
+          {parties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             return (
               <React.Fragment key={p.id}>
@@ -414,7 +416,7 @@ export default function Home() {
                   pathOptions={{ color: '#fff', fillColor: st.color, fillOpacity: .95, weight: 3 }}
                   eventHandlers={{ click: () => openParty(p) }}>
                   <Popup>
-                    <b>{st.emoji} {p.name}</b><br />
+                    <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {partyLabel(p, st)} · {p.people || 0} no rolê
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                   </Popup>

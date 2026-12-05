@@ -57,6 +57,35 @@ function openExternal(url) {
     window.open(url, '_blank');
   }
 }
+
+// baixa foto/vídeo do chat direto pro dispositivo:
+// APK → MediaStore (aparece na galeria/Downloads); web → blob download
+async function downloadMedia(dataUrl, name = 'agita', onDone) {
+  const isVideo = dataUrl.startsWith('data:video');
+  const ext = (dataUrl.match(/^data:[^/]+\/([^;,]+)/) || [])[1] || (isVideo ? 'mp4' : 'jpg');
+  const fileName = `${name}.${ext === 'quicktime' ? 'mov' : ext}`;
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const { Filesystem, Directory } = await import('@capacitor/filesystem');
+      // Directory.Media = MediaStore → cai na galeria (foto) ou Filmes (vídeo)
+      // do aparelho, sem share sheet e sem permissão extra no Android 10+
+      await Filesystem.writeFile({
+        path: fileName, data: dataUrl.split(',')[1] || '',
+        directory: Directory.Media, recursive: true
+      });
+      onDone?.(isVideo ? '🎬 Vídeo salvo nos Filmes' : '📸 Foto salva na galeria');
+      return;
+    } catch {}
+  }
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch { openExternal(dataUrl); }
+}
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371, t = d => d * Math.PI / 180;
   const a = Math.sin(t(lat2 - lat1) / 2) ** 2 +
@@ -332,6 +361,8 @@ export default function Party() {
   const [pos, setPos] = useState(null);
   const posRef = useRef(null);   // fix mais recente — heartbeat/geoFields leem daqui
   const posUiAt = useRef(0);     // throttle do setPos (loadParty não dispara a cada fix)
+  const lastFixAt = useRef(0);   // timestamp do último fix — detecta GPS "morto" em silêncio
+  const geoCtl = useRef({ restart: null }); // startWatch/clearWatch expostos p/ requestGeo e visibilitychange
   // posição atual vai junto nas chamadas que o servidor usa pra checar presença
   const geoFields = () => { const p = posRef.current || pos; return p ? { lat: p.lat, lng: p.lng } : {}; };
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
@@ -1105,6 +1136,7 @@ export default function Party() {
   function applyGeoFix(lat, lng) {
     const prev = posRef.current;
     posRef.current = { lat, lng };
+    lastFixAt.current = Date.now();
     saveGeo(lat, lng);
     setGeoState('ok');
     const moved = !prev || haversineKm(prev.lat, prev.lng, lat, lng) > 0.03;
@@ -1138,7 +1170,10 @@ export default function Party() {
     // se a Home já localizou (cache fresco), usa de cara — sem "buscando" de novo
     const cached = getGeo();
     if (cached && !posRef.current) applyGeoFix(cached.lat, cached.lng);
-    attemptGeoNow();
+    // restart completo: sobe watch novo + fix rápido — não basta o getCurrent
+    //Position, que morre junto se o watch tiver sido morto pelo SO
+    if (geoCtl.current.restart) geoCtl.current.restart();
+    else attemptGeoNow();
   }
 
   // GPS contínuo — se perder o sinal, retenta a cada 5s PRA SEMPRE enquanto o
@@ -1190,7 +1225,31 @@ export default function Party() {
     startWatch();
     // posição única imediata — o watch pode demorar o 1º fix
     attemptGeoNow();
-    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); clearWatch(); };
+    // restart completo exposto: requestGeo (banner/botão) e a volta do
+    // background chamam isso — mata o watch velho e sobe um novo na hora
+    geoCtl.current.restart = () => {
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      clearWatch();
+      startWatch();
+      attemptGeoNow();
+    };
+    // GPS morto em silêncio: o WebView pode parar de entregar fixes sem
+    // disparar erro (app em background, economia de bateria). Se ficar >45s
+    // sem fix novo, volta o banner e tenta subir o watch de novo
+    const staleTimer = setInterval(() => {
+      if (!alive || !lastFixAt.current) return;
+      if (Date.now() - lastFixAt.current > 45000) {
+        setGeoState('pending');
+        geoCtl.current.restart?.();
+      }
+    }, 15000);
+    return () => {
+      alive = false;
+      clearInterval(staleTimer);
+      geoCtl.current.restart = null;
+      if (retryTimer) clearTimeout(retryTimer);
+      clearWatch();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1265,6 +1324,7 @@ export default function Party() {
         }
       } else {
         setAwayWarn(false);
+        geoCtl.current.restart?.();
         // voltou pro app: se o RTC morreu enquanto eu tava fora, reconecta já —
         // sem isso o viewer ficava preso no fallback de imagem parada
         const lv = liveRef.current;
@@ -1397,7 +1457,9 @@ export default function Party() {
       }
       if (wasMine && d.live_by !== user?.id) {
         stopLiveLocal();
-        flash('🎧 Sua live foi encerrada — o DJ assumiu o palco');
+        // só avisa "DJ assumiu" quando outro assumiu de verdade — live_by null
+        // é só encerramento (botão, freeze, afastamento), não troca de palco
+        if (d.live_by) flash('🎧 Sua live foi encerrada — o DJ assumiu o palco');
       }
     });
     socket.on('party:live_frame', d => {
@@ -1601,6 +1663,30 @@ export default function Party() {
   function pickPhoto(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const isVideo = file.type.startsWith('video/');
+    // vídeo vai direto como dataURL (sem re-encode) — teto de ~10MB de arquivo
+    if (isVideo && file.size > 10 * 1024 * 1024) {
+      flash('🎬 Vídeo muito grande — manda um de até ~10MB');
+      e.target.value = '';
+      return;
+    }
+    if (isVideo) {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const res = await api(`/parties/${id}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ body: reader.result, kind: 'video', ...geoFields() })
+        });
+        if (res.ok) {
+          setMessages(m => m.some(x => x.id === res.data.message.id) ? m : [...m, res.data.message]);
+          seenIds.current.add(res.data.message.id);
+        } else if (res.status === 401) openAuth();
+        else flash(res.data.error || 'Erro ao enviar vídeo');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+      return;
+    }
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = async () => {
@@ -1815,7 +1901,7 @@ export default function Party() {
       i % 2 === 1 ? <span key={i} className="mention">{part}</span> : part);
   }
 
-  const photos = visibleMessages.filter(m => m.kind === 'photo');
+  const photos = visibleMessages.filter(m => m.kind === 'photo' || m.kind === 'video');
 
   function renderPoll(m) {
     const poll = parsePoll(m);
@@ -1910,13 +1996,20 @@ export default function Party() {
       </div>
 
       {active && geoState !== 'ok' && (
-        <button className="geo-banner" onClick={requestGeo}>
-          📍 {geoState === 'denied'
-            ? 'Localização bloqueada — toca pra liberar e entrar no rolê'
-            : geoState === 'pending'
-              ? 'Localizando...'
-              : 'Ativar localização pra entrar no rolê'}
-        </button>
+        <div className="geo-banner">
+          <span>
+            📍 {geoState === 'denied'
+              ? 'Localização bloqueada — libera pra entrar no rolê'
+              : geoState === 'pending'
+                ? 'Localizando...'
+                : 'Localização perdida — reativa pra participar do chat'}
+          </span>
+          {geoState !== 'pending' && (
+            <button className="geo-banner-btn" onClick={requestGeo}>
+              {geoState === 'denied' ? '🔓 Liberar' : '📍 Ativar'}
+            </button>
+          )}
+        </div>
       )}
 
       {peopleList.length > 0 && (
@@ -2095,7 +2188,7 @@ export default function Party() {
 
       <div className="chat-tabs">
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
-        <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>🖼️ Fotos{photos.length > 0 ? ` (${photos.length})` : ''}</button>
+        <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>📸 Mídia{photos.length > 0 ? ` (${photos.length})` : ''}</button>
         {youHere && (
           <>
             <button className="flirt-tab" title="Quem te paquerou"
@@ -2112,12 +2205,21 @@ export default function Party() {
 
       {view === 'photos' ? (
         <div className="photos-grid">
-          {photos.length === 0 && <p className="empty">Nenhuma foto ainda — registra o primeiro momento 📸</p>}
+          {photos.length === 0 && <p className="empty">Nenhuma mídia ainda — registra o primeiro momento 📸</p>}
           {photos.map(m => (
-            <a key={m.id} href={m.body} target="_blank" rel="noreferrer"
-              onClick={ev => { ev.preventDefault(); openExternal(m.body); }}>
-              <img src={m.body} alt="foto do rolê" loading="lazy" />
-            </a>
+            <div key={m.id} className="media-cell">
+              <a href={m.body} target="_blank" rel="noreferrer"
+                onClick={ev => { ev.preventDefault(); openExternal(m.body); }}>
+                {m.kind === 'video'
+                  ? <video src={m.body} preload="metadata" playsInline muted />
+                  : <img src={m.body} alt="mídia do rolê" loading="lazy" />}
+                {m.kind === 'video' && <span className="media-badge">▶</span>}
+              </a>
+              <button className="media-dl" title="Baixar"
+                onClick={ev => { ev.stopPropagation(); downloadMedia(m.body, `agita-${m.id}`, flash); }}>
+                <Icon name="download" size={14} />
+              </button>
+            </div>
           ))}
         </div>
       ) : (
@@ -2271,15 +2373,23 @@ export default function Party() {
               </div>
             );
           }
-          const isPhoto = m.kind === 'photo';
+          const isMedia = m.kind === 'photo' || m.kind === 'video';
           return (
             <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
-              <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isPhoto ? 'photo' : ''}`}>
-                {!isPhoto && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
+              <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isMedia ? 'photo' : ''}`}>
+                {!isMedia && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                   {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
                 </span>}
-                {isPhoto
-                  ? <img className="msg-img" src={m.body} alt="foto do rolê" loading="lazy" />
+                {isMedia
+                  ? <>
+                      {m.kind === 'video'
+                        ? <video className="msg-img" src={m.body} controls playsInline preload="metadata" />
+                        : <img className="msg-img" src={m.body} alt="mídia do rolê" loading="lazy" />}
+                      <button className="media-dl" title="Baixar"
+                        onClick={ev => { ev.stopPropagation(); downloadMedia(m.body, `agita-${m.id}`, flash); }}>
+                        <Icon name="download" size={14} />
+                      </button>
+                    </>
                   : <>
                       {m.kind === 'reply' && m.ref_id && (() => {
                         const target = messages.find(x => x.id === m.ref_id);
@@ -2358,8 +2468,10 @@ export default function Party() {
         </form>
       )}
       {!canPost && !tooFar && (
-        <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}>
-          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Ativa a localização pra entrar no rolê'} />
+        <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}
+          onClick={geoState !== 'ok' ? requestGeo : undefined}
+          style={geoState !== 'ok' ? { cursor: 'pointer' } : undefined}>
+          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : '📍 Toca pra ativar a localização'} />
           <button type="submit" className="btn-send" disabled>➤</button>
         </form>
       )}
@@ -2398,7 +2510,7 @@ export default function Party() {
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           style={{ display: 'none' }}
           onChange={pickPhoto}
         />

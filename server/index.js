@@ -104,7 +104,9 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
   }
 });
 
-app.use(express.json({ limit: '5mb' }));
+// vídeos do chat chegam em base64 (~14MB no teto da rota) — 5mb original
+// derrubava com 413 qualquer vídeo acima de ~3,7MB
+app.use(express.json({ limit: '20mb' }));
 
 // segredo dos action buttons de confirmação (HMAC) — gerado 1x e persistido
 const PUSH_SECRET_FILE = path.join(__dirname, 'data', 'push_secret');
@@ -786,6 +788,10 @@ app.post('/api/checkin', auth, async (req, res) => {
     VALUES (?,?,?,?,datetime('now'),?)
     ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, install_id=excluded.install_id
   `).run(req.user.id, party.id, effLat, effLng, install_id || null);
+  // entrou num rolê secreto (criador ou convidado via link) → libera ele
+  // na lista de chats/mapa dessa pessoa
+  if (party.is_private)
+    db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
   if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou no rolê`);
 
   const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
@@ -1036,13 +1042,14 @@ app.post('/api/parties/:id/end', auth, (req, res) => {
   const party = requireMediator(req, res);
   if (!party) return;
   db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
+  finalizeLive(party.id); // se tinha live rolando, gera o recap dela também
   db.prepare(`
     INSERT OR IGNORE INTO snapshots (party_id, date, duration_min, peak_users, total_messages, total_photos, summary)
     SELECT p.id, date(p.live_since),
       CAST((julianday(COALESCE(p.ended_at, datetime('now'))) - julianday(p.live_since)) * 24 * 60 AS INTEGER),
       p.peak_users,
       (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id),
-      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id AND m.kind='photo'),
+      (SELECT COUNT(*) FROM messages m WHERE m.party_id = p.id AND m.kind IN ('photo','video')),
       'O mediador encerrou o rolê.'
     FROM parties p WHERE p.id = ?
   `).run(party.id);
@@ -1163,9 +1170,9 @@ app.get('/api/parties/:id/messages', auth, (req, res) => {
 
 app.post('/api/parties/:id/messages', auth, async (req, res) => {
   const { body, kind = 'text', ref_id, lat, lng } = req.body || {};
-  const allowed = ['text', 'reaction', 'photo', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
+  const allowed = ['text', 'reaction', 'photo', 'video', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
   if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
-  const maxLen = kind === 'photo' ? 4_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
+  const maxLen = kind === 'photo' ? 4_000_000 : kind === 'video' ? 14_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
   if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
@@ -1251,9 +1258,9 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   }
 
   // rate limit: 30 msgs/min pra todo mundo
-  const rateLimited = ['text', 'photo', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
+  const rateLimited = ['text', 'photo', 'video', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
   const limit = 30;
-  const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
+  const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','video','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
   if (rateLimited && recent >= limit) return res.status(429).json({ error: 'calma aí, muitas mensagens seguidas' });
 
   const finalKind = kind;
@@ -1689,6 +1696,80 @@ app.post('/api/parties/:id/rides/uncombine', auth, (req, res) => {
 });
 
 // ---------- live (1 transmissor por vez) ----------
+// histórico: amostra 1 frame a cada ~4s em disco durante a live; quando ela
+// encerra, ffmpeg costura tudo num timelapse MP4 postado no chat NA HORA —
+// na timeline fica exatamente onde a live aconteceu.
+const LIVE_DIR = path.join(__dirname, 'data', 'lives');
+const liveSampleAt = new Map(); // partyId -> ts do último frame salvo
+const LIVE_SAMPLE_MS = 4000;
+
+function sampleLiveFrame(partyId, dataUrl) {
+  const now = Date.now();
+  if (now - (liveSampleAt.get(partyId) || 0) < LIVE_SAMPLE_MS) return;
+  const m = /^data:image\/\w+;base64,(.+)$/s.exec(dataUrl || '');
+  if (!m) return;
+  liveSampleAt.set(partyId, now);
+  try {
+    const dir = path.join(LIVE_DIR, partyId);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `f_${now}.jpg`), Buffer.from(m[1], 'base64'));
+  } catch (e) { console.warn('[live] sample falhou:', e.message); }
+}
+
+// chamado quando a live morre de qualquer jeito — costura o timelapse e
+// posta como mensagem de vídeo no chat (na posição cronológica do fim)
+function finalizeLive(partyId, fallbackUid) {
+  const dir = path.join(LIVE_DIR, partyId);
+  liveSampleAt.delete(partyId);
+  let frames;
+  try { frames = fs.readdirSync(dir).filter(f => /^f_\d+\.jpg$/.test(f)).sort(); }
+  catch { return; }
+  if (frames.length < 6) { fs.rmSync(dir, { recursive: true, force: true }); return; }
+  const party = db.prepare('SELECT live_by, name FROM parties WHERE id=?').get(partyId);
+  const uid = party?.live_by || fallbackUid || null;
+  if (!uid) { fs.rmSync(dir, { recursive: true, force: true }); return; }
+  const out = path.join(dir, 'recap.mp4');
+  const who = db.prepare('SELECT display_name FROM users WHERE id=?').get(uid)?.display_name || 'Alguém';
+  execFileP('ffmpeg', [
+    '-y', '-framerate', '4', '-pattern_type', 'glob', '-i', path.join(dir, 'f_*.jpg'),
+    '-vf', 'scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2:black,fps=4',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '250k', '-movflags', '+faststart', out
+  ], { timeout: 120000 }).then(() => {
+    try {
+      const size = fs.statSync(out).size;
+      // teto ~12MB em base64 — acima disso a mensagem ficaria pesada demais
+      if (size > 0 && size * 1.4 < 14_000_000) {
+        const b64 = fs.readFileSync(out).toString('base64');
+        const mins = Math.max(1, Math.round(frames.length * LIVE_SAMPLE_MS / 60000));
+        const sys = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+          .run(partyId, uid, `🎬 Live encerrada — o recap de ~${mins}min ficou salvo aqui embaixo`);
+        const sysMsg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(sys.lastInsertRowid);
+        io.to('party:' + partyId).emit('message', sysMsg);
+        const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'video')`)
+          .run(partyId, uid, 'data:video/mp4;base64,' + b64);
+        const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+        io.to('party:' + partyId).emit('message', msg);
+        console.log(`[live] recap postado p/ ${partyId} (${frames.length} frames, ${(size/1048576).toFixed(1)}MB)`);
+      } else {
+        console.warn(`[live] recap grande demais (${(size/1048576).toFixed(1)}MB) — descartado p/ ${partyId}`);
+      }
+    } catch (e) { console.warn('[live] recap post falhou:', e.message); }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }).catch(e => {
+    console.warn('[live] ffmpeg recap falhou:', e.message);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+}
+
+// faxina de lives órfãs (rolê apagado/servidor reiniciado no meio)
+try {
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  for (const d of fs.readdirSync(LIVE_DIR)) {
+    const p = path.join(LIVE_DIR, d);
+    try { if (fs.statSync(p).mtimeMs < cutoff) fs.rmSync(p, { recursive: true, force: true }); } catch {}
+  }
+} catch {}
+
 app.post('/api/parties/:id/live/start', auth, (req, res) => {
   const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
@@ -1705,6 +1786,7 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
     return res.status(409).json({ error: 'Já tem alguém ao vivo', live_by: party.live_by });
   // DJ entrando ao vivo derruba qualquer transmissão rolando — o outro recebe push
   const displacedId = hadLive ? party.live_by : null;
+  if (displacedId) finalizeLive(party.id, displacedId); // live_by ainda é do deslocado aqui
   const displacedName = displacedId
     ? (db.prepare('SELECT display_name FROM users WHERE id=?').get(displacedId)?.display_name || 'a outra transmissão')
     : null;
@@ -1753,6 +1835,7 @@ app.post('/api/parties/:id/live/stop', auth, (req, res) => {
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
   db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
   liveFrameRun.delete(party.id);
+  finalizeLive(party.id, req.user.id);
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do ao vivo`);
   const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
@@ -1772,6 +1855,7 @@ const FROZEN_MS = 12000;
 function killFrozenLive(party, userId) {
   liveFrameRun.delete(party.id);
   db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  finalizeLive(party.id, userId);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
   const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, userId, '📡 Live encerrada — a imagem congelou (app saiu do ar ou câmera travou)');
@@ -1798,6 +1882,7 @@ app.post('/api/parties/:id/live/frame', auth, (req, res) => {
     if (pfull && !isHere(req.user.id, pfull)) {
       db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
       liveFrameRun.delete(party.id);
+      finalizeLive(party.id, req.user.id);
       io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
       return res.status(403).json({ error: '📍 Você se afastou — live encerrada', presence: true });
     }
@@ -1813,6 +1898,7 @@ app.post('/api/parties/:id/live/frame', auth, (req, res) => {
     liveFrameRun.set(party.id, { data, since: Date.now() });
   }
   db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
+  sampleLiveFrame(party.id, data);
   io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
   res.json({ ok: true });
 });
@@ -1989,19 +2075,22 @@ app.post('/api/admin/premium', (req, res) => {
 });
 
 app.get('/api/archive', auth, (req, res) => {
+  if (!req.user.is_premium)
+    return res.status(403).json({ error: 'O histórico de rolês é premium', premium: true });
   const parties = db.prepare(`
     SELECT p.*, s.duration_min, s.peak_users AS snap_peak, s.total_messages
     FROM parties p LEFT JOIN snapshots s ON s.party_id = p.id
     WHERE p.status IN ('ENDED','ARCHIVED')
-      AND (EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
+      AND (p.mediator_id = ? OR p.created_by = ?
+        OR EXISTS (SELECT 1 FROM checkins c WHERE c.party_id = p.id AND c.user_id = ?)
         OR EXISTS (SELECT 1 FROM messages m WHERE m.party_id = p.id AND m.user_id = ?))
     ORDER BY p.ended_at DESC LIMIT 50
-  `).all(req.user.id, req.user.id);
+  `).all(req.user.id, req.user.id, req.user.id, req.user.id);
   // estatísticas da noite: todo mundo que participou vê
   {
     const msgStats = db.prepare(`
       SELECT COUNT(*) msgs,
-        SUM(CASE WHEN kind='photo' THEN 1 ELSE 0 END) photos,
+        SUM(CASE WHEN kind IN ('photo','video') THEN 1 ELSE 0 END) photos,
         (SELECT CAST(strftime('%H', created_at, '-3 hours') AS INTEGER) h FROM messages
           WHERE party_id=? GROUP BY h ORDER BY COUNT(*) DESC LIMIT 1) peak_hour
       FROM messages WHERE party_id=?

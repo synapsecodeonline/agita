@@ -1,17 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App.jsx';
 import { api } from '../api.js';
 
 const FEATURES = [
   ['🔒', 'Rolê secreto', 'Cria rolês invisíveis no mapa — só entra quem tem o link'],
-  ['🛻', 'Carona', 'Oferece ou pede carona dentro do rolê'],
-  ['😘', 'Quem te paquerou', 'Veja quem te cantou no rolê e devolva a cantada'],
+  ['🕰️', 'Encerradas', 'Reviva cada rolê: quem foi, duração, fotos e estatísticas da noite'],
+  ['🛻', 'Carona', 'Pede ou oferece carona dentro do rolê e combina a corrida na hora'],
+  ['😘', 'Quem te paquerou', 'Descubra quem te cantou e mande a cantada com nome — free só vê a contagem'],
 ];
 
 export default function Premium() {
   const { user, setUser, openAuth } = useAuth();
-  const navigate = useNavigate();
   const isPremium = !!user?.is_premium;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [loading, setLoading] = useState(false);
@@ -32,11 +31,13 @@ export default function Premium() {
       if (me.ok && me.data.user?.is_premium) {
         setUser(me.data.user); clearInterval(t);
         setNote('✅ Premium ativo — valeu por agitar!');
-        // volta pra tela de onde veio (chat, mapa…) em vez de ficar preso no Premium.
+        // volta pra tela de onde veio (chat, mapa…) com reload completo —
+        // premium muda o contexto inteiro (features destravam, badges 💎).
         // localStorage: sessionStorage zera quando o Android recria o WebView no checkout
         try {
           const back = localStorage.getItem('agita_premium_from') || localStorage.getItem('agita_last_path');
-          if (back) { localStorage.removeItem('agita_premium_from'); setTimeout(() => navigate(back), 1500); }
+          if (back) { localStorage.removeItem('agita_premium_from'); setTimeout(() => window.location.assign(back), 1500); }
+          else setTimeout(() => window.location.reload(), 1500);
         } catch {}
       } else if (++n > 12) {
         clearInterval(t);

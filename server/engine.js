@@ -39,18 +39,19 @@ const q = {
   `),
 };
 
-// mediador dinâmico: primeiro usuário LOGADO (não-anônimo) com presença ativa.
-// Se não sobrar nenhum, configs do mediador caem e o chat fica limitado.
+// mediador dinâmico: primeiro usuário com presença ativa — logado tem
+// prioridade, mas se o rolê todo for anônimo, um anônimo assume o 👑
+// (senão o chat ficava limitado pra sempre).
 export function refreshMediator(partyId, io) {
   const party = db.prepare('SELECT id, status, mediator_id, chat_locked FROM parties WHERE id = ?').get(partyId);
   if (!party || party.status === 'ENDED' || party.status === 'ARCHIVED') return;
-  // quem chegar primeiro e ficar logado leva o 👑
+  // quem chegar primeiro e ficar presente leva o 👑; logado ganha de anônimo
   const med = db.prepare(`
     SELECT u.id, u.display_name, u.avatar FROM checkins c
     JOIN users u ON u.id = c.user_id
-    WHERE c.party_id = ? AND u.is_anon = 0
+    WHERE c.party_id = ?
       AND c.last_seen > datetime('now', '-45 minutes')
-    ORDER BY c.id LIMIT 1
+    ORDER BY u.is_anon, c.id LIMIT 1
   `).get(partyId);
   const newMed = med?.id || null;
   if (newMed === party.mediator_id) return;

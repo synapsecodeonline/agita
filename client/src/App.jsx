@@ -185,30 +185,17 @@ export default function App() {
     if (me.ok) {
       setUser(me.data.user);
       setShowAuth(false);
-      // volta pra tela onde o login começou (path + query) — o redirect web
-      // já cai em `next`, mas popup/app não navegam; isto garante o retorno
+      // volta pra tela onde o login começou (path + query) e RECARREGA a
+      // página — token já tá no localStorage, o reload abre logado e
+      // re-renderiza tudo (chat, premium, permissões) do zero
+      let dest = window.location.pathname + window.location.search;
       try {
         const from = sessionStorage.getItem('agita_login_from');
         sessionStorage.removeItem('agita_login_from');
-        if (from && from.startsWith('/') && !from.startsWith('//')) {
-          const here = window.location.pathname + window.location.search;
-          if (here !== from) navigate(from, { replace: true });
-        }
+        if (from && from.startsWith('/') && !from.startsWith('//')) dest = from;
       } catch {}
       loginGrace.current = Date.now() + 10000;
-      const msg = '✅ Login feito — curtindo o rolê!';
-      // APK: notificação na barra; navegador: toast dentro do app
-      if (window.Capacitor?.isNativePlatform?.()) {
-        import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
-          LocalNotifications.schedule({ notifications: [{
-            id: (Date.now() + Math.floor(Math.random() * 1000)) % 2147483647,
-            title: 'Agita', body: msg, channelId: 'agita', smallIcon: 'ic_notification'
-          }] })
-        ).catch(() => {});
-      } else {
-        setLoginToast(msg);
-        setTimeout(() => setLoginToast(''), 4000);
-      }
+      window.location.assign(dest);
     }
   };
 

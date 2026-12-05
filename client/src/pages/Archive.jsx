@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 
 const TYPE_EMOJI_FALLBACK = { bar: '🍻', show: '🎤', festa: '🎉', beach: '🏖️', silent: '🤫' };
 
 export default function Archive() {
+  const navigate = useNavigate();
   const [parties, setParties] = useState(null);
   const [premium, setPremium] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [types, setTypes] = useState({});
 
+  const openPremium = () => {
+    try { localStorage.setItem('agita_premium_from', '/arquivo'); } catch {}
+    navigate('/premium');
+  };
+
   useEffect(() => {
-    api('/archive').then(d => {
-      setParties(d.parties || []);
-      setPremium(!!d.premium);
+    api('/archive').then(r => {
+      if (r.status === 403 || (!r.ok && r.data?.premium)) { setLocked(true); setParties([]); return; }
+      setLocked(false);
+      setParties(r.data?.parties || []);
+      setPremium(!!r.data?.premium);
     }).catch(() => setParties([]));
-    api('/config').then(c => setTypes(c.partyTypes || {})).catch(() => {});
+    api('/config').then(r => setTypes(r.data?.partyTypes || {})).catch(() => {});
   }, []);
 
   const fmtDate = ts => ts ? new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : '';
@@ -25,7 +35,13 @@ export default function Archive() {
       <h2 className="page-title">Encerradas</h2>
       <p className="muted archive-sub">Rolês que já aconteceram — o histórico da galera.</p>
 
-      {parties === null ? <p className="muted center">carregando…</p> :
+      {locked ? (
+        <div className="empty archive-empty">
+          <div className="empty-emoji">🔒</div>
+          <div><b>Histórico de rolês é Premium</b><br />Reviva as melhores noites — quem participou, duração, fotos e muito mais.</div>
+          <button className="btn-primary" style={{ marginTop: 14 }} onClick={openPremium}>⭐ Conhecer o Premium</button>
+        </div>
+      ) : parties === null ? <p className="muted center">carregando…</p> :
         parties.length === 0 ? (
           <div className="empty archive-empty">
             <div className="empty-emoji">🕰️</div>
@@ -37,7 +53,8 @@ export default function Archive() {
               const s = p.stats || {};
               const people = s.people || s.peak || 0;
               return (
-                <article key={p.id} className={`archive-card${p.cover ? ' has-cover' : ''}`}>
+                <article key={p.id} className={`archive-card${p.cover ? ' has-cover' : ''}`}
+                  onClick={() => navigate('/festa/' + p.id)} style={{ cursor: 'pointer' }}>
                   {p.cover && <div className="archive-cover" style={{ backgroundImage: `url(${p.cover})` }} />}
                   <div className="archive-head">
                     <span className="archive-emoji">{typeIcon(p.party_type)}</span>

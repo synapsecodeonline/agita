@@ -109,7 +109,9 @@ export default function AuthModal({ onClose }) {
     try { sessionStorage.setItem('agita_quiet_join', '1'); } catch {} // o anon novo não anuncia "chegou" — só vale o "saiu da conta"
     const anon = await ensureAuth();
     if (anon) setUser(anon);
-    onClose();
+    // status mudou (conta → anônimo): recarrega a página pra atualizar o
+    // contexto inteiro — nome, permissões, features visíveis
+    window.location.reload();
   }
 
   async function saveProfile(e) {
@@ -126,7 +128,9 @@ export default function AuthModal({ onClose }) {
     if (res.ok) {
       setUser(res.data.user);
       setSaved(true);
-      setTimeout(onClose, 800);
+      // perfil mudou (nome/avatar/cor): recarrega pra propagar o novo visual
+      // em chat, lista, mapa — igual ao fluxo de login
+      setTimeout(() => window.location.reload(), 700);
     } else setError(res.data.error || 'Erro');
   }
 
@@ -178,7 +182,7 @@ export default function AuthModal({ onClose }) {
           <div className="social-login">
             {user && !isAnon ? (
               <>
-                <p className="hint">Você tá logado{user?.display_name ? ` como ${user.display_name}` : ''} ✅</p>
+                <p className="hint">Você tá logado{user?.display_name ? ` como ${user.display_name}` : ''} ✅{user?.username ? ` — ${user.username}` : ''}</p>
                 <button type="button" className="btn-secondary big" onClick={logout}>
                   🚪 Sair da conta
                 </button>

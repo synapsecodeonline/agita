@@ -15,6 +15,9 @@ backups/
 *.db-wal
 *.db-shm
 
+# frames/recaps de lives gerados em runtime (server/data/lives/)
+server/data/lives/
+
 # IDE e lixo do Windows
 .idea/
 *:Zone.Identifier

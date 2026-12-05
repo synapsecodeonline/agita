@@ -42,11 +42,11 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 3. **Termômetro**: rótulo da festa por status — Aquecendo → AO VIVO → **NO TALO** (LIVE com ≥10 pessoas) → Esfriando → Encerrado/Arquivado
 4. **Tipos de rolê**: cada festa tem um tipo (🎉 Rolêzinho, 🌙 After, 🌳 Open Air, 🎆 Rave/Festival, 🎛️ Estúdio) com rótulo, ícone e descrição vindos de `/api/config` (`PARTY_TYPES` em `server/utils.js`) — o seletor na Home mostra cards com scroll (swipe/drag/rodinha) e fade nas bordas
 5. **Push**: festa LIVE dispara push pra todos inscritos — FCM nativo no APK + preview de mensagem em todo push de texto + notificação quando alguém chega a 100m de você + **@menção** notifica quem foi marcado
-6. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre — o mapa mostra **todas** as festas ativas do mundo, não só as num raio fixo. Tem **@menção** estilo WhatsApp (digita @, escolhe a pessoa, nome fica destacado e ela é notificada), reações (picker embaixo da mensagem), responder, fixar, enquetes, ponto de encontro, ETA, paquera e voz
-7. **Live de vídeo**: um participante transmite a câmera **em vertical 9:16** (preview do transmissor e viewers veem o mesmo recorte — JPEG fallback já sai cropado 360×640); viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback. Anti-freeze em 3 camadas: **foreground service** no APK segura câmera+WebView em background, **watchdogs** no viewer detectam track morta/`<video>` pausado e reconectam sozinhos, e o **servidor** derruba a live se chegar frame idêntico por >12s (imagem congelada). Sair do app durante live **de outra pessoa** dispara notificação "AO VIVO no rolê"; quem tá transmitindo e sai recebe aviso "sua imagem pode congelar"
+6. **Chat**: Socket.IO por sala de festa, mensagens persistem no SQLite pra sempre — o mapa mostra **todas** as festas ativas do mundo, não só as num raio fixo. Tem **@menção** estilo WhatsApp (digita @, escolhe a pessoa, nome fica destacado e ela é notificada), reações (picker embaixo da mensagem), responder, fixar, enquetes, ponto de encontro, ETA, paquera, voz e **vídeo** (até ~10MB — aba "Mídia" junta foto+vídeo, com botão de download direto pro celular). Quando o GPS morre em silêncio (sem fix >45s), o app detecta e reinicia o watch sozinho
+7. **Live de vídeo**: um participante transmite a câmera **em vertical 9:16** (preview do transmissor e viewers veem o mesmo recorte — JPEG fallback já sai cropado 360×640); viewers assistem via WebRTC P2P (~30fps, com som — tocar 🔊 pra desmutar) ou JPEG fallback. Anti-freeze em 3 camadas: **foreground service** no APK segura câmera+WebView em background, **watchdogs** no viewer detectam track morta/`<video>` pausado e reconectam sozinhos, e o **servidor** derruba a live se chegar frame idêntico por >12s (imagem congelada). Ao encerrar (stop, freeze, festa acabada ou DJ assumindo), o servidor costura os frames amostrados a cada ~4s num **timelapse MP4** postado no chat — o recap fica na timeline onde a live aconteceu. Sair do app durante live **de outra pessoa** dispara notificação "AO VIVO no rolê"; quem tá transmitindo e sai recebe aviso "sua imagem pode congelar"
 8. **DJ do rolê**: o mediador marca um participante como DJ (botão no card da pessoa, só contas logadas) — badge com ícone de fones no nome, card fixo no topo do chat com **link de divulgação** (Spotify/YouTube/etc, clicável). Um DJ por vez; live do DJ **derruba** qualquer transmissão rolando (o outro recebe push) e todo mundo é avisado "🎧 Live do DJ"
 9. **Presença**: cada chip do painel mostra distância real e borda por proximidade (verde=na festa, amarela=perto, vermelha=longe). Posição compartilhada Home→chat via cache (`geo.js`) — entrar no chat não "busca localização" de novo; dentro do chat o GPS roda em watch contínuo com retentativa a cada 5s até conseguir fix de novo
-10. **Arquivo**: "Encerradas" lista só rolês encerrados onde você tem **check-in ou mensagem** — quem só conversou sem fazer check-in também aparece
+10. **Arquivo**: "Encerradas" lista rolês encerrados onde você tem **check-in ou mensagem** — **recurso Premium** (free vê a tela de bloqueio com CTA); cards abrem a festa e mostram estatísticas da noite. Mediador do rolê pode ser **anônimo** se o rolê todo for anônimo (antes o chat ficava limitado sem ninguém logado)
 11. **Snapshot**: festa encerrada gera resumo automático e vai pro **Arquivo**
 
 ## Testar no celular
@@ -134,7 +134,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 ## Premium / Festa secreta
 
-- **Festa secreta** (🔒): invisível no mapa e na lista — só entra quem tiver o link. Requer `is_premium`.
+- **Festa secreta** (🔒): invisível no mapa e na lista pra quem não tem acesso — só entra quem tiver o link (check-in libera o acesso). Aparece com cadeado 🔒 pra quem já entrou. Requer `is_premium`.
 - **Assinatura Stripe** (R$ 9,90/mês): botão "Assinar" → Stripe Checkout → webhook ativa `is_premium` na hora; "Gerenciar assinatura" abre o portal pra cancelar/trocar cartão. Em `.env`: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` (modo teste atualmente — trocar p/ `sk_live_`/`whsec_` em produção). Webhook: `/api/stripe/webhook`.
 - Premium manual continua: defina `ADMIN_TOKEN` no `.env` e chame:
 
@@ -144,16 +144,16 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 | Recurso | 🎭 Anônimo | ✅ Conta free | 💎 Premium |
 |---|---|---|---|
-| Ler festas, mapa, arquivo | ✔ | ✔ | ✔ |
+| Ler festas, mapa | ✔ | ✔ | ✔ |
 | Chat texto, reações, responder | ✔ | ✔ | ✔ |
 | Ver contador de paquera 😘 | ✔ | ✔ | ✔ |
-| Foto, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ | ✔ |
+| Foto, vídeo, mensagem de voz, enquete, ponto de encontro | ✖ | ✔ | ✔ |
 | Check-in, "tô aqui", embora, ETA, votar estilo, enquetes (votar) | ✔ | ✔ | ✔ |
 | Mandar paquera 😘, oferecer carona 🚗 | ✖ | ✔ | ✔ |
 | Ver quem paquerou + responder, pedir carona 🙋 | ✖ | ✖ | ✔ |
 | Criar enquete, definir capa | ✖ | ✔ | ✔ |
 | Live de vídeo (transmitir/assistir) | ✔ | ✔ | ✔ |
-| Festa secreta 🔒, estatísticas da noite | ✖ | ✖ | ✔ |
+| Festa secreta 🔒, estatísticas da noite, arquivo de rolês encerrados | ✖ | ✖ | ✔ |
 
 > Fluxo "Baixar APK": o anon do navegador **morre na hora** do clique e o app
 > cria participante novo — sem merge.
