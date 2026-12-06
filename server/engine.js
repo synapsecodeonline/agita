@@ -107,10 +107,11 @@ export function tick(io) {
       : Infinity;
 
     if (p.status === 'CANDIDATE' || p.status === 'COOLING') {
-      const threshold = weight >= 0.5 ? MIN_USERS_LIVE : MIN_USERS_LIVE + 2;
-      const sustained = ageMin >= MIN_AGE_MIN || p.status === 'COOLING';
+      // promoção instantânea: basta 1 pessoa com presença — as regras de
+      // massa crítica (MIN_USERS_LIVE), idade mínima (MIN_AGE_MIN) e peso
+      // do horário foram removidas a pedido (fase de testes do app)
       const effectiveUsers = Math.max(0, activeUsers - (p.flag_count || 0));
-      if (effectiveUsers >= threshold && weight >= 0.1 && sustained) {
+      if (effectiveUsers >= 1) {
         q.promote.run(Math.min(100, Math.round(activeUsers * 20 * weight)), p.id);
         transitions.push({ party: p, from: p.status, to: 'LIVE', people: activeUsers });
         p.status = 'LIVE';
