@@ -2063,7 +2063,15 @@ export default function Party() {
                 ? 'Localizando...'
                 : 'Localização perdida — reativa pra participar do chat'}
           </span>
-          <button className="geo-banner-btn" onClick={requestGeo}>
+          <button className="geo-banner-btn" onClick={() => {
+            // iOS Safari não reabre o prompt depois de negado — só ajustes do site
+            const iosWeb = !window.Capacitor?.isNativePlatform?.() && /iphone|ipad|ipod/i.test(navigator.userAgent);
+            if (geoState === 'denied' && iosWeb) {
+              flash('No Safari: toca em "aA" na barra do site → Ajustes do Site → Localização → Perguntar');
+              return;
+            }
+            requestGeo();
+          }}>
             {geoState === 'denied' ? '🔓 Liberar' : geoState === 'pending' ? '📍 Tentar de novo' : '📍 Ativar'}
           </button>
         </div>
@@ -2526,7 +2534,15 @@ export default function Party() {
       )}
       {!canPost && !tooFar && (
         <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}
-          onClick={() => { requestGeo(); const p = posRef.current; if (p) loadParty(p.lat, p.lng); }}
+          onClick={() => {
+            const iosWeb = !window.Capacitor?.isNativePlatform?.() && /iphone|ipad|ipod/i.test(navigator.userAgent);
+            if (geoState === 'denied' && iosWeb) {
+              flash('No Safari: toca em "aA" na barra do site → Ajustes do Site → Localização → Perguntar');
+              return;
+            }
+            requestGeo();
+            const p = posRef.current; if (p) loadParty(p.lat, p.lng);
+          }}
           style={{ cursor: 'pointer' }}>
           <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : geoState !== 'ok' ? '📍 Toca pra ativar a localização' : '⏳ Confirmando presença no rolê...'} />
           <button type="submit" className="btn-send" disabled>➤</button>
