@@ -45,11 +45,82 @@ async function voiceToMp4(dataUrl) {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
 
-app.use(cors());
+// CORS: só origens conhecidas — o app é servido no mesmo domínio (PUBLIC_URL),
+// mais dev local e webviews do Capacitor. Request sem Origin (app nativo,
+// curl, server-to-server) passa; browser de site aleatório é bloqueado.
+const allowedOrigins = new Set([
+  'http://localhost:5173', 'http://localhost:3100',
+  'http://127.0.0.1:5173', 'http://127.0.0.1:3100',
+  'capacitor://localhost', 'ionic://localhost',
+]);
+try { if (process.env.PUBLIC_URL) allowedOrigins.add(new URL(process.env.PUBLIC_URL).origin); } catch {}
+const corsOrigin = (origin, cb) => cb(null, !origin || allowedOrigins.has(origin));
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: corsOrigin } });
+
+app.use(cors({ origin: corsOrigin }));
+
+// headers de segurança em TODA resposta (app, site e API)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self),microphone=(self),geolocation=(self)');
+  // login social abre popup — same-origin puro quebraria o fluxo
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://appleid.cdn-apple.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; '));
+  next();
+});
+
+// rate limit por IP+rota em memória — protege auth, check-in e endpoints quentes
+const buckets = new Map(); // key -> [timestamps]
+setInterval(() => {
+  const t = Date.now();
+  for (const [k, v] of buckets) {
+    const f = v.filter(x => t - x < 120000);
+    if (f.length) buckets.set(k, f); else buckets.delete(k);
+  }
+}, 60000).unref();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const key = req.ip + '|' + req.baseUrl + req.path;
+    const now = Date.now();
+    const arr = (buckets.get(key) || []).filter(t => now - t < windowMs);
+    if (arr.length >= max) {
+      res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
+      return res.status(429).json({ error: 'muitas requisições — aguenta um pouco' });
+    }
+    arr.push(now);
+    buckets.set(key, arr);
+    next();
+  };
+}
+// rede de segurança global: nenhum IP passa de 900 req/min na API inteira
+app.use('/api', rateLimit(900, 60000));
+// limites por prefixo de rota
+app.use('/api/auth', rateLimit(40, 60000));       // login/register/social/anon
+app.use('/api/checkin', rateLimit(30, 60000));
+app.use('/api/stripe', rateLimit(30, 60000));     // webhook do Stripe é esparso
+app.use('/api/push', rateLimit(60, 60000));
+app.use('/api/geo-log', rateLimit(300, 60000));   // telemetria dispara a cada fix de GPS
+app.use('/api/referral', rateLimit(30, 60000));
 
 // ---------- Stripe: webhook precisa do body CRU (assinatura) — antes do express.json ----------
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
@@ -1939,7 +2010,9 @@ function killFrozenLive(party, userId) {
   io.to('party:' + party.id).emit('message', msg);
 }
 
-app.post('/api/parties/:id/live/frame', auth, (req, res) => {
+// frames de live: legítimo chega a ~2/s (fallback JPEG) — 400/min cobre burst
+// de reconexão sem deixar flood aberto
+app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), (req, res) => {
   const { data } = req.body || {};
   const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
@@ -2138,9 +2211,12 @@ app.post('/api/billing/portal', auth, async (req, res) => {
 
 // ---------- admin (premium manual) ----------
 app.post('/api/admin/premium', (req, res) => {
-  const token = req.headers['x-admin-token'];
-  if (!process.env.ADMIN_TOKEN || token !== process.env.ADMIN_TOKEN)
-    return res.status(403).json({ error: 'admin token inválido' });
+  const token = String(req.headers['x-admin-token'] || '');
+  const expected = String(process.env.ADMIN_TOKEN || '');
+  // timingSafeEqual evita timing attack na comparação do token
+  const ok = expected.length > 0 && token.length === expected.length
+    && createHmac('sha256', 'cmp').update(token).digest().equals(createHmac('sha256', 'cmp').update(expected).digest());
+  if (!ok) return res.status(403).json({ error: 'admin token inválido' });
   const { username, user_id, premium } = req.body || {};
   const user = user_id
     ? db.prepare('SELECT id FROM users WHERE id = ?').get(user_id)
