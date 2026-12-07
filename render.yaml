@@ -34,6 +34,8 @@ services:
         sync: false
       - key: LITESTREAM_ENDPOINT
         sync: false
+      - key: LITESTREAM_REGION
+        value: sa-east-1
       - key: LITESTREAM_ACCESS_KEY_ID
         sync: false
       - key: LITESTREAM_SECRET_ACCESS_KEY

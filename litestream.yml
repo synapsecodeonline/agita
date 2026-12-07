@@ -1,12 +1,13 @@
-# Litestream — replica o SQLite pro Backblaze B2 (S3-compatible, 10GB grátis,
-# sem cartão). Usado no Render (disco efêmero): a cada restart/deploy o
-# entrypoint restaura o último snapshot antes de subir o app.
+# Litestream — replica o SQLite pro Supabase Storage (S3-compatible,
+# grátis, sem cartão). Usado no Render (disco efêmero): a cada restart/deploy
+# o entrypoint restaura o último snapshot antes de subir o app.
 #
 # Env vars necessárias:
-#   LITESTREAM_BUCKET             nome do bucket B2
-#   LITESTREAM_ENDPOINT           ex: s3.us-west-004.backblazeb2.com
-#   LITESTREAM_ACCESS_KEY_ID      B2 application keyID
-#   LITESTREAM_SECRET_ACCESS_KEY  B2 applicationKey
+#   LITESTREAM_BUCKET             nome do bucket no Supabase Storage
+#   LITESTREAM_ENDPOINT           <project-ref>.supabase.co/storage/v1/s3
+#   LITESTREAM_REGION             região do projeto (ex: sa-east-1)
+#   LITESTREAM_ACCESS_KEY_ID      Supabase S3 access key
+#   LITESTREAM_SECRET_ACCESS_KEY  Supabase S3 secret key
 
 dbs:
   - path: /app/server/data/agita.db
@@ -15,5 +16,6 @@ dbs:
       bucket: ${LITESTREAM_BUCKET}
       path: agita
       endpoint: ${LITESTREAM_ENDPOINT}
+      region: ${LITESTREAM_REGION}
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
