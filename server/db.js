@@ -12,6 +12,9 @@ if (!process.env.TURSO_DATABASE_URL) fs.mkdirSync(path.dirname(dbFile), { recurs
 // painéis de env às vezes salvam o token colado com quebras de linha ou
 // aspas — extrai só o JWT (eyJ...payload...sig) de qualquer sujeira em volta
 const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
+if (process.env.TURSO_DATABASE_URL) {
+  console.log(`🗄️  Turso: ${process.env.TURSO_DATABASE_URL} | token ${tursoToken ? tursoToken.length + ' chars ...' + tursoToken.slice(-6) : 'AUSENTE/INVÁLIDO'}`);
+}
 const client = createClient({
   url: process.env.TURSO_DATABASE_URL || `file:${dbFile}`,
   authToken: tursoToken || undefined,
