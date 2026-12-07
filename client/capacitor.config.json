@@ -3,7 +3,7 @@
   "appName": "Agita",
   "webDir": "dist",
   "server": {
-    "url": "https://slicer-rebel-catering.ngrok-free.dev/app",
+    "url": "https://agita.onrender.com/app",
     "cleartext": false
   },
   "android": {

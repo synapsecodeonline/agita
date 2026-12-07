@@ -42,7 +42,7 @@ function micErrorMsg(e) {
   if (n === 'NotAllowedError' || n === 'SecurityError' || e?.message === 'mic_denied')
     return '🎤 Microfone bloqueado — no Chrome clica no ícone de ajustes/cadeado na barra de endereço → Permissões → Microfone → Permitir, e tenta de novo';
   if (e?.message === 'mic_insecure')
-    return '🎤 Microfone só funciona em site seguro — abre pelo link https:// (ngrok) ou localhost';
+    return '🎤 Microfone só funciona em site seguro — abre pelo link https:// do app ou localhost';
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return '🎤 Nenhum microfone encontrado';
   if (e?.message === 'mic_unsupported') return '🎤 Esse navegador não libera microfone';
   if (n === 'NotReadableError') return '🎤 Microfone ocupado por outro app — fecha o que estiver usando';
