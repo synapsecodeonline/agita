@@ -1,14 +1,49 @@
-import Database from 'better-sqlite3';
+import { createClient } from '@libsql/client';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const db = new Database(process.env.DB_PATH || path.join(__dirname, 'agita.db'));
 
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// TURSO_DATABASE_URL/TURSO_AUTH_TOKEN → Turso Cloud (Render).
+// Sem elas → arquivo SQLite local (docker-compose/dev), mesmo driver.
+const dbFile = process.env.DB_PATH || path.join(__dirname, 'agita.db');
+if (!process.env.TURSO_DATABASE_URL) fs.mkdirSync(path.dirname(dbFile), { recursive: true });
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL || `file:${dbFile}`,
+  authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+});
 
-db.exec(`
+// normaliza args pro formato do libsql (null/number/string/Uint8Array/bigint)
+const normArgs = (args) => args.map(a =>
+  a === undefined ? null :
+  typeof a === 'boolean' ? (a ? 1 : 0) :
+  a);
+
+const exec = async (sql, args = []) => {
+  const r = await client.execute({ sql, args: normArgs(args) });
+  return {
+    rows: r.rows,
+    rowsAffected: r.rowsAffected,
+    lastInsertRowid: r.lastInsertRowid == null ? r.lastInsertRowid : Number(r.lastInsertRowid),
+  };
+};
+
+// wrapper com a mesma cara do better-sqlite3, mas async
+const db = {
+  prepare(sql) {
+    return {
+      get: (...args) => exec(sql, args).then(r => r.rows[0]),
+      all: (...args) => exec(sql, args).then(r => r.rows),
+      run: (...args) => exec(sql, args).then(r => ({ changes: r.rowsAffected, lastInsertRowid: r.lastInsertRowid })),
+    };
+  },
+  exec: (sql) => client.executeMultiple(sql),
+  pragma: (p) => client.execute(`PRAGMA ${p}`),
+  _client: client,
+};
+
+await db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   username TEXT UNIQUE,
@@ -175,61 +210,63 @@ CREATE TABLE IF NOT EXISTS referrals (
 );
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
 `);
+await db.pragma('foreign_keys = ON');
+
 // indicações endurecidas: qualificação exige ATIVIDADE (1º check-in) e
 // install_id deduplica aparelho — login sozinho não conta mais
-const refCols = db.prepare('PRAGMA table_info(referrals)').all().map(c => c.name);
+const refCols = (await db.prepare('PRAGMA table_info(referrals)').all()).map(c => c.name);
 if (!refCols.includes('qualified_at')) {
-  db.exec('ALTER TABLE referrals ADD COLUMN qualified_at TEXT');
-  db.exec('ALTER TABLE referrals ADD COLUMN install_id TEXT');
+  await db.exec('ALTER TABLE referrals ADD COLUMN qualified_at TEXT');
+  await db.exec('ALTER TABLE referrals ADD COLUMN install_id TEXT');
   // legado: indicações antigas já contavam no login — preserva o status
-  db.exec("UPDATE referrals SET qualified_at=created_at WHERE qualified_at IS NULL");
+  await db.exec("UPDATE referrals SET qualified_at=created_at WHERE qualified_at IS NULL");
 }
 
 // ---------- migrações leves ----------
-const msgCols = db.prepare('PRAGMA table_info(messages)').all().map(c => c.name);
-if (!msgCols.includes('ref_id')) db.exec('ALTER TABLE messages ADD COLUMN ref_id INTEGER');
-if (!msgCols.includes('from_far')) db.exec('ALTER TABLE messages ADD COLUMN from_far INTEGER NOT NULL DEFAULT 0');
+const msgCols = (await db.prepare('PRAGMA table_info(messages)').all()).map(c => c.name);
+if (!msgCols.includes('ref_id')) await db.exec('ALTER TABLE messages ADD COLUMN ref_id INTEGER');
+if (!msgCols.includes('from_far')) await db.exec('ALTER TABLE messages ADD COLUMN from_far INTEGER NOT NULL DEFAULT 0');
 
-const partyCols = db.prepare('PRAGMA table_info(parties)').all().map(c => c.name);
-if (!partyCols.includes('flag_count')) db.exec('ALTER TABLE parties ADD COLUMN flag_count INTEGER NOT NULL DEFAULT 0');
-if (!partyCols.includes('cover')) db.exec('ALTER TABLE parties ADD COLUMN cover TEXT');
-if (!partyCols.includes('style_votes')) db.exec("ALTER TABLE parties ADD COLUMN style_votes TEXT NOT NULL DEFAULT '{}'");
-if (!partyCols.includes('now_playing')) db.exec('ALTER TABLE parties ADD COLUMN now_playing TEXT');
-if (!partyCols.includes('is_private')) db.exec('ALTER TABLE parties ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0');
-if (!partyCols.includes('pinned_message_id')) db.exec('ALTER TABLE parties ADD COLUMN pinned_message_id INTEGER');
-if (!partyCols.includes('mediator_id')) db.exec('ALTER TABLE parties ADD COLUMN mediator_id TEXT');
-if (!partyCols.includes('chat_locked')) db.exec('ALTER TABLE parties ADD COLUMN chat_locked INTEGER NOT NULL DEFAULT 0');
-if (!partyCols.includes('live_by')) db.exec('ALTER TABLE parties ADD COLUMN live_by TEXT');
-if (!partyCols.includes('live_started')) db.exec('ALTER TABLE parties ADD COLUMN live_started TEXT');
-if (!partyCols.includes('live_frame')) db.exec('ALTER TABLE parties ADD COLUMN live_frame TEXT');
-if (!partyCols.includes('party_type')) db.exec("ALTER TABLE parties ADD COLUMN party_type TEXT NOT NULL DEFAULT 'festinha'");
-if (!partyCols.includes('dj_user_id')) db.exec('ALTER TABLE parties ADD COLUMN dj_user_id TEXT');
-if (!partyCols.includes('dj_link')) db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
-if (!partyCols.includes('banned_words')) db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
+const partyCols = (await db.prepare('PRAGMA table_info(parties)').all()).map(c => c.name);
+if (!partyCols.includes('flag_count')) await db.exec('ALTER TABLE parties ADD COLUMN flag_count INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('cover')) await db.exec('ALTER TABLE parties ADD COLUMN cover TEXT');
+if (!partyCols.includes('style_votes')) await db.exec("ALTER TABLE parties ADD COLUMN style_votes TEXT NOT NULL DEFAULT '{}'");
+if (!partyCols.includes('now_playing')) await db.exec('ALTER TABLE parties ADD COLUMN now_playing TEXT');
+if (!partyCols.includes('is_private')) await db.exec('ALTER TABLE parties ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('pinned_message_id')) await db.exec('ALTER TABLE parties ADD COLUMN pinned_message_id INTEGER');
+if (!partyCols.includes('mediator_id')) await db.exec('ALTER TABLE parties ADD COLUMN mediator_id TEXT');
+if (!partyCols.includes('chat_locked')) await db.exec('ALTER TABLE parties ADD COLUMN chat_locked INTEGER NOT NULL DEFAULT 0');
+if (!partyCols.includes('live_by')) await db.exec('ALTER TABLE parties ADD COLUMN live_by TEXT');
+if (!partyCols.includes('live_started')) await db.exec('ALTER TABLE parties ADD COLUMN live_started TEXT');
+if (!partyCols.includes('live_frame')) await db.exec('ALTER TABLE parties ADD COLUMN live_frame TEXT');
+if (!partyCols.includes('party_type')) await db.exec("ALTER TABLE parties ADD COLUMN party_type TEXT NOT NULL DEFAULT 'festinha'");
+if (!partyCols.includes('dj_user_id')) await db.exec('ALTER TABLE parties ADD COLUMN dj_user_id TEXT');
+if (!partyCols.includes('dj_link')) await db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
+if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 
-const checkinCols = db.prepare('PRAGMA table_info(checkins)').all().map(c => c.name);
-if (!checkinCols.includes('install_id')) db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
-if (!checkinCols.includes('accuracy')) db.exec('ALTER TABLE checkins ADD COLUMN accuracy REAL');
+const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
+if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
+if (!checkinCols.includes('accuracy')) await db.exec('ALTER TABLE checkins ADD COLUMN accuracy REAL');
 
-const rideCols = db.prepare('PRAGMA table_info(rides)').all().map(c => c.name);
-if (!rideCols.includes('msg_id')) db.exec('ALTER TABLE rides ADD COLUMN msg_id INTEGER');
+const rideCols = (await db.prepare('PRAGMA table_info(rides)').all()).map(c => c.name);
+if (!rideCols.includes('msg_id')) await db.exec('ALTER TABLE rides ADD COLUMN msg_id INTEGER');
 
-const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
-if (!userCols.includes('google_id')) db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
-if (!userCols.includes('apple_sub')) db.exec('ALTER TABLE users ADD COLUMN apple_sub TEXT');
-if (!userCols.includes('is_premium')) db.exec('ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0');
-if (!userCols.includes('stripe_customer_id')) db.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT');
-if (!userCols.includes('stripe_subscription_id')) db.exec('ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT');
-if (!userCols.includes('color')) db.exec('ALTER TABLE users ADD COLUMN color TEXT');
-if (!userCols.includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
-if (!userCols.includes('photo_url')) db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');
-if (!userCols.includes('migrating_at')) db.exec('ALTER TABLE users ADD COLUMN migrating_at TEXT');
+const userCols = (await db.prepare('PRAGMA table_info(users)').all()).map(c => c.name);
+if (!userCols.includes('google_id')) await db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
+if (!userCols.includes('apple_sub')) await db.exec('ALTER TABLE users ADD COLUMN apple_sub TEXT');
+if (!userCols.includes('is_premium')) await db.exec('ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0');
+if (!userCols.includes('stripe_customer_id')) await db.exec('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT');
+if (!userCols.includes('stripe_subscription_id')) await db.exec('ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT');
+if (!userCols.includes('color')) await db.exec('ALTER TABLE users ADD COLUMN color TEXT');
+if (!userCols.includes('avatar')) await db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+if (!userCols.includes('photo_url')) await db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');
+if (!userCols.includes('migrating_at')) await db.exec('ALTER TABLE users ADD COLUMN migrating_at TEXT');
 
 // um aparelho = um anon: impede contas anônimas duplicadas por corrida de requests
 // duplicatas antigas perdem o device_id (viram órfãs inertes) pra liberar o índice único
-db.exec(`UPDATE users SET device_id=NULL WHERE is_anon = 1 AND device_id IS NOT NULL AND rowid NOT IN (
+await db.exec(`UPDATE users SET device_id=NULL WHERE is_anon = 1 AND device_id IS NOT NULL AND rowid NOT IN (
   SELECT MIN(rowid) FROM users WHERE is_anon = 1 AND device_id IS NOT NULL GROUP BY device_id
 )`);
-db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_device_anon ON users(device_id) WHERE is_anon = 1 AND device_id IS NOT NULL');
+await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_device_anon ON users(device_id) WHERE is_anon = 1 AND device_id IS NOT NULL');
 
 export default db;

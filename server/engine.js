@@ -42,11 +42,11 @@ const q = {
 // mediador dinâmico: primeiro usuário com presença ativa — logado tem
 // prioridade, mas se o rolê todo for anônimo, um anônimo assume o 👑
 // (senão o chat ficava limitado pra sempre).
-export function refreshMediator(partyId, io) {
-  const party = db.prepare('SELECT id, status, mediator_id, chat_locked FROM parties WHERE id = ?').get(partyId);
+export async function refreshMediator(partyId, io) {
+  const party = await db.prepare('SELECT id, status, mediator_id, chat_locked FROM parties WHERE id = ?').get(partyId);
   if (!party || party.status === 'ENDED' || party.status === 'ARCHIVED') return;
   // quem chegar primeiro e ficar presente leva o 👑; logado ganha de anônimo
-  const med = db.prepare(`
+  const med = await db.prepare(`
     SELECT u.id, u.display_name, u.avatar FROM checkins c
     JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ?
@@ -56,35 +56,35 @@ export function refreshMediator(partyId, io) {
   const newMed = med?.id || null;
   if (newMed === party.mediator_id) return;
 
-  const sysMsg = (body) => {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'system')`).run(partyId, body);
-    const m = db.prepare('SELECT * FROM messages WHERE id=?').get(r.lastInsertRowid);
+  const sysMsg = async body => {
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'system')`).run(partyId, body);
+    const m = await db.prepare('SELECT * FROM messages WHERE id=?').get(r.lastInsertRowid);
     io?.to('party:' + partyId).emit('message', m);
   };
 
   if (!newMed) {
-    db.prepare(`UPDATE parties SET mediator_id=NULL, pinned_message_id=NULL, chat_locked=0 WHERE id=?`).run(partyId);
+    await db.prepare(`UPDATE parties SET mediator_id=NULL, pinned_message_id=NULL, chat_locked=0 WHERE id=?`).run(partyId);
     sysMsg('😶 O mediador saiu — o rolê segue sem mediação');
     io?.to('party:' + partyId).emit('party:pin', { party_id: partyId, message: null });
     io?.emit('party:update', { id: partyId, mediator_id: null, chat_locked: 0, limited: true });
   } else {
-    db.prepare('UPDATE parties SET mediator_id = ? WHERE id = ?').run(newMed, partyId);
+    await db.prepare('UPDATE parties SET mediator_id = ? WHERE id = ?').run(newMed, partyId);
     sysMsg(`👑 ${med.display_name}${med.avatar ? ' ' + med.avatar : ''} assumiu a mediação da festa`);
     io?.emit('party:update', { id: partyId, mediator_id: newMed, chat_locked: party.chat_locked || 0 });
   }
 }
 
-export function tick(io) {
+export async function tick(io) {
   const weight = nightWeight();
   const transitions = [];
-  const parties = q.activeParties.all();
+  const parties = await q.activeParties.all();
 
   for (const p of parties) {
-    const { n: activeUsers, last } = q.usersActive.get(p.id);
+    const { n: activeUsers, last } = await q.usersActive.get(p.id);
     const ageMin = (Date.now() - new Date(p.created_at + 'Z').getTime()) / 60000;
 
     // telemetria: recentraliza a festa no centroide dos check-ins ativos (GPS da multidão)
-    const pts = db.prepare(`
+    const pts = await db.prepare(`
       SELECT AVG(lat) la, AVG(lng) ln, COUNT(*) n FROM checkins
       WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
     `).get(p.id);
@@ -93,14 +93,14 @@ export function tick(io) {
       const nlat = p.lat + (pts.la - p.lat) * 0.25;
       const nlng = p.lng + (pts.ln - p.lng) * 0.25;
       if (Math.abs(nlat - p.lat) > 1e-7 || Math.abs(nlng - p.lng) > 1e-7) {
-        db.prepare('UPDATE parties SET lat=?, lng=? WHERE id=?').run(nlat, nlng, p.id);
+        await db.prepare('UPDATE parties SET lat=?, lng=? WHERE id=?').run(nlat, nlng, p.id);
         p.lat = nlat; p.lng = nlng;
       }
     }
 
     // atualiza pico
-    const { n: totalUsers } = q.usersTotal.get(p.id);
-    q.peak.run(totalUsers, p.id);
+    const { n: totalUsers } = await q.usersTotal.get(p.id);
+    await q.peak.run(totalUsers, p.id);
 
     const minsSinceSignal = last
       ? (Date.now() - new Date(last + 'Z').getTime()) / 60000
@@ -112,49 +112,49 @@ export function tick(io) {
       // do horário foram removidas a pedido (fase de testes do app)
       const effectiveUsers = Math.max(0, activeUsers - (p.flag_count || 0));
       if (effectiveUsers >= 1) {
-        q.promote.run(Math.min(100, Math.round(activeUsers * 20 * weight)), p.id);
+        await q.promote.run(Math.min(100, Math.round(activeUsers * 20 * weight)), p.id);
         transitions.push({ party: p, from: p.status, to: 'LIVE', people: activeUsers });
         p.status = 'LIVE';
       }
     }
 
     if (p.status === 'LIVE' && minsSinceSignal > COOLING_MIN) {
-      q.cooling.run(p.id);
+      await q.cooling.run(p.id);
       transitions.push({ party: p, from: 'LIVE', to: 'COOLING' });
       p.status = 'COOLING';
     } else if (p.status === 'COOLING' && minsSinceSignal <= ACTIVITY_WINDOW_MIN && activeUsers >= 2) {
-      q.relive.run(p.id);
+      await q.relive.run(p.id);
       transitions.push({ party: p, from: 'COOLING', to: 'LIVE', people: activeUsers });
       p.status = 'LIVE';
     } else if (p.status === 'COOLING') {
       if (minsSinceSignal > ENDED_MIN) {
-        q.end.run(p.id);
-        q.snapshot.run(p.id);
+        await q.end.run(p.id);
+        await q.snapshot.run(p.id);
         transitions.push({ party: p, from: 'COOLING', to: 'ENDED' });
         p.status = 'ENDED';
       }
     }
 
-    q.archive.run(p.id);
-    refreshMediator(p.id, io);
+    await q.archive.run(p.id);
+    refreshMediator(p.id, io).catch(() => {});
   }
   return transitions;
 }
 
 export function startEngine(io, onTransition, intervalMs = 30000) {
-  setInterval(() => {
+  setInterval(async () => {
     try {
-      const transitions = tick(io);
-      broadcastStates(io);
+      const transitions = await tick(io);
+      broadcastStates(io).catch(e => console.error('broadcastStates', e));
       for (const t of transitions) {
         io.emit('party:state', { id: t.party.id, status: t.to });
         if (t.to === 'LIVE' && t.from !== 'LIVE') {
           if (!t.party.is_private) {
             io.emit('party:live', { id: t.party.id, name: t.party.name, people: t.people });
           }
-          const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'system')`)
+          const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'system')`)
             .run(t.party.id, `🎉 ${t.party.name} confirmada AO VIVO — ${t.people} pessoas agitando!`);
-          const msg = db.prepare(`SELECT * FROM messages WHERE id=?`).get(r.lastInsertRowid);
+          const msg = await db.prepare(`SELECT * FROM messages WHERE id=?`).get(r.lastInsertRowid);
           io.to('party:' + t.party.id).emit('message', msg);
           onTransition?.(t);
         }
@@ -165,7 +165,7 @@ export function startEngine(io, onTransition, intervalMs = 30000) {
   }, intervalMs);
 }
 
-function broadcastStates(io) {
-  const live = db.prepare(`SELECT id, status, peak_users FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all();
+async function broadcastStates(io) {
+  const live = await db.prepare(`SELECT id, status, peak_users FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all();
   io.emit('party:states', live);
 }

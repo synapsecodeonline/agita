@@ -1,3 +1,4 @@
+import 'express-async-errors';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -124,14 +125,14 @@ app.use('/api/referral', rateLimit(30, 60000));
 
 // ---------- Stripe: webhook precisa do body CRU (assinatura) — antes do express.json ----------
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
-function setPremiumByUser(uid, on, extra = {}) {
+async function setPremiumByUser(uid, on, extra = {}) {
   if (!uid) return;
   const cols = ['is_premium = ?'];
   const vals = [on ? 1 : 0];
   if (extra.customer) { cols.push('stripe_customer_id = ?'); vals.push(extra.customer); }
   if (extra.subscription) { cols.push('stripe_subscription_id = ?'); vals.push(extra.subscription); }
   vals.push(uid);
-  db.prepare(`UPDATE users SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
+  await db.prepare(`UPDATE users SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
 }
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   if (!stripe || !process.env.STRIPE_WEBHOOK_SECRET)
@@ -146,12 +147,12 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
     const obj = event.data.object;
     if (event.type === 'checkout.session.completed') {
       // client_reference_id = user.id (setado no checkout)
-      setPremiumByUser(obj.client_reference_id, true, { customer: obj.customer, subscription: obj.subscription });
+      setPremiumByUser(obj.client_reference_id, true, { customer: obj.customer, subscription: obj.subscription }).catch(() => {});
       console.log('[stripe] premium ativado p/', String(obj.client_reference_id).slice(0, 8));
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
-      const uid = db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(obj.id)?.id;
+      const uid = (await db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(obj.id))?.id;
       const active = ['active', 'trialing'].includes(obj.status);
-      if (uid) setPremiumByUser(uid, event.type === 'customer.subscription.updated' ? active : false);
+      if (uid) setPremiumByUser(uid, event.type === 'customer.subscription.updated' ? active : false).catch(() => {});
       console.log('[stripe]', event.type, 'sub', String(obj.id).slice(0, 12), 'status=' + obj.status, 'uid=' + String(uid || '-').slice(0, 8));
     } else if (event.type === 'invoice.paid' && obj.subscription) {
 // invoice.paid chega na 1ª cobrança E em toda renovação — busca a assinatura
@@ -159,9 +160,9 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
       try {
         const sub = await stripe.subscriptions.retrieve(obj.subscription);
         const uid = sub.metadata?.user_id
-          || db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(sub.id)?.id;
+          || (await db.prepare('SELECT id FROM users WHERE stripe_subscription_id = ?').get(sub.id))?.id;
         if (uid) {
-          setPremiumByUser(uid, true, { customer: obj.customer || sub.customer, subscription: sub.id });
+          setPremiumByUser(uid, true, { customer: obj.customer || sub.customer, subscription: sub.id }).catch(() => {});
           console.log('[stripe] invoice.paid → premium ON p/', String(uid).slice(0, 8), 'sub', String(sub.id).slice(0, 12));
         }
       } catch (e) { console.log('[stripe] invoice.paid erro:', e.message); }
@@ -192,10 +193,10 @@ const actionToken = (reqId, userId) =>
   createHmac('sha256', PUSH_SECRET).update(reqId + ':' + userId).digest('hex');
 
 // migração única: todos os anônimos atuais viram alias aleatório de cena (roda 1x só)
-(function renameLegacyAnons() {
-  if (db.prepare(`SELECT value FROM meta WHERE key='anon_alias_v1'`).get()) return;
-  const olds = db.prepare(`SELECT id FROM users WHERE is_anon = 1`).all();
-  const taken = new Set(db.prepare('SELECT display_name FROM users').all().map(u => u.display_name));
+(async function renameLegacyAnons() {
+  if (await db.prepare(`SELECT value FROM meta WHERE key='anon_alias_v1'`).get()) return;
+  const olds = await db.prepare(`SELECT id FROM users WHERE is_anon = 1`).all();
+  const taken = new Set((await db.prepare('SELECT display_name FROM users').all()).map(u => u.display_name));
   for (const u of olds) {
     let name = null;
     for (let i = 0; i < 100 && !name; i++) {
@@ -204,9 +205,9 @@ const actionToken = (reqId, userId) =>
     }
     if (!name) name = `${anonName()} ${Math.floor(Math.random() * 90 + 10)}`;
     taken.add(name);
-    db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, u.id);
+    await db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, u.id);
   }
-  db.prepare(`INSERT INTO meta (key, value) VALUES ('anon_alias_v1', '1')`).run();
+  await db.prepare(`INSERT INTO meta (key, value) VALUES ('anon_alias_v1', '1')`).run();
   if (olds.length) console.log(`🎭 ${olds.length} anônimos renomeados`);
 })();
 
@@ -233,7 +234,7 @@ try {
 
 async function sendFcmToAll(data) {
   if (!fcmMessaging) return;
-  const tokens = db.prepare('SELECT token FROM fcm_tokens').all().map(t => t.token);
+  const tokens = (await db.prepare('SELECT token FROM fcm_tokens').all()).map(t => t.token);
   if (!tokens.length) return;
   // data-only: garante que onMessageReceived rode no app (notification+data
   // em background é exibida pelo FCM sem passar pelo nosso serviço)
@@ -244,16 +245,16 @@ async function sendFcmToAll(data) {
     android: { priority: 'high' }
   }).catch(() => null);
   if (!res) return;
-  res.responses.forEach((r, i) => {
+  res.responses.forEach(async (r, i) => {
     const code = r.error?.code;
     if (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code))
-      db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
+      await db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
   });
 }
 
 async function sendFcmToUser(userId, data) {
   if (!fcmMessaging) return;
-  const tokens = db.prepare('SELECT token FROM fcm_tokens WHERE user_id = ?').all(userId).map(t => t.token);
+  const tokens = (await db.prepare('SELECT token FROM fcm_tokens WHERE user_id = ?').all(userId)).map(t => t.token);
   if (!tokens.length) return;
   const payload = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')]));
   const res = await fcmMessaging.sendEachForMulticast({
@@ -262,35 +263,35 @@ async function sendFcmToUser(userId, data) {
     android: { priority: 'high' }
   }).catch(() => null);
   if (!res) return;
-  res.responses.forEach((r, i) => {
+  res.responses.forEach(async (r, i) => {
     const code = r.error?.code;
     if (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code))
-      db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
+      await db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
   });
 }
 
 // push FCM pra quem tá no rolê (check-in ativo), exceto o autor
-function pushPartyUsers(partyId, excludeUserId, data) {
-  const uids = db.prepare(`
+async function pushPartyUsers(partyId, excludeUserId, data) {
+  const uids = (await db.prepare(`
     SELECT DISTINCT c.user_id FROM checkins c
     JOIN fcm_tokens f ON f.user_id = c.user_id
     WHERE c.party_id = ? AND c.user_id != ?
       AND c.last_seen > datetime('now', '-45 minutes')
-  `).all(partyId, excludeUserId || '').map(r => r.user_id);
+  `).all(partyId, excludeUserId || '')).map(r => r.user_id);
   for (const uid of uids) sendFcmToUser(uid, data).catch(() => {});
 }
 
 // ---------- auth ----------
 const sessions = {
-  create(userId) {
+  async create(userId) {
     const token = uuid() + uuid();
-    db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,datetime('now','+30 days'))`)
+    await db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,datetime('now','+30 days'))`)
       .run(token, userId);
     return token;
   },
-  user(token) {
+  async user(token) {
     if (!token) return null;
-    const row = db.prepare(`
+    const row = await db.prepare(`
       SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > datetime('now')
     `).get(token);
@@ -298,26 +299,26 @@ const sessions = {
   },
 };
 
-function auth(req, res, next) {
+async function auth(req, res, next) {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
-  const user = sessions.user(token);
+  const user = await sessions.user(token);
   if (!user) return res.status(401).json({ error: 'auth' });
   req.user = user;
   next();
 }
 
-app.post('/api/auth/logout', auth, (req, res) => {
+app.post('/api/auth/logout', auth, async (req, res) => {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
   // avisa no chat das festas onde estava antes de sair
-  const logoutParties = db.prepare(`
+  const logoutParties = await db.prepare(`
     SELECT DISTINCT party_id FROM checkins
     WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(req.user.id);
   for (const p of logoutParties) {
     postSystem(p.party_id, req.user.id, `🚪 ${req.user.display_name} saiu da conta — modo anônimo`);
   }
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
   // o participante logado sai da festa — ao voltar anônimo, é uma conta nova
-  db.prepare('DELETE FROM checkins WHERE user_id = ?').run(req.user.id);
+  await db.prepare('DELETE FROM checkins WHERE user_id = ?').run(req.user.id);
   res.json({ ok: true });
 });
 
@@ -328,15 +329,15 @@ const isQuietJoin = (uid) => {
   return !!t && Date.now() - t < 60000;
 };
 
-app.post('/api/auth/anon', (req, res) => {
+app.post('/api/auth/anon', async (req, res) => {
   const { device_id, display_name, quiet } = req.body || {};
   // aparelho já reivindicado por uma conta (login social anterior): entra logado, sem criar anon
   if (device_id) {
-    const claimed = db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 0 LIMIT 1').get(device_id);
-    if (claimed) return res.json({ token: sessions.create(claimed.id), user: claimed });
+    const claimed = await db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 0 LIMIT 1').get(device_id);
+    if (claimed) return res.json({ token: await sessions.create(claimed.id), user: claimed });
   }
   let user = device_id
-    ? db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id)
+    ? await db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id)
     : null;
   if (!user) {
     const id = uuid();
@@ -345,44 +346,44 @@ app.post('/api/auth/anon', (req, res) => {
       // alias aleatório de cena ("Neon Rider") — único entre todos os usuários
       for (let i = 0; i < 100; i++) {
         const cand = anonName();
-        if (!db.prepare('SELECT id FROM users WHERE display_name = ?').get(cand)) { name = cand; break; }
+        if (!(await db.prepare('SELECT id FROM users WHERE display_name = ?').get(cand))) { name = cand; break; }
       }
       if (!name) name = `${anonName()} ${Math.floor(Math.random() * 90 + 10)}`;
     }
     try {
-      db.prepare('INSERT INTO users (id, display_name, is_anon, device_id) VALUES (?,?,1,?)')
+      await db.prepare('INSERT INTO users (id, display_name, is_anon, device_id) VALUES (?,?,1,?)')
         .run(id, name, device_id || null);
     } catch {
       // corrida: outro request criou o anon do mesmo aparelho primeiro — reutiliza
-      user = db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id);
-      if (user) return res.json({ token: sessions.create(user.id), user });
+      user = await db.prepare('SELECT * FROM users WHERE device_id = ? AND is_anon = 1 ORDER BY rowid LIMIT 1').get(device_id);
+      if (user) return res.json({ token: await sessions.create(user.id), user });
       throw new Error('falha ao criar anon');
     }
-    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    user = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   }
   if (quiet) quietJoins.set(user.id, Date.now());
-  res.json({ token: sessions.create(user.id), user });
+  res.json({ token: await sessions.create(user.id), user });
 });
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   const { username, password, display_name } = req.body || {};
   if (!username || !password || password.length < 4)
     return res.status(400).json({ error: 'username e senha (mín. 4) obrigatórios' });
-  if (db.prepare('SELECT id FROM users WHERE username = ?').get(username))
+  if (await db.prepare('SELECT id FROM users WHERE username = ?').get(username))
     return res.status(409).json({ error: 'username já existe' });
   const id = uuid();
-  db.prepare('INSERT INTO users (id, username, pass_hash, display_name, is_anon) VALUES (?,?,?,?,0)')
+  await db.prepare('INSERT INTO users (id, username, pass_hash, display_name, is_anon) VALUES (?,?,?,?,0)')
     .run(id, username, hashPass(password), display_name || username);
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  res.json({ token: sessions.create(user.id), user });
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  res.json({ token: await sessions.create(user.id), user });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body || {};
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
+  const user = await db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
   if (!user || user.pass_hash !== hashPass(password || ''))
     return res.status(401).json({ error: 'credenciais inválidas' });
-  res.json({ token: sessions.create(user.id), user });
+  res.json({ token: await sessions.create(user.id), user });
 });
 
 app.get('/api/me', auth, (req, res) => res.json({ user: req.user }));
@@ -395,7 +396,7 @@ app.get('/api/config', (req, res) => res.json({
 
 // ---------- waitlist do site (aviso de saída de testes) ----------
 const waitlistHits = new Map(); // ip -> timestamps (rate limit simples)
-app.post('/api/waitlist', (req, res) => {
+app.post('/api/waitlist', async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120)
     return res.status(400).json({ error: 'e-mail inválido' });
@@ -406,7 +407,7 @@ app.post('/api/waitlist', (req, res) => {
   const hits = (waitlistHits.get(ip) || []).filter(t => now - t < 3600e3);
   if (hits.length >= 5) return res.status(429).json({ error: 'muitas tentativas, depois tenta de novo' });
   hits.push(now); waitlistHits.set(ip, hits);
-  db.prepare('INSERT OR IGNORE INTO waitlist (email) VALUES (?)').run(email);
+  await db.prepare('INSERT OR IGNORE INTO waitlist (email) VALUES (?)').run(email);
   res.json({ ok: true });
 });
 
@@ -415,7 +416,7 @@ app.post('/api/waitlist', (req, res) => {
 const aiPromptLast = new Map();
 const aiPromptHistory = new Map(); // party_id -> frases já usadas (dedup)
 app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   // throttle: 1 chamada a cada 8s por usuário
   const now = Date.now();
@@ -426,7 +427,7 @@ app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const pt = partyType(party.party_type);
   const hour = new Date().getHours();
   const periodo = hour >= 1 && hour < 6 ? 'madrugada (1h-6h)' : hour < 12 ? 'manhã' : hour < 18 ? 'tarde' : 'noite';
-  const people = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id).n;
+  const people = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id)).n;
   const styles = tallyStyles(party.style_votes);
   const hist = aiPromptHistory.get(party.id) || [];
   const recent = hist.slice(-15);
@@ -475,27 +476,27 @@ app.post('/api/auth/google', async (req, res) => {
       return res.status(401).json({ error: 'login Google inválido' });
     if (process.env.GOOGLE_CLIENT_ID && info.aud !== process.env.GOOGLE_CLIENT_ID)
       return res.status(401).json({ error: 'client id não confere' });
-    let user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
+    let user = await db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
     if (user && info.picture && user.photo_url !== info.picture)
-      db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+      await db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
     if (!user) {
       const id = uuid();
       const email = info.email || '';
       const username = email || 'g_' + info.sub.slice(0, 12);
-      db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
+      await db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
                   VALUES (?,?,?,0,?,?)
                   ON CONFLICT(username) DO NOTHING`)
         .run(id, username, info.name || username, info.sub, info.picture || null);
-      user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub)
-          || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-      if (user && !user.google_id) db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
-      if (user && info.picture && !user.photo_url) db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
-      user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      user = (await db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub))
+          || (await db.prepare('SELECT * FROM users WHERE username = ?').get(username));
+      if (user && !user.google_id) await db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
+      if (user && info.picture && !user.photo_url) await db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+      user = await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
     } else {
-      user = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+      user = await db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
     }
-    claimAnonFor(user, String(req.body?.device_id || ''));
-    res.json({ token: sessions.create(user.id), user });
+    claimAnonFor(user, String(req.body?.device_id || '')).catch(() => {});
+    res.json({ token: await sessions.create(user.id), user });
   } catch (e) {
     res.status(502).json({ error: 'falha ao verificar com Google' });
   }
@@ -508,25 +509,25 @@ function publicUrl(req) {
   const proto = req.get('x-forwarded-proto') || req.protocol;
   return `${proto}://${req.get('host')}`;
 }
-function googleUserFromInfo(info) {
-  let user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
+async function googleUserFromInfo(info) {
+  let user = await db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub);
   if (user) {
     if (info.picture && user.photo_url !== info.picture)
-      db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
-    return db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+      await db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+    return await db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
   }
   const id = uuid();
   const email = info.email || '';
   const username = email || 'g_' + info.sub.slice(0, 12);
-  db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
+  await db.prepare(`INSERT INTO users (id, username, display_name, is_anon, google_id, photo_url)
               VALUES (?,?,?,0,?,?)
               ON CONFLICT(username) DO NOTHING`)
     .run(id, username, info.name || username, info.sub, info.picture || null);
-  user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub)
-      || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-  if (user && !user.google_id) db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
-  if (user && info.picture && !user.photo_url) db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
-  return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+  user = (await db.prepare('SELECT * FROM users WHERE google_id = ?').get(info.sub))
+      || (await db.prepare('SELECT * FROM users WHERE username = ?').get(username));
+  if (user && !user.google_id) await db.prepare('UPDATE users SET google_id=? WHERE id=?').run(info.sub, user.id);
+  if (user && info.picture && !user.photo_url) await db.prepare('UPDATE users SET photo_url=? WHERE id=?').run(info.picture, user.id);
+  return await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
 }
 
 app.get('/api/auth/google/start', (req, res) => {
@@ -593,9 +594,9 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const info = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tok.id_token)).then(r => r.json());
     if (!info.sub || (info.email_verified !== 'true' && info.email_verified !== true)) return fail('login inválido');
     if (process.env.GOOGLE_CLIENT_ID && info.aud !== process.env.GOOGLE_CLIENT_ID) return fail('client id não confere');
-    const user = googleUserFromInfo(info);
-    claimAnonFor(user, st.device_id);
-    done(sessions.create(user.id));
+    const user = await googleUserFromInfo(info);
+    claimAnonFor(user, st.device_id).catch(() => {});
+    done(await sessions.create(user.id));
   } catch (e) {
     fail('falha ao verificar com Google');
   }
@@ -603,21 +604,21 @@ app.get('/api/auth/google/callback', async (req, res) => {
 
 // ---------- Sign in with Apple (JS SDK → identity token) ----------
 const appleJWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
-function appleUserFromInfo(payload, nameHint) {
+async function appleUserFromInfo(payload, nameHint) {
   const sub = payload.sub;
-  let user = db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub);
+  let user = await db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub);
   if (user) return user;
   const id = uuid();
   const username = 'a_' + sub.slice(0, 16);
   const display = nameHint || (payload.email ? payload.email.split('@')[0] : 'Festeiro Apple');
-  db.prepare(`INSERT INTO users (id, username, display_name, is_anon, apple_sub)
+  await db.prepare(`INSERT INTO users (id, username, display_name, is_anon, apple_sub)
               VALUES (?,?,?,0,?)
               ON CONFLICT(username) DO NOTHING`)
     .run(id, username, display.slice(0, 30), sub);
-  user = db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub)
-      || db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-  if (user && !user.apple_sub) db.prepare('UPDATE users SET apple_sub=? WHERE id=?').run(sub, user.id);
-  return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+  user = (await db.prepare('SELECT * FROM users WHERE apple_sub = ?').get(sub))
+      || (await db.prepare('SELECT * FROM users WHERE username = ?').get(username));
+  if (user && !user.apple_sub) await db.prepare('UPDATE users SET apple_sub=? WHERE id=?').run(sub, user.id);
+  return await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
 }
 
 app.post('/api/auth/apple', async (req, res) => {
@@ -632,67 +633,67 @@ app.post('/api/auth/apple', async (req, res) => {
     const name = req.body?.name?.firstName
       ? [req.body.name.firstName, req.body.name.lastName].filter(Boolean).join(' ')
       : null;
-    const user = appleUserFromInfo(payload, name);
-    claimAnonFor(user, String(req.body?.device_id || ''));
-    res.json({ token: sessions.create(user.id), user });
+    const user = await appleUserFromInfo(payload, name);
+    claimAnonFor(user, String(req.body?.device_id || '')).catch(() => {});
+    res.json({ token: await sessions.create(user.id), user });
   } catch (e) {
     res.status(401).json({ error: 'login Apple inválido' });
   }
 });
 
-app.post('/api/me/profile', auth, (req, res) => {
+app.post('/api/me/profile', auth, async (req, res) => {
   const name = String(req.body?.display_name ?? req.user.display_name).trim().slice(0, 30);
   const color = req.body?.color === '' ? '' :
     ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'].includes(req.body?.color) ? req.body.color : null;
   const avatar = typeof req.body?.avatar === 'string' && req.body.avatar.length <= 4 ? req.body.avatar : null;
   if (!name) return res.status(400).json({ error: 'nome vazio' });
-  db.prepare('UPDATE users SET display_name = ?, color = COALESCE(?, color), avatar = COALESCE(?, avatar) WHERE id = ?')
+  await db.prepare('UPDATE users SET display_name = ?, color = COALESCE(?, color), avatar = COALESCE(?, avatar) WHERE id = ?')
     .run(name, color, avatar, req.user.id);
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ ok: true, user });
 });
 
 // merge: o(s) anônimo(s) deste aparelho viram o usuário logado
 // (check-ins e mensagens transferidos, conta anônima apagada)
-function claimAnonFor(user, device_id) {
+async function claimAnonFor(user, device_id) {
   if (user.is_anon || !device_id) return;
-  const anons = db.prepare('SELECT id FROM users WHERE device_id=? AND is_anon=1 AND id!=?').all(device_id, user.id);
+  const anons = await db.prepare('SELECT id FROM users WHERE device_id=? AND is_anon=1 AND id!=?').all(device_id, user.id);
   if (anons.length) {
     // marca o aparelho como "reivindicado" ANTES de apagar: /auth/anon nesse device
     // já volta logado e nunca cria um anon fantasma no meio do merge
-    db.prepare('UPDATE users SET device_id=? WHERE id=?').run(device_id, user.id);
+    await db.prepare('UPDATE users SET device_id=? WHERE id=?').run(device_id, user.id);
   }
   for (const anon of anons) {
     // antes de apagar: pega nome do anon e festas onde ele estava — pra avisar no chat
-    const anonUser = db.prepare('SELECT display_name FROM users WHERE id=?').get(anon.id);
-    const anonParties = db.prepare(`
+    const anonUser = await db.prepare('SELECT display_name FROM users WHERE id=?').get(anon.id);
+    const anonParties = await db.prepare(`
       SELECT DISTINCT party_id FROM checkins
       WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(anon.id);
-    db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`)
+    await db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`)
       .run(user.id, anon.id);
-    db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     // festas criadas pelo anon passam a ser do usuário logado (created_by tem FK sem cascade)
-    db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(user.id, anon.id);
-    db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(user.id, anon.id);
+    await db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(user.id, anon.id);
     // caronas, acessos a rolês secretos e tokens de push também migram
-    db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(user.id, anon.id);
     // co-mediação, chats salvos e "ao vivo" também migram pro usuário logado
-    db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
-    db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(user.id, anon.id);
+    await db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(user.id, anon.id);
+    await db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(user.id, anon.id);
     // paquera recebida apontava pro id do anon — reponta pro usuário logado
-    db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?)
+    await db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?)
       WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(anon.id, user.id, anon.id);
-    db.prepare('DELETE FROM sessions WHERE user_id=?').run(anon.id);
-    db.prepare('DELETE FROM users WHERE id=?').run(anon.id);
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(anon.id);
+    await db.prepare('DELETE FROM users WHERE id=?').run(anon.id);
     // avisa no chat de cada festa: "Fulano virou Beltrano"
     if (anonUser && anonParties.length) {
       for (const p of anonParties) {
@@ -705,15 +706,15 @@ function claimAnonFor(user, device_id) {
 
 // após login social: o anônimo deste aparelho vira o usuário logado (check-ins transferidos)
 app.post('/api/me/claim', auth, (req, res) => {
-  claimAnonFor(req.user, String(req.body?.device_id || ''));
+  claimAnonFor(req.user, String(req.body?.device_id || '')).catch(() => {});
   res.json({ ok: true });
 });
 
-app.post('/api/me/display-name', auth, (req, res) => {
+app.post('/api/me/display-name', auth, async (req, res) => {
   const name = String(req.body?.display_name || '').trim().slice(0, 30);
   if (!name) return res.status(400).json({ error: 'nome vazio' });
-  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, req.user.id);
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  await db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(name, req.user.id);
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ ok: true, user });
 });
 
@@ -721,25 +722,25 @@ app.post('/api/me/display-name', auth, (req, res) => {
 const REFERRAL_TARGET = 3;
 // conta só indicações QUALIFICADAS: login + primeiro check-in (atividade
 // real) + aparelho não repetido. Login sozinho não vale mais.
-function qualifiedReferrals(referrerId) {
-  return db.prepare(`SELECT COUNT(*) n FROM referrals WHERE referrer_id=? AND qualified_at IS NOT NULL`).get(referrerId).n;
+async function qualifiedReferrals(referrerId) {
+  return (await db.prepare(`SELECT COUNT(*) n FROM referrals WHERE referrer_id=? AND qualified_at IS NOT NULL`).get(referrerId)).n;
 }
-function referralStats(userId) {
-  const invited = db.prepare('SELECT COUNT(*) n FROM referrals WHERE referrer_id=?').get(userId).n;
-  const qualified = qualifiedReferrals(userId);
-  const rewards = +(db.prepare('SELECT value FROM meta WHERE key=?').get('ref_reward:' + userId)?.value || 0);
+async function referralStats(userId) {
+  const invited = (await db.prepare('SELECT COUNT(*) n FROM referrals WHERE referrer_id=?').get(userId)).n;
+  const qualified = await qualifiedReferrals(userId);
+  const rewards = +((await db.prepare('SELECT value FROM meta WHERE key=?').get('ref_reward:' + userId))?.value || 0);
   return { invited, qualified, pending: invited - qualified, rewards, progress: qualified - rewards * REFERRAL_TARGET };
 }
 
 // concede premium a cada 3 qualificados — separado do claim pra poder
 // rodar tanto no check-in quanto em futuras fontes de qualificação
-function grantReferralRewards(referrerId) {
-  const qualified = qualifiedReferrals(referrerId);
+async function grantReferralRewards(referrerId) {
+  const qualified = await qualifiedReferrals(referrerId);
   const key = 'ref_reward:' + referrerId;
-  const granted = +(db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value || 0);
+  const granted = +((await db.prepare('SELECT value FROM meta WHERE key=?').get(key))?.value || 0);
   if (qualified >= (granted + 1) * REFERRAL_TARGET) {
-    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)').run(key, String(granted + 1));
-    db.prepare('UPDATE users SET is_premium = 1 WHERE id=?').run(referrerId);
+    await db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)').run(key, String(granted + 1));
+    await db.prepare('UPDATE users SET is_premium = 1 WHERE id=?').run(referrerId);
     sendFcmToUser(referrerId, {
       title: '🎁 Indicação compensada!',
       body: `${REFERRAL_TARGET} amigos entraram e começaram a usar o Agita — Premium ativado!`,
@@ -750,33 +751,33 @@ function grantReferralRewards(referrerId) {
 
 // chamado no 1º check-in do usuário: qualifica a indicação pendente dele.
 // install_id impede o mesmo aparelho de qualificar várias contas fake.
-function maybeQualifyReferral(userId, installId) {
-  const ref = db.prepare('SELECT * FROM referrals WHERE referee_id=? AND qualified_at IS NULL').get(userId);
+async function maybeQualifyReferral(userId, installId) {
+  const ref = await db.prepare('SELECT * FROM referrals WHERE referee_id=? AND qualified_at IS NULL').get(userId);
   if (!ref) return;
   if (installId) {
-    const dup = db.prepare(`SELECT 1 FROM referrals WHERE install_id=? AND qualified_at IS NOT NULL AND referee_id != ? LIMIT 1`)
+    const dup = await db.prepare(`SELECT 1 FROM referrals WHERE install_id=? AND qualified_at IS NOT NULL AND referee_id != ? LIMIT 1`)
       .get(installId, userId);
     if (dup) return; // aparelho já qualificou outra indicação — fica pendente
   }
-  db.prepare(`UPDATE referrals SET qualified_at=datetime('now'), install_id=? WHERE id=?`)
+  await db.prepare(`UPDATE referrals SET qualified_at=datetime('now'), install_id=? WHERE id=?`)
     .run(installId || null, ref.id);
-  grantReferralRewards(ref.referrer_id);
+  grantReferralRewards(ref.referrer_id).catch(() => {});
 }
 
-app.get('/api/referral', auth, (req, res) => {
+app.get('/api/referral', auth, async (req, res) => {
   if (req.user.is_anon) return res.status(403).json({ error: 'indicação é só pra conta logada' });
-  res.json({ code: req.user.id, ...referralStats(req.user.id), premium: !!req.user.is_premium });
+  res.json({ code: req.user.id, ...(await referralStats(req.user.id)), premium: !!req.user.is_premium });
 });
 
-app.post('/api/referral/claim', auth, (req, res) => {
+app.post('/api/referral/claim', auth, async (req, res) => {
   const code = String(req.body?.code || '');
   // só conta quando o indicado é usuário de verdade (fez login, não é anônimo)
   if (req.user.is_anon) return res.status(403).json({ error: 'entre na sua conta pra indicação valer' });
   if (!code || code === req.user.id) return res.status(400).json({ error: 'indicação inválida' });
-  const referrer = db.prepare('SELECT is_anon FROM users WHERE id=?').get(code);
+  const referrer = await db.prepare('SELECT is_anon FROM users WHERE id=?').get(code);
   // quem indica também precisa ser conta logada — anônimo não ganha prêmio
   if (!referrer || referrer.is_anon) return res.status(404).json({ error: 'código inválido' });
-  const ins = db.prepare('INSERT OR IGNORE INTO referrals (referrer_id, referee_id) VALUES (?,?)')
+  const ins = await db.prepare('INSERT OR IGNORE INTO referrals (referrer_id, referee_id) VALUES (?,?)')
     .run(code, req.user.id);
   if (!ins.changes) return res.json({ ok: true, counted: false });
   // NÃO qualifica aqui: indicação só vale quando o indicado der o 1º
@@ -801,19 +802,21 @@ function partyWithLastMsg(p) {
   try { last_msg = p.last_msg ? JSON.parse(p.last_msg) : null; } catch {}
   return { ...partyWithStyles(p), last_msg };
 }
-function broadcastParty(partyId) {
-  const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId);
+async function broadcastParty(partyId) {
+  const p = await db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId);
   if (p) {
     io.emit('party:update', { id: p.id, top_styles: tallyStyles(p.style_votes), now_playing: p.now_playing, status: p.status, mediator_id: p.mediator_id, chat_locked: p.chat_locked });
   }
 }
 
 // ---------- check-in / heartbeat ----------
-function postSystem(party_id, user_id, body) {
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`).run(party_id, user_id, body);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
-  io.to('party:' + party_id).emit('message', msg);
-  return msg;
+async function postSystem(party_id, user_id, body) {
+  try {
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`).run(party_id, user_id, body);
+    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    io.to('party:' + party_id).emit('message', msg);
+    return msg;
+  } catch (e) { console.error('postSystem:', e.message); }
 }
 
 // reverse geocode (OSM Nominatim, sem chave): lat/lng → lugar mais ESPECÍFICO
@@ -844,8 +847,8 @@ async function nearbyPlaceName(lat, lng) {
 // coords: as que o client mandou na request; senão usa as gravadas no check-in
 // (heartbeat atualiza a cada 60s). Sem coordenada nenhuma → não dá pra provar
 // que tá na festa → tratado como "fora" (modo longe).
-function isHere(userId, party, coords) {
-  const c = db.prepare(`SELECT lat, lng, accuracy FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, userId);
+async function isHere(userId, party, coords) {
+  const c = await db.prepare(`SELECT lat, lng, accuracy FROM checkins WHERE party_id=? AND user_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id, userId);
   if (!c) return false;
   const lat = (typeof coords?.lat === 'number' ? coords.lat : c.lat);
   const lng = (typeof coords?.lng === 'number' ? coords.lng : c.lng);
@@ -868,7 +871,7 @@ app.post('/api/checkin', auth, async (req, res) => {
 
   let party;
   if (party_id) {
-    party = db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
+    party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
     if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
     if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
       return res.status(400).json({ error: 'longe demais desse rolê' });
@@ -879,12 +882,12 @@ app.post('/api/checkin', auth, async (req, res) => {
     // 200m e ficava curto demais; mais que isso já pode ser outro lugar.
     // Entrar em festa existente também é pelo botão "confirmar presença"
     // (party_id), não só pelo check-in.
-    const nearby = db.prepare(`
+    const nearby = (await db.prepare(`
       SELECT * FROM parties
       WHERE status IN ('CANDIDATE','LIVE','COOLING')
         AND is_private = 0
         AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.01
-    `).all(lat, lat, lng, lng)
+    `).all(lat, lat, lng, lng))
       .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
       .filter(p => p.dist <= 400)
       .sort((a, b) => a.dist - b.dist)[0];
@@ -903,7 +906,7 @@ app.post('/api/checkin', auth, async (req, res) => {
       let partyName_ = name || autoName;
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
-        db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all()
+        (await db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all())
           .map(r => r.name)
       );
       if (taken.has(partyName_)) {
@@ -912,9 +915,9 @@ app.post('/api/checkin', auth, async (req, res) => {
         while (taken.has(`${partyName_} ${ROMAN[i] || (i + 2)}`)) i++;
         partyName_ = `${partyName_} ${ROMAN[i] || (i + 2)}`;
       }
-      db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
+      await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m) VALUES (?,?,?,?,?,?,?,?)`)
         .run(id, partyName_, lat, lng, req.user.id, isPrivate ? 1 : 0, ptype, partyType(ptype).radius);
-      party = db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
+      party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
       // festa nova = chat iniciado → push pra todo mundo (secreta nunca notifica)
       if (!isPrivate) sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
@@ -926,35 +929,35 @@ app.post('/api/checkin', auth, async (req, res) => {
   const effLat = hasCoords ? lat : null;
   const effLng = hasCoords ? lng : null;
   const effAcc = hasCoords ? accM : null;
-  const existed = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
-  db.prepare(`
+  const existed = await db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
+  await db.prepare(`
     INSERT INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
     VALUES (?,?,?,?,?,datetime('now'),?)
     ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, install_id=excluded.install_id
   `).run(req.user.id, party.id, effLat, effLng, effAcc, install_id || null);
   // 1º check-in = atividade real → qualifica a indicação pendente (se houver)
-  maybeQualifyReferral(req.user.id, install_id || null);
+  maybeQualifyReferral(req.user.id, install_id || null).catch(() => {});
   // entrou num rolê secreto (criador ou convidado via link) → libera ele
   // na lista de chats/mapa dessa pessoa
   if (party.is_private)
-    db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
+    await db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
   if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou no rolê`);
 
-  const count = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id).n;
-  refreshMediator(party.id, io);
+  const count = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id)).n;
+  refreshMediator(party.id, io).catch(() => {});
   io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
-  if (hasCoords) notifyNearby(party.id, req.user.id, lat, lng, io);
+  if (hasCoords) notifyNearby(party.id, req.user.id, lat, lng, io).catch(()=>{});
   res.json({ party, people_here: count });
 });
 
 // ---------- parties / messages ----------
-app.get('/api/parties', auth, (req, res) => {
+app.get('/api/parties', auth, async (req, res) => {
   const { lat, lng, radius_km = 30 } = req.query;
   let parties;
   if (lat && lng) {
     const dLat = radius_km / 111;
     const dLng = radius_km / (111 * Math.cos((lat * Math.PI) / 180));
-    parties = db.prepare(`
+    parties = (await db.prepare(`
       SELECT p.*,
         (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
@@ -966,10 +969,10 @@ app.get('/api/parties', auth, (req, res) => {
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
       LIMIT 50
-    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id)
+    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id))
       .map(partyWithLastMsg);
   } else {
-    parties = db.prepare(`
+    parties = (await db.prepare(`
       SELECT p.*, (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
@@ -977,39 +980,39 @@ app.get('/api/parties', auth, (req, res) => {
       FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED')
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
-    `).all(req.user.id).map(partyWithLastMsg);
+    `).all(req.user.id)).map(partyWithLastMsg);
   }
   res.json({ parties });
 });
 
-app.get('/api/parties/:id', auth, (req, res) => {
-  refreshMediator(req.params.id, io);
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.get('/api/parties/:id', auth, async (req, res) => {
+  refreshMediator(req.params.id, io).catch(() => {});
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'não existe' });
   // abriu o link de festa secreta → libera ela na lista de chats dele
   if (party.is_private)
-    db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
+    await db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
   const { lat, lng, acc } = req.query;
   const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS (teto 500m)
   const distance_m = (lat && lng) ? Math.round(haversineM(+lat, +lng, party.lat, party.lng)) : null;
   const within_radius = distance_m !== null ? distance_m <= party.radius_m + 200 + accM : null;
-  const people = db.prepare(`
+  const people = (await db.prepare(`
     SELECT COUNT(DISTINCT user_id) n FROM checkins
     WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
-  `).get(party.id).n;
+  `).get(party.id)).n;
   const youCoords = (lat && lng) ? { lat: +lat, lng: +lng, acc: accM } : null;
-  const you = isHere(req.user.id, party, youCoords);
-  const peopleList = db.prepare(`
+  const you = await isHere(req.user.id, party, youCoords);
+  const peopleList = await db.prepare(`
     SELECT u.id, u.display_name, u.is_anon, u.is_premium, u.color, u.avatar, u.photo_url, c.lat, c.lng, c.accuracy, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
     GROUP BY u.id ORDER BY u.display_name LIMIT 60
   `).all(party.id);
   const mediator = party.mediator_id
-    ? db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id = ?').get(party.mediator_id)
+    ? await db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id = ?').get(party.mediator_id)
     : null;
   const pinned = party.pinned_message_id
-    ? db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(party.pinned_message_id)
+    ? await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(party.pinned_message_id)
     : null;
   let yourVotes = {};
   try { yourVotes = JSON.parse(party.style_votes || '{}'); } catch {}
@@ -1017,10 +1020,10 @@ app.get('/api/parties/:id', auth, (req, res) => {
   const liveFresh = party.live_started &&
     (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
   const liveUser = liveFresh && party.live_by
-    ? db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id=?').get(party.live_by)
+    ? await db.prepare('SELECT id, display_name, is_anon, avatar, color FROM users WHERE id=?').get(party.live_by)
     : null;
   const djUser = party.dj_user_id
-    ? db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id)
+    ? await db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id)
     : null;
   res.json({
     party: partyWithStyles(party),
@@ -1046,7 +1049,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
     mediator,
     pinned_message: pinned,
     banned_words: JSON.parse(party.banned_words || '[]'),
-    is_mediator: mediator?.id === req.user.id || isComod(req.user.id, party.id),
+    is_mediator: mediator?.id === req.user.id || await isComod(req.user.id, party.id),
     chat_limited: !party.mediator_id,
     distance_m,
     within_radius,
@@ -1057,7 +1060,7 @@ app.get('/api/parties/:id', auth, (req, res) => {
       is_me: party.live_by === req.user.id,
     } : null,
     dj: djUser ? { ...djUser, link: party.dj_link || null } : null,
-    confirm_reqs: db.prepare(`
+    confirm_reqs: await db.prepare(`
       SELECT cr.id, cr.requester_id, cr.created_at, u.display_name, u.avatar, u.is_anon
       FROM confirm_requests cr JOIN users u ON u.id = cr.requester_id
       WHERE cr.party_id = ? AND cr.target_id = ? AND cr.status = 'pending'
@@ -1067,24 +1070,24 @@ app.get('/api/parties/:id', auth, (req, res) => {
 });
 
 // ---------- mediador (dinâmico: primeiro logado presente) + co-mediadores ----------
-function isComod(userId, partyId) {
-  return !!db.prepare('SELECT 1 FROM party_cmods WHERE party_id=? AND user_id=?').get(partyId, userId);
+async function isComod(userId, partyId) {
+  return !!(await db.prepare('SELECT 1 FROM party_cmods WHERE party_id=? AND user_id=?').get(partyId, userId));
 }
-function isModerator(userId, party) {
-  return party.mediator_id === userId || isComod(userId, party.id);
+async function isModerator(userId, party) {
+  return party.mediator_id === userId || await isComod(userId, party.id);
 }
-function requireMediator(req, res) {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+async function requireMediator(req, res) {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) { res.status(404).json({ error: 'esse rolê não existe mais' }); return null; }
-  if (!isModerator(req.user.id, party)) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
+  if (!await isModerator(req.user.id, party)) { res.status(403).json({ error: 'só o mediador pode fazer isso' }); return null; }
   return party;
 }
 
 // co-mediadores: o mediador principal convida quem já tá no rolê
-app.get('/api/parties/:id/comods', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.get('/api/parties/:id/comods', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const comods = db.prepare(`
+  const comods = await db.prepare(`
     SELECT u.id, u.display_name, u.avatar, u.is_anon
     FROM party_cmods c JOIN users u ON u.id = c.user_id
     WHERE c.party_id = ?
@@ -1092,82 +1095,82 @@ app.get('/api/parties/:id/comods', auth, (req, res) => {
   res.json({ comods });
 });
 
-app.post('/api/parties/:id/comods', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/comods', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   if (party.mediator_id !== req.user.id)
     return res.status(403).json({ error: 'só o mediador principal convida co-mediador' });
   const targetId = String(req.body?.user_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
-  const target = db.prepare(`SELECT u.id, u.display_name FROM users u WHERE u.id=?`).get(targetId);
+  const target = await db.prepare(`SELECT u.id, u.display_name FROM users u WHERE u.id=?`).get(targetId);
   if (!target) return res.status(404).json({ error: 'pessoa não existe' });
-  if (!isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
-  db.prepare('INSERT OR IGNORE INTO party_cmods (party_id, user_id) VALUES (?,?)').run(party.id, targetId);
+  if (!await isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
+  await db.prepare('INSERT OR IGNORE INTO party_cmods (party_id, user_id) VALUES (?,?)').run(party.id, targetId);
   postSystem(party.id, req.user.id, `👥 ${req.user.display_name} chamou ${target.display_name} pra mídia`);
   io.emit('party:update', { id: party.id });
   res.json({ ok: true });
 });
 
-app.delete('/api/parties/:id/comods/:uid', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.delete('/api/parties/:id/comods/:uid', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   if (party.mediator_id !== req.user.id && req.params.uid !== req.user.id)
     return res.status(403).json({ error: 'só o mediador principal remove co-mediador' });
-  db.prepare('DELETE FROM party_cmods WHERE party_id=? AND user_id=?').run(party.id, req.params.uid);
-  const target = db.prepare('SELECT display_name FROM users WHERE id=?').get(req.params.uid);
+  await db.prepare('DELETE FROM party_cmods WHERE party_id=? AND user_id=?').run(party.id, req.params.uid);
+  const target = await db.prepare('SELECT display_name FROM users WHERE id=?').get(req.params.uid);
   postSystem(party.id, req.user.id, `👥 ${target?.display_name || 'Alguém'} saiu da mídia`);
   io.emit('party:update', { id: party.id });
   res.json({ ok: true });
 });
 
 // ---------- DJ do rolê (1 por vez; mediador marca/desmarca; link = conteúdo dele) ----------
-function djPayload(party) {
+async function djPayload(party) {
   if (!party.dj_user_id) return null;
-  const u = db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id);
+  const u = await db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id);
   return u ? { ...u, link: party.dj_link || null } : null;
 }
-function emitDj(partyId) {
-  const p = db.prepare('SELECT dj_user_id, dj_link FROM parties WHERE id=?').get(partyId);
-  io.to('party:' + partyId).emit('party:dj', { party_id: partyId, dj: p ? djPayload(p) : null });
+async function emitDj(partyId) {
+  const p = await db.prepare('SELECT dj_user_id, dj_link FROM parties WHERE id=?').get(partyId);
+  io.to('party:' + partyId).emit('party:dj', { party_id: partyId, dj: p ? await djPayload(p) : null });
 }
 
-app.post('/api/parties/:id/dj', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/dj', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   const targetId = String(req.body?.user_id || '');
   // sem user_id = remover o DJ atual
   if (!targetId) {
     if (!party.dj_user_id) return res.json({ ok: true });
-    const old = db.prepare('SELECT display_name FROM users WHERE id=?').get(party.dj_user_id);
-    db.prepare(`UPDATE parties SET dj_user_id=NULL, dj_link=NULL WHERE id=?`).run(party.id);
+    const old = await db.prepare('SELECT display_name FROM users WHERE id=?').get(party.dj_user_id);
+    await db.prepare(`UPDATE parties SET dj_user_id=NULL, dj_link=NULL WHERE id=?`).run(party.id);
     postSystem(party.id, req.user.id, `🎧 ${old?.display_name || 'O DJ'} deixou de ser DJ do rolê`);
-    emitDj(party.id);
+    emitDj(party.id).catch(()=>{});
     io.emit('party:update', { id: party.id });
     return res.json({ ok: true });
   }
-  const target = db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(targetId);
+  const target = await db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(targetId);
   if (!target) return res.status(404).json({ error: 'pessoa não existe' });
   if (target.is_anon) return res.status(400).json({ error: 'só conta logada pode ser DJ' });
-  if (!isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
+  if (!await isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
   const same = party.dj_user_id === targetId;
-  db.prepare(`UPDATE parties SET dj_user_id=?, dj_link=NULL WHERE id=?`).run(targetId, party.id);
+  await db.prepare(`UPDATE parties SET dj_user_id=?, dj_link=NULL WHERE id=?`).run(targetId, party.id);
   if (!same) postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} marcou ${target.display_name} como DJ do rolê`);
-  emitDj(party.id);
+  emitDj(party.id).catch(()=>{});
   io.emit('party:update', { id: party.id });
   res.json({ ok: true });
 });
 
 // link de conteúdo do DJ (Spotify/YouTube/etc) — só o DJ ou o mediador
-app.post('/api/parties/:id/dj/link', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/dj/link', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (party.dj_user_id !== req.user.id && !isModerator(req.user.id, party))
+  if (party.dj_user_id !== req.user.id && !await isModerator(req.user.id, party))
     return res.status(403).json({ error: 'só o DJ ou o mediador' });
   if (!party.dj_user_id) return res.status(400).json({ error: 'não tem DJ nesse rolê' });
   const url = String(req.body?.url || '').trim().slice(0, 500);
   if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'link inválido — começa com http' });
-  db.prepare('UPDATE parties SET dj_link=? WHERE id=?').run(url || null, party.id);
-  emitDj(party.id);
+  await db.prepare('UPDATE parties SET dj_link=? WHERE id=?').run(url || null, party.id);
+  emitDj(party.id).catch(()=>{});
   res.json({ ok: true });
 });
 
@@ -1178,19 +1181,19 @@ app.post('/api/parties/:id/banned-words', auth, async (req, res) => {
   const words = Array.isArray(req.body?.words)
     ? req.body.words.map(w => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 50)
     : [];
-  db.prepare('UPDATE parties SET banned_words = ? WHERE id = ?').run(JSON.stringify(words), party.id);
+  await db.prepare('UPDATE parties SET banned_words = ? WHERE id = ?').run(JSON.stringify(words), party.id);
   postSystem(party.id, req.user.id, words.length
     ? `🚫 ${req.user.display_name} atualizou o filtro do chat (${words.length} termo${words.length > 1 ? 's' : ''})`
     : `🚫 ${req.user.display_name} liberou o filtro do chat`);
   res.json({ ok: true, words });
 });
 
-app.post('/api/parties/:id/end', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/end', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
-  db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
-  finalizeLive(party.id); // se tinha live rolando, gera o recap dela também
-  db.prepare(`
+  await db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
+  finalizeLive(party.id).catch(()=>{}); // se tinha live rolando, gera o recap dela também
+  await db.prepare(`
     INSERT OR IGNORE INTO snapshots (party_id, date, duration_min, peak_users, total_messages, total_photos, summary)
     SELECT p.id, date(p.live_since),
       CAST((julianday(COALESCE(p.ended_at, datetime('now'))) - julianday(p.live_since)) * 24 * 60 AS INTEGER),
@@ -1200,40 +1203,40 @@ app.post('/api/parties/:id/end', auth, (req, res) => {
       'O mediador encerrou o rolê.'
     FROM parties p WHERE p.id = ?
   `).run(party.id);
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🏁 ${req.user.display_name} fechou o rolê — valeu por agitar!`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.emit('party:state', { id: party.id, status: 'ENDED' });
-  broadcastParty(party.id);
+  broadcastParty(party.id).catch(()=>{});
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/name', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/name', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   const name = String(req.body?.name || '').trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: 'nome vazio' });
-  db.prepare('UPDATE parties SET name = ? WHERE id = ?').run(name, party.id);
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  await db.prepare('UPDATE parties SET name = ? WHERE id = ?').run(name, party.id);
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `✏️ Rolê renomeado pra "${name}"`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
-  broadcastParty(party.id);
+  broadcastParty(party.id).catch(()=>{});
   res.json({ ok: true, name });
 });
 
-app.post('/api/parties/:id/pin', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/pin', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   const mid = req.body?.message_id ? +req.body.message_id : null;
   if (mid) {
-    const msg = db.prepare('SELECT id FROM messages WHERE id = ? AND party_id = ?').get(mid, party.id);
+    const msg = await db.prepare('SELECT id FROM messages WHERE id = ? AND party_id = ?').get(mid, party.id);
     if (!msg) return res.status(404).json({ error: 'mensagem não existe' });
   }
-  db.prepare('UPDATE parties SET pinned_message_id = ? WHERE id = ?').run(mid, party.id);
+  await db.prepare('UPDATE parties SET pinned_message_id = ? WHERE id = ?').run(mid, party.id);
   if (mid) {
-    const m = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(mid);
+    const m = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(mid);
     io.to('party:' + party.id).emit('party:pin', { party_id: party.id, message: m });
   } else {
     io.to('party:' + party.id).emit('party:pin', { party_id: party.id, message: null });
@@ -1241,22 +1244,22 @@ app.post('/api/parties/:id/pin', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/lock', auth, (req, res) => {
-  const party = requireMediator(req, res);
+app.post('/api/parties/:id/lock', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
   if (!party) return;
   const locked = req.body?.locked ? 1 : 0;
-  db.prepare('UPDATE parties SET chat_locked = ? WHERE id = ?').run(locked, party.id);
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  await db.prepare('UPDATE parties SET chat_locked = ? WHERE id = ?').run(locked, party.id);
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, locked ? '🔒 O mediador trancou o chat' : '🔓 O mediador abriu o chat');
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
-  broadcastParty(party.id);
+  broadcastParty(party.id).catch(()=>{});
   res.json({ ok: true, chat_locked: locked });
 });
 
-app.post('/api/parties/:id/style', auth, (req, res) => {
+app.post('/api/parties/:id/style', auth, async (req, res) => {
   const { style } = req.body || {};
-  const party = db.prepare('SELECT id, style_votes FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT id, style_votes FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (style !== null && style !== undefined && !STYLES.includes(style))
     return res.status(400).json({ error: 'estilo inválido' });
@@ -1264,50 +1267,50 @@ app.post('/api/parties/:id/style', auth, (req, res) => {
   try { votes = JSON.parse(party.style_votes || '{}'); } catch {}
   if (!style || votes[req.user.id] === style) delete votes[req.user.id];
   else votes[req.user.id] = style;
-  db.prepare('UPDATE parties SET style_votes = ? WHERE id = ?').run(JSON.stringify(votes), party.id);
-  broadcastParty(party.id);
+  await db.prepare('UPDATE parties SET style_votes = ? WHERE id = ?').run(JSON.stringify(votes), party.id);
+  broadcastParty(party.id).catch(()=>{});
   res.json({ ok: true, your_style: votes[req.user.id] || null });
 });
 
 
-app.post('/api/parties/:id/leave', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/leave', auth, async (req, res) => {
+  const party = await db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const r = db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
-  refreshMediator(party.id, io);
+  const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
+  refreshMediator(party.id, io).catch(() => {});
   if (r.changes) io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/cover', auth, (req, res) => {
+app.post('/api/parties/:id/cover', auth, async (req, res) => {
   const party = requireModerator(req, res);
   if (!party) return;
   const { cover } = req.body || {};
   if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
     return res.status(400).json({ error: 'capa inválida' });
-  db.prepare('UPDATE parties SET cover = ? WHERE id = ?').run(cover, party.id);
+  await db.prepare('UPDATE parties SET cover = ? WHERE id = ?').run(cover, party.id);
   res.json({ ok: true });
 });
 
-app.delete('/api/parties/:id/messages/:mid', auth, (req, res) => {
-  const msg = db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
+app.delete('/api/parties/:id/messages/:mid', auth, async (req, res) => {
+  const msg = await db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
   if (!msg) return res.status(404).json({ error: 'mensagem não existe' });
   if (msg.user_id !== req.user.id) return res.status(403).json({ error: 'só o autor apaga' });
-  db.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
+  await db.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
   io.to('party:' + req.params.id).emit('message:deleted', { id: msg.id });
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/flag', auth, (req, res) => {
-  const party = db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/flag', auth, async (req, res) => {
+  const party = await db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  db.prepare('UPDATE parties SET flag_count = flag_count + 1 WHERE id = ?').run(party.id);
+  await db.prepare('UPDATE parties SET flag_count = flag_count + 1 WHERE id = ?').run(party.id);
   res.json({ ok: true });
 });
 
-app.get('/api/parties/:id/messages', auth, (req, res) => {
+app.get('/api/parties/:id/messages', auth, async (req, res) => {
   const after = +(req.query.after || 0);
-  const messages = db.prepare(`
+  const messages = await db.prepare(`
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url
     FROM messages m LEFT JOIN users u ON u.id = m.user_id
     WHERE m.party_id = ? AND m.id > ? ORDER BY m.id ASC LIMIT 200
@@ -1321,7 +1324,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
   const maxLen = kind === 'photo' ? 4_000_000 : kind === 'video' ? 14_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
   if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
@@ -1330,7 +1333,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // foto, voz, enquete, ponto de encontro e paquera exigem presença física.
   // from_far marca a mensagem pra UI mostrar o selo "fora".
   const msgCoords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
-  const present = isHere(req.user.id, party, msgCoords);
+  const present = await isHere(req.user.id, party, msgCoords);
   const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
   if (!present && !FAR_OK.includes(kind))
     return res.status(403).json({ error: '📍 Isso é só pra quem tá no rolê', presence: true });
@@ -1376,7 +1379,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     // que passa a ver o contador "😘 N" (a lista continua premium)
     if (req.user.is_anon)
       return res.status(403).json({ error: '😘 Paquera é só entre contas — cria a sua!', login: true });
-    const ft = db.prepare('SELECT id FROM users WHERE id=?').get(JSON.parse(finalBody).t);
+    const ft = await db.prepare('SELECT id FROM users WHERE id=?').get(JSON.parse(finalBody).t);
     if (!ft)
       return res.status(404).json({ error: 'pessoa não encontrada' });
   }
@@ -1407,13 +1410,13 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // rate limit: 30 msgs/min pra todo mundo
   const rateLimited = ['text', 'photo', 'video', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
   const limit = 30;
-  const recent = db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','video','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id).n;
+  const recent = (await db.prepare(`SELECT COUNT(*) n FROM messages WHERE user_id=? AND kind IN ('text','photo','video','reply','poll','prompt','meetup','flirt','eta','voice') AND created_at > datetime('now','-1 minute')`).get(req.user.id)).n;
   if (rateLimited && recent >= limit) return res.status(429).json({ error: 'calma aí, muitas mensagens seguidas' });
 
   const finalKind = kind;
-  const r = db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far) VALUES (?,?,?,?,?,?)')
+  const r = await db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far) VALUES (?,?,?,?,?,?)')
     .run(party.id, req.user.id, finalBody, finalKind, ref_id || null, present ? 0 : 1);
-  const msg = db.prepare(`
+  const msg = await db.prepare(`
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
   `).get(r.lastInsertRowid);
@@ -1421,11 +1424,11 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
 
   // quem escreve "carona" no chat ganha sugestão da funcionalidade 🛻 (1x a cada 10min por pessoa)
   if ((finalKind === 'text' || finalKind === 'reply') && /\bcaronas?\b/i.test(String(finalBody))) {
-    const tipCount = db.prepare(`SELECT COUNT(*) n FROM messages WHERE party_id=? AND user_id=? AND kind='system' AND body LIKE '💡 Dica: combine carona%' AND created_at > datetime('now','-10 minutes')`).get(party.id, req.user.id).n;
+    const tipCount = (await db.prepare(`SELECT COUNT(*) n FROM messages WHERE party_id=? AND user_id=? AND kind='system' AND body LIKE '💡 Dica: combine carona%' AND created_at > datetime('now','-10 minutes')`).get(party.id, req.user.id)).n;
     if (!tipCount) {
-      const tr = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+      const tr = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
         .run(party.id, req.user.id, '💡 Dica: combine carona pela funcionalidade 🛻 do rolê — fica registrado e é mais seguro que combinar no chat');
-      const tmsg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(tr.lastInsertRowid);
+      const tmsg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(tr.lastInsertRowid);
       io.to('party:' + party.id).emit('message', tmsg);
     }
   }
@@ -1433,7 +1436,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // @menção: varre o texto atrás de "@Nome" dos membros do rolê e notifica.
   // Casa por display_name com fronteira de palavra pra não pegar substring.
   if ((finalKind === 'text' || finalKind === 'reply') && finalBody.includes('@')) {
-    const members = db.prepare(`
+    const members = await db.prepare(`
       SELECT DISTINCT u.id, u.display_name FROM checkins c
       JOIN users u ON u.id = c.user_id
       WHERE c.party_id = ? AND c.last_seen > datetime('now','-45 minutes')
@@ -1464,7 +1467,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
       try {
         const f = JSON.parse(finalBody);
         // paquera de free é anônima: push não pode entregar nome nem texto
-        const tgt = db.prepare('SELECT is_premium FROM users WHERE id=?').get(f.t);
+        const tgt = await db.prepare('SELECT is_premium FROM users WHERE id=?').get(f.t);
         flirtTargetPremium = !!tgt?.is_premium;
         sendFcmToUser(f.t, tgt?.is_premium ? {
           title: '😘 Paquera!',
@@ -1486,43 +1489,43 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
       else if (finalKind === 'eta') snippet = '🚗 Avisou que tá chegando';
       else if (finalKind === 'prompt') snippet = '🎲 Pergunta quebra-gelo';
       else snippet = String(finalBody).slice(0, 100);
-      pushPartyUsers(party.id, req.user.id, { title: req.user.display_name, body: snippet, url });
+      pushPartyUsers(party.id, req.user.id, { title: req.user.display_name, body: snippet, url }).catch(()=>{});
     }
   }
   res.json({ message: msg, flirt_target_premium: flirtTargetPremium });
 });
 
 // "continuar no app": navegador gera token, app resgata e herda a sessão do anon
-function adoptUser(dst, srcId) {
-  const src = db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(srcId);
+async function adoptUser(dst, srcId) {
+  const src = await db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(srcId);
   if (!src || !src.is_anon || src.id === dst.id) return false;
   // anon→anon: o app herda a identidade do navegador (nome/avatar escolhidos lá)
   // — sem isso o participante "virava" o anon aleatório criado na abertura do APK
   if (dst.is_anon) {
-    db.prepare('UPDATE users SET display_name=?, avatar=?, color=?, photo_url=? WHERE id=?')
+    await db.prepare('UPDATE users SET display_name=?, avatar=?, color=?, photo_url=? WHERE id=?')
       .run(src.display_name, src.avatar, src.color, src.photo_url, dst.id);
     dst.display_name = src.display_name;
   }
-  const srcParties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(srcId);
-  db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`).run(dst.id, srcId);
-  db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(dst.id, srcId);
-  db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(dst.id, srcId);
-  db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(dst.id, srcId);
-  db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?) WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(srcId, dst.id, srcId);
-  db.prepare('DELETE FROM sessions WHERE user_id=?').run(srcId);
-  db.prepare('DELETE FROM users WHERE id=?').run(srcId);
+  const srcParties = await db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(srcId);
+  await db.prepare(`DELETE FROM checkins WHERE user_id=? AND party_id IN (SELECT party_id FROM checkins WHERE user_id=?)`).run(dst.id, srcId);
+  await db.prepare('UPDATE checkins SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE messages SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE parties SET created_by=? WHERE created_by=?').run(dst.id, srcId);
+  await db.prepare('UPDATE confirm_requests SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE confirm_requests SET target_id=? WHERE target_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE confirmations SET requester_id=? WHERE requester_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE confirmations SET confirmer_id=? WHERE confirmer_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE rides SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE ride_calls SET caller_id=? WHERE caller_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE OR IGNORE party_access SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE fcm_tokens SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE push_subs SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE OR IGNORE party_cmods SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE OR IGNORE saved_chats SET user_id=? WHERE user_id=?').run(dst.id, srcId);
+  await db.prepare('UPDATE parties SET live_by=? WHERE live_by=?').run(dst.id, srcId);
+  await db.prepare(`UPDATE messages SET body = REPLACE(body, '"t":"' || ?, '"t":"' || ?) WHERE kind='flirt' AND body LIKE '%"t":"' || ? || '"%'`).run(srcId, dst.id, srcId);
+  await db.prepare('DELETE FROM sessions WHERE user_id=?').run(srcId);
+  await db.prepare('DELETE FROM users WHERE id=?').run(srcId);
   for (const p of srcParties) {
     const txt = src.display_name === dst.display_name
       ? `🔗 ${src.display_name} continua no app ✨`
@@ -1532,59 +1535,59 @@ function adoptUser(dst, srcId) {
   return true;
 }
 
-app.post('/api/claim-token', auth, (req, res) => {
+app.post('/api/claim-token', auth, async (req, res) => {
   const token = randomBytes(12).toString('hex');
-  db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(req.user.id);
-  db.prepare('INSERT INTO claim_tokens (token,user_id) VALUES (?,?)').run(token, req.user.id);
+  await db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(req.user.id);
+  await db.prepare('INSERT INTO claim_tokens (token,user_id) VALUES (?,?)').run(token, req.user.id);
   res.json({ token });
 });
 
-app.post('/api/claim', auth, (req, res) => {
+app.post('/api/claim', auth, async (req, res) => {
   const token = String(req.body?.token || '');
-  const row = db.prepare(`SELECT * FROM claim_tokens WHERE token=? AND created_at > datetime('now','-15 minutes')`).get(token);
+  const row = await db.prepare(`SELECT * FROM claim_tokens WHERE token=? AND created_at > datetime('now','-15 minutes')`).get(token);
   if (!row) return res.status(404).json({ error: 'código expirado — gera outro no navegador' });
-  db.prepare('DELETE FROM claim_tokens WHERE token=?').run(token);
-  res.json({ ok: true, merged: adoptUser(req.user, row.user_id) });
+  await db.prepare('DELETE FROM claim_tokens WHERE token=?').run(token);
+  res.json({ ok: true, merged: await adoptUser(req.user, row.user_id) });
 });
 
 // mata a sessão do anon no navegador: check-ins/sessões/tokens/device_id morrem,
 // a row fica (mensagens preservadas no histórico do chat)
-function killBrowserAnon(u, msg) {
-  const parties = db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(u.id);
+async function killBrowserAnon(u, msg) {
+  const parties = await db.prepare(`SELECT DISTINCT party_id FROM checkins WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(u.id);
   for (const p of parties) postSystem(p.party_id, u.id, msg);
-  db.prepare('DELETE FROM checkins WHERE user_id=?').run(u.id);
-  db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-  db.prepare('DELETE FROM fcm_tokens WHERE user_id=?').run(u.id);
-  db.prepare('DELETE FROM push_subs WHERE user_id=?').run(u.id);
-  db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(u.id);
-  db.prepare("UPDATE users SET device_id=NULL, migrating_at=NULL WHERE id=?").run(u.id);
+  await db.prepare('DELETE FROM checkins WHERE user_id=?').run(u.id);
+  await db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+  await db.prepare('DELETE FROM fcm_tokens WHERE user_id=?').run(u.id);
+  await db.prepare('DELETE FROM push_subs WHERE user_id=?').run(u.id);
+  await db.prepare('DELETE FROM claim_tokens WHERE user_id=?').run(u.id);
+  await db.prepare("UPDATE users SET device_id=NULL, migrating_at=NULL WHERE id=?").run(u.id);
 }
 
 // navegador clicou "baixar o app": o participante morre NA HORA — sem merge,
 // sem janela. O app cria o próprio participante; o navegador vira "Acessar o app"
 app.post('/api/migrate-intent', auth, (req, res) => {
   if (req.user.is_anon) {
-    killBrowserAnon(req.user, `🎉 ${req.user.display_name} baixou o app — continua por lá agora ✨`);
+    killBrowserAnon(req.user, `🎉 ${req.user.display_name} baixou o app — continua por lá agora ✨`).catch(() => {});
   }
   res.json({ ok: true });
 });
 
 // sweep: compat com anons marcados por versões antigas do fluxo (migrating_at)
-setInterval(() => {
+setInterval(async () => {
   try {
-    const expired = db.prepare(`SELECT id, display_name FROM users WHERE is_anon=1 AND migrating_at IS NOT NULL AND migrating_at < datetime('now','-10 minutes')`).all();
+    const expired = await db.prepare(`SELECT id, display_name FROM users WHERE is_anon=1 AND migrating_at IS NOT NULL AND migrating_at < datetime('now','-10 minutes')`).all();
     for (const u of expired) {
-      killBrowserAnon(u, `👋 ${u.display_name} saiu do navegador — tinha baixado o app 🎉`);
+      killBrowserAnon(u, `👋 ${u.display_name} saiu do navegador — tinha baixado o app 🎉`).catch(() => {});
     }
   } catch (e) { console.error('migrate sweep:', e.message); }
 }, 30000).unref();
 
 // ---------- quem te paquerou (premium vê a lista; free vê só a contagem) ----------
-app.get('/api/parties/:id/flirts', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.get('/api/parties/:id/flirts', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
-  const rows = db.prepare(`
+  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  const rows = await db.prepare(`
     SELECT m.user_id, m.body, m.created_at,
       u.display_name, u.is_anon, u.avatar, u.photo_url
     FROM messages m JOIN users u ON u.id = m.user_id
@@ -1607,8 +1610,8 @@ app.get('/api/parties/:id/flirts', auth, (req, res) => {
 });
 
 // ---------- carona (premium): oferecer ou pedir carona dentro do rolê ----------
-function listRides(partyId) {
-  const rides = db.prepare(`
+async function listRides(partyId) {
+  const rides = await db.prepare(`
     SELECT r.id, r.direction, r.note, r.status, r.created_at,
       u.id AS user_id, u.display_name, u.is_anon, u.avatar
     FROM rides r JOIN users u ON u.id = r.user_id
@@ -1616,7 +1619,7 @@ function listRides(partyId) {
     ORDER BY r.created_at DESC LIMIT 50
   `).all(partyId);
   // chamadas das caronas abertas — dono vê todas, chamador vê as suas
-  const calls = db.prepare(`
+  const calls = await db.prepare(`
     SELECT c.id, c.ride_id, c.caller_id, c.status, u.display_name AS caller_name
     FROM ride_calls c JOIN users u ON u.id = c.caller_id
     WHERE c.status IN ('pending','accepted','declined')
@@ -1632,12 +1635,12 @@ function filterRideCalls(rides, uid) {
     calls: (r.calls || []).filter(c => r.user_id === uid || c.caller_id === uid),
   }));
 }
-function emitRides(partyId) {
+async function emitRides(partyId) {
   // carona é premium: o emit vai só pros sockets de quem é premium —
   // sem isso free/anônimo recebiam a lista pelo socket mesmo com o REST bloqueado
   const room = io.sockets.adapter.rooms.get('party:' + partyId);
   if (!room) return;
-  const payload = { party_id: partyId, rides: listRides(partyId) };
+  const payload = { party_id: partyId, rides: await listRides(partyId) };
   for (const sid of room) {
     const s = io.sockets.sockets.get(sid);
     const u = s?.data?.user;
@@ -1645,18 +1648,18 @@ function emitRides(partyId) {
   }
 }
 
-app.get('/api/parties/:id/rides', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.get('/api/parties/:id/rides', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
-  res.json({ rides: filterRideCalls(listRides(party.id), req.user.id) });
+  res.json({ rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
 
-app.post('/api/parties/:id/rides', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/rides', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   const direction = req.body?.direction === 'offer' ? 'offer' : req.body?.direction === 'request' ? 'request' : null;
   if (!direction) return res.status(400).json({ error: 'direção inválida' });
   // pedir carona = premium; oferecer carona = qualquer conta logada
@@ -1666,7 +1669,7 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
     return res.status(403).json({ error: 'Pedir carona é recurso premium', premium: true });
   const note = String(req.body?.note || '').trim().slice(0, 140);
   // quem tem carona combinada não pode postar oferta nem pedido — desfaz o combinado antes
-  const hasCombo = db.prepare(`
+  const hasCombo = await db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id=c.ride_id
     WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
   `).get(party.id, req.user.id, req.user.id);
@@ -1674,70 +1677,70 @@ app.post('/api/parties/:id/rides', auth, (req, res) => {
     return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra oferecer de novo', combined: true });
   // 1 carona aberta por pessoa por rolê — repostar cancela a anterior
   // e a mensagem antiga no chat é marcada como cancelada (nada de info velha)
-  const olds = db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`)
+  const olds = await db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`)
     .all(party.id, req.user.id);
-  db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)
+  await db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)
     .run(party.id, req.user.id);
   for (const o of olds) {
-    if (o.msg_id) db.prepare(`UPDATE messages SET body = body || ' — cancelada' WHERE id=? AND kind='system'`).run(o.msg_id);
+    if (o.msg_id) await db.prepare(`UPDATE messages SET body = body || ' — cancelada' WHERE id=? AND kind='system'`).run(o.msg_id);
   }
-  const rideId = db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
-    .run(party.id, req.user.id, direction, note).lastInsertRowid;
+  const rideId = (await db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
+    .run(party.id, req.user.id, direction, note)).lastInsertRowid;
   const safetyTip = ' · combine pela funcionalidade 🛻, fica registrado e é mais seguro';
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, direction === 'offer'
       ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}${safetyTip}`
       : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}${safetyTip}`);
-  db.prepare('UPDATE rides SET msg_id=? WHERE id=?').run(r.lastInsertRowid, rideId);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  await db.prepare('UPDATE rides SET msg_id=? WHERE id=?').run(r.lastInsertRowid, rideId);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
-  emitRides(party.id);
-  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
+  emitRides(party.id).catch(()=>{});
+  res.json({ ok: true, rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
 
-app.post('/api/parties/:id/rides/:rid/close', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/rides/:rid/close', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const ride = db.prepare(`SELECT * FROM rides WHERE id=? AND party_id=? AND status='open'`).get(req.params.rid, party.id);
+  const ride = await db.prepare(`SELECT * FROM rides WHERE id=? AND party_id=? AND status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe' });
   if (ride.user_id !== req.user.id)
     return res.status(403).json({ error: 'só quem postou pode fechar a carona' });
   const status = req.body?.status === 'done' ? 'done' : 'cancelled';
-  db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
+  await db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
   if (ride.msg_id)
-    db.prepare(`UPDATE messages SET body = body || ? WHERE id=? AND kind='system'`)
+    await db.prepare(`UPDATE messages SET body = body || ? WHERE id=? AND kind='system'`)
       .run(status === 'done' ? ' — combinada!' : ' — cancelada', ride.msg_id);
-  emitRides(party.id);
-  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
+  emitRides(party.id).catch(()=>{});
+  res.json({ ok: true, rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
 
 // chamar pra combinar carona: quem oferece fala com quem pediu e vice-versa
-app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/rides/:rid/call', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas', login: true });
   // quem já tem carona combinada não chama outra — desfaz o combinado antes
-  const hasCombo = db.prepare(`
+  const hasCombo = await db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id=c.ride_id
     WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
   `).get(party.id, req.user.id, req.user.id);
   if (hasCombo)
     return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra chamar de novo', combined: true });
-  const ride = db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
+  const ride = await db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   // chamada nos dois sentidos: oferta → quem pede (premium) chama;
   // pedido → quem oferece (qualquer conta) chama pra dizer "eu levo"
   if (ride.direction === 'offer' && !req.user.is_premium)
     return res.status(403).json({ error: 'Chamar carona é recurso premium', premium: true });
   // recusou uma vez = não chama essa pessoa de novo nesse rolê
-  const declined = db.prepare(`
+  const declined = await db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id = c.ride_id
     WHERE c.caller_id=? AND c.status='declined' AND r.user_id=? AND r.party_id=?
   `).get(req.user.id, ride.user_id, party.id);
   if (declined) return res.status(403).json({ error: '❌ Essa pessoa recusou sua chamada', declined: true });
-  const accepted = db.prepare(`
+  const accepted = await db.prepare(`
     SELECT c.id FROM ride_calls c JOIN rides r ON r.id = c.ride_id
     WHERE c.caller_id=? AND c.status='accepted' AND r.user_id=? AND r.party_id=?
   `).get(req.user.id, ride.user_id, party.id);
@@ -1745,19 +1748,19 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
   // 1 chamada pendente por pessoa por carona — chamar de novo só atualiza.
   // Re-chamada NÃO re-notifica: push/socket/mensagem no chat só saem quando
   // a chamada é nova — senão cada retry/toque duplo vira "carona fantasma".
-  const pend = db.prepare(`SELECT id FROM ride_calls WHERE ride_id=? AND caller_id=? AND status='pending'`).get(ride.id, req.user.id);
+  const pend = await db.prepare(`SELECT id FROM ride_calls WHERE ride_id=? AND caller_id=? AND status='pending'`).get(ride.id, req.user.id);
   const isNewCall = !pend;
   if (!pend) {
-    db.prepare(`INSERT INTO ride_calls (ride_id, caller_id) VALUES (?,?)`).run(ride.id, req.user.id);
+    await db.prepare(`INSERT INTO ride_calls (ride_id, caller_id) VALUES (?,?)`).run(ride.id, req.user.id);
   } else {
-    db.prepare(`UPDATE ride_calls SET status='pending', created_at=datetime('now') WHERE id=?`).run(pend.id);
+    await db.prepare(`UPDATE ride_calls SET status='pending', created_at=datetime('now') WHERE id=?`).run(pend.id);
   }
-  emitRides(party.id);
+  emitRides(party.id).catch(()=>{});
   if (!isNewCall) return res.json({ ok: true, again: true });
   // aviso no chat + ping direto pro dono da carona
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🛻 ${req.user.display_name} chamou ${ride.display_name} pra combinar carona 🤝 · mais seguro pela funcionalidade, fica registrado`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('ride:call', {
     party_id: party.id, from_id: req.user.id, from_name: req.user.display_name,
@@ -1772,10 +1775,10 @@ app.post('/api/parties/:id/rides/:rid/call', auth, (req, res) => {
 });
 
 // dono da carona responde à chamada: aceitou = combinada, recusou = declined
-app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/rides/calls/:cid/respond', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const call = db.prepare(`
+  const call = await db.prepare(`
     SELECT c.*, r.user_id AS owner_id, r.status AS ride_status, u.display_name AS caller_name
     FROM ride_calls c JOIN rides r ON r.id = c.ride_id JOIN users u ON u.id = c.caller_id
     WHERE c.id = ? AND r.party_id = ?
@@ -1783,15 +1786,15 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
   if (!call || call.status !== 'pending') return res.status(404).json({ error: 'chamada não existe' });
   if (call.owner_id !== req.user.id) return res.status(403).json({ error: 'só o dono da carona responde' });
   const accept = req.body?.accept === true;
-  db.prepare(`UPDATE ride_calls SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', call.id);
+  await db.prepare(`UPDATE ride_calls SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', call.id);
   const ownerName = req.user.display_name;
   if (accept) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
       .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona — combinem o ponto pela funcionalidade 🛻 📍`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + party.id).emit('message', msg);
   }
-  emitRides(party.id);
+  emitRides(party.id).catch(()=>{});
   io.to('party:' + party.id).emit('ride:call_result', {
     party_id: party.id, call_id: call.id, ride_id: call.ride_id,
     accepted: accept, caller_id: call.caller_id, caller_name: call.caller_name,
@@ -1809,37 +1812,37 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, (req, res) => {
 
 // "Desfazer combinado": rollback lógico — some o post de carona dos dois lados,
 // cancela a chamada e libera os dois. Mensagens antigas do chat ficam.
-app.post('/api/parties/:id/rides/uncombine', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/rides/uncombine', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  const call = db.prepare(`
+  const call = await db.prepare(`
     SELECT c.id, c.ride_id, c.caller_id, r.user_id AS owner_id
     FROM ride_calls c JOIN rides r ON r.id = c.ride_id
     WHERE r.party_id = ? AND c.status = 'accepted' AND (c.caller_id = ? OR r.user_id = ?)
   `).get(party.id, req.user.id, req.user.id);
   if (!call) return res.status(404).json({ error: 'não tem carona combinada' });
-  const caller = db.prepare('SELECT display_name FROM users WHERE id=?').get(call.caller_id);
-  const owner = db.prepare('SELECT display_name FROM users WHERE id=?').get(call.owner_id);
+  const caller = await db.prepare('SELECT display_name FROM users WHERE id=?').get(call.caller_id);
+  const owner = await db.prepare('SELECT display_name FROM users WHERE id=?').get(call.owner_id);
   // cancela a oferta (ride dona da chamada) marcando a msg do chat
-  const offerRide = db.prepare('SELECT msg_id FROM rides WHERE id=?').get(call.ride_id);
-  db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(call.ride_id);
+  const offerRide = await db.prepare('SELECT msg_id FROM rides WHERE id=?').get(call.ride_id);
+  await db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(call.ride_id);
   if (offerRide?.msg_id)
-    db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(offerRide.msg_id);
+    await db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(offerRide.msg_id);
   // cancela o pedido do chamador nesse rolê, se existir
-  const reqRide = db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`).get(party.id, call.caller_id);
+  const reqRide = await db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`).get(party.id, call.caller_id);
   if (reqRide) {
-    db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(reqRide.id);
+    await db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(reqRide.id);
     if (reqRide.msg_id)
-      db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(reqRide.msg_id);
+      await db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(reqRide.msg_id);
   }
-  db.prepare(`UPDATE ride_calls SET status='cancelled' WHERE id=?`).run(call.id);
+  await db.prepare(`UPDATE ride_calls SET status='cancelled' WHERE id=?`).run(call.id);
   // aviso no chat
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🛻 ${caller.display_name} e ${owner.display_name} desfizeram a combinação de carona`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
-  emitRides(party.id);
-  res.json({ ok: true, rides: filterRideCalls(listRides(party.id), req.user.id) });
+  emitRides(party.id).catch(()=>{});
+  res.json({ ok: true, rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
 
 // ---------- live (1 transmissor por vez) ----------
@@ -1865,36 +1868,36 @@ function sampleLiveFrame(partyId, dataUrl) {
 
 // chamado quando a live morre de qualquer jeito — costura o timelapse e
 // posta como mensagem de vídeo no chat (na posição cronológica do fim)
-function finalizeLive(partyId, fallbackUid) {
+async function finalizeLive(partyId, fallbackUid) {
   const dir = path.join(LIVE_DIR, partyId);
   liveSampleAt.delete(partyId);
   let frames;
   try { frames = fs.readdirSync(dir).filter(f => /^f_\d+\.jpg$/.test(f)).sort(); }
   catch { return; }
   if (frames.length < 6) { fs.rmSync(dir, { recursive: true, force: true }); return; }
-  const party = db.prepare('SELECT live_by, name FROM parties WHERE id=?').get(partyId);
+  const party = await db.prepare('SELECT live_by, name FROM parties WHERE id=?').get(partyId);
   const uid = party?.live_by || fallbackUid || null;
   if (!uid) { fs.rmSync(dir, { recursive: true, force: true }); return; }
   const out = path.join(dir, 'recap.mp4');
-  const who = db.prepare('SELECT display_name FROM users WHERE id=?').get(uid)?.display_name || 'Alguém';
+  const who = (await db.prepare('SELECT display_name FROM users WHERE id=?').get(uid))?.display_name || 'Alguém';
   execFileP('ffmpeg', [
     '-y', '-framerate', '4', '-pattern_type', 'glob', '-i', path.join(dir, 'f_*.jpg'),
     '-vf', 'scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2:black,fps=4',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '250k', '-movflags', '+faststart', out
-  ], { timeout: 120000 }).then(() => {
+  ], { timeout: 120000 }).then(async () => {
     try {
       const size = fs.statSync(out).size;
       // teto ~12MB em base64 — acima disso a mensagem ficaria pesada demais
       if (size > 0 && size * 1.4 < 14_000_000) {
         const b64 = fs.readFileSync(out).toString('base64');
         const mins = Math.max(1, Math.round(frames.length * LIVE_SAMPLE_MS / 60000));
-        const sys = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+        const sys = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
           .run(partyId, uid, `🎬 Live encerrada — o recap de ~${mins}min ficou salvo aqui embaixo`);
-        const sysMsg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(sys.lastInsertRowid);
+        const sysMsg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(sys.lastInsertRowid);
         io.to('party:' + partyId).emit('message', sysMsg);
-        const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'video')`)
+        const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'video')`)
           .run(partyId, uid, 'data:video/mp4;base64,' + b64);
-        const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+        const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
         io.to('party:' + partyId).emit('message', msg);
         console.log(`[live] recap postado p/ ${partyId} (${frames.length} frames, ${(size/1048576).toFixed(1)}MB)`);
       } else {
@@ -1917,12 +1920,12 @@ try {
   }
 } catch {}
 
-app.post('/api/parties/:id/live/start', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/live/start', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const { lat, lng } = req.body || {};
   const coords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
-  if (!isHere(req.user.id, party, coords))
+  if (!await isHere(req.user.id, party, coords))
     return res.status(403).json({ error: '📍 Transmitir ao vivo só pra quem tá no rolê', presence: true });
   const liveFresh = party.live_started &&
     (Date.now() - new Date(party.live_started + 'Z').getTime()) < 90 * 1000;
@@ -1933,11 +1936,11 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
     return res.status(409).json({ error: 'Já tem alguém ao vivo', live_by: party.live_by });
   // DJ entrando ao vivo derruba qualquer transmissão rolando — o outro recebe push
   const displacedId = hadLive ? party.live_by : null;
-  if (displacedId) finalizeLive(party.id, displacedId); // live_by ainda é do deslocado aqui
+  if (displacedId) finalizeLive(party.id, displacedId).catch(()=>{}); // live_by ainda é do deslocado aqui
   const displacedName = displacedId
-    ? (db.prepare('SELECT display_name FROM users WHERE id=?').get(displacedId)?.display_name || 'a outra transmissão')
+    ? ((await db.prepare('SELECT display_name FROM users WHERE id=?').get(displacedId))?.display_name || 'a outra transmissão')
     : null;
-  db.prepare(`UPDATE parties SET live_by=?, live_started=datetime('now'), live_frame=NULL WHERE id=?`)
+  await db.prepare(`UPDATE parties SET live_by=?, live_started=datetime('now'), live_frame=NULL WHERE id=?`)
     .run(req.user.id, party.id);
   liveFrameRun.delete(party.id);
   const liveBody = isPartyDj
@@ -1945,9 +1948,9 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
         ? `🎧 Live do DJ: ${req.user.display_name} assumiu o palco — a live de ${displacedName} foi encerrada`
         : `🎧 Live do DJ: ${req.user.display_name} entrou ao vivo`)
     : `📡 ${req.user.display_name} entrou ao vivo`;
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, liveBody);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: req.user.id, live_started: new Date().toISOString() });
   // anuncia "Live do DJ" só em entrada nova (não quando o próprio DJ dá refresh na live)
@@ -1960,12 +1963,12 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
         body: `${req.user.display_name} começou a live do DJ — sua transmissão foi encerrada`,
         url
       }).catch(() => {});
-      const others = db.prepare(`
+      const others = (await db.prepare(`
         SELECT DISTINCT c.user_id FROM checkins c
         JOIN fcm_tokens f ON f.user_id = c.user_id
         WHERE c.party_id = ? AND c.user_id NOT IN (?,?)
           AND c.last_seen > datetime('now','-45 minutes')
-      `).all(party.id, req.user.id, displacedId || '').map(x => x.user_id);
+      `).all(party.id, req.user.id, displacedId || '')).map(x => x.user_id);
       for (const uid of others) sendFcmToUser(uid, {
         title: '🎧 Live do DJ',
         body: `${req.user.display_name} tá transmitindo ao vivo`,
@@ -1976,16 +1979,16 @@ app.post('/api/parties/:id/live/start', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/live/stop', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/live/stop', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
-  db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  await db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
   liveFrameRun.delete(party.id);
-  finalizeLive(party.id, req.user.id);
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  finalizeLive(party.id, req.user.id).catch(()=>{});
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `📡 ${req.user.display_name} saiu do ao vivo`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
   res.json({ ok: true });
@@ -1999,22 +2002,22 @@ const lastFrameAt = new Map();
 const liveFrameRun = new Map(); // partyId -> { data, since }
 const FROZEN_MS = 12000;
 
-function killFrozenLive(party, userId) {
+async function killFrozenLive(party, userId) {
   liveFrameRun.delete(party.id);
-  db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
-  finalizeLive(party.id, userId);
+  await db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+  finalizeLive(party.id, userId).catch(()=>{});
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, userId, '📡 Live encerrada — a imagem congelou (app saiu do ar ou câmera travou)');
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
 }
 
 // frames de live: legítimo chega a ~2/s (fallback JPEG) — 400/min cobre burst
 // de reconexão sem deixar flood aberto
-app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), (req, res) => {
+app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req, res) => {
   const { data } = req.body || {};
-  const party = db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT id, live_by FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.live_by !== req.user.id) return res.status(403).json({ error: 'você não tá ao vivo' });
   if (typeof data !== 'string' || data.length > 800_000 || !data.startsWith('data:image'))
@@ -2027,11 +2030,11 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), (req, res) 
   const liveCheckKey = 'lc:' + party.id + req.user.id;
   if (now - (lastFrameAt.get(liveCheckKey) || 0) > 30_000) {
     lastFrameAt.set(liveCheckKey, now);
-    const pfull = db.prepare('SELECT * FROM parties WHERE id=?').get(party.id);
-    if (pfull && !isHere(req.user.id, pfull)) {
-      db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
+    const pfull = await db.prepare('SELECT * FROM parties WHERE id=?').get(party.id);
+    if (pfull && !await isHere(req.user.id, pfull)) {
+      await db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(party.id);
       liveFrameRun.delete(party.id);
-      finalizeLive(party.id, req.user.id);
+      finalizeLive(party.id, req.user.id).catch(()=>{});
       io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
       return res.status(403).json({ error: '📍 Você se afastou — live encerrada', presence: true });
     }
@@ -2040,13 +2043,13 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), (req, res) 
   const run = liveFrameRun.get(party.id);
   if (run && run.data === data) {
     if (Date.now() - run.since > FROZEN_MS) {
-      killFrozenLive(party, req.user.id);
+      killFrozenLive(party, req.user.id).catch(()=>{});
       return res.status(403).json({ error: 'imagem congelada — live encerrada', frozen: true });
     }
   } else {
     liveFrameRun.set(party.id, { data, since: Date.now() });
   }
-  db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
+  await db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
   sampleLiveFrame(party.id, data);
   io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
   res.json({ ok: true });
@@ -2059,49 +2062,49 @@ function reqUser(u) {
 
 // aplica accept/decline de um pedido — usado pelo endpoint autenticado e
 // pelo action button da notificação nativa (sem sessão, só o HMAC vale)
-function resolveConfirmRequest(cr, accept, actor) {
-  db.prepare(`UPDATE confirm_requests SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', cr.id);
-  const requester = db.prepare('SELECT id, display_name, is_anon, avatar FROM users WHERE id=?').get(cr.requester_id);
+async function resolveConfirmRequest(cr, accept, actor) {
+  await db.prepare(`UPDATE confirm_requests SET status=? WHERE id=?`).run(accept ? 'accepted' : 'declined', cr.id);
+  const requester = await db.prepare('SELECT id, display_name, is_anon, avatar FROM users WHERE id=?').get(cr.requester_id);
   if (!accept) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
       .run(cr.party_id, actor.id, `🚫 ${actor.display_name} não confirmou encontro com ${requester?.display_name || 'alguém'}`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + cr.party_id).emit('message', msg);
     io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: false });
     return { ok: true, accepted: false };
   }
   const cid = uuid();
-  db.prepare(`INSERT INTO confirmations (id, party_id, requester_id, confirmer_id, requester_name, confirmer_name) VALUES (?,?,?,?,?,?)`)
+  await db.prepare(`INSERT INTO confirmations (id, party_id, requester_id, confirmer_id, requester_name, confirmer_name) VALUES (?,?,?,?,?,?)`)
     .run(cid, cr.party_id, cr.requester_id, actor.id, requester?.display_name || '', actor.display_name);
   if (cr.chat_posted) {
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
       .run(cr.party_id, actor.id, `🛡️ ${actor.display_name} confirmou encontro com ${requester?.display_name || 'alguém'}`);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + cr.party_id).emit('message', msg);
   }
   io.to('party:' + cr.party_id).emit('party:confirm_done', { request_id: cr.id, accepted: true, confirmation_id: cid });
   return { ok: true, accepted: true };
 }
 
-app.post('/api/parties/:id/confirm', auth, (req, res) => {
-  const party = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+app.post('/api/parties/:id/confirm', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const targetId = String(req.body?.target_id || '');
   if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
   // requester precisa tá na festa (check-in + posição no raio)
-  if (!isHere(req.user.id, party)) return res.status(403).json({ error: 'confirma presença no rolê primeiro' });
+  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'confirma presença no rolê primeiro' });
   // target precisa tá na festa
-  const target = db.prepare(`SELECT u.id, u.display_name, u.is_anon, u.avatar FROM users u WHERE u.id=?`).get(targetId);
-  if (!target || !isHere(targetId, party)) return res.status(404).json({ error: 'essa pessoa não tá no rolê' });
-  const dup = db.prepare(`SELECT id FROM confirm_requests WHERE party_id=? AND requester_id=? AND target_id=? AND status='pending'`).get(party.id, req.user.id, targetId);
+  const target = await db.prepare(`SELECT u.id, u.display_name, u.is_anon, u.avatar FROM users u WHERE u.id=?`).get(targetId);
+  if (!target || !await isHere(targetId, party)) return res.status(404).json({ error: 'essa pessoa não tá no rolê' });
+  const dup = await db.prepare(`SELECT id FROM confirm_requests WHERE party_id=? AND requester_id=? AND target_id=? AND status='pending'`).get(party.id, req.user.id, targetId);
   if (dup) return res.status(409).json({ error: 'pedido já enviado' });
   const id = uuid();
-  db.prepare(`INSERT INTO confirm_requests (id, party_id, requester_id, target_id, requester_name, chat_posted) VALUES (?,?,?,?,?,1)`)
+  await db.prepare(`INSERT INTO confirm_requests (id, party_id, requester_id, target_id, requester_name, chat_posted) VALUES (?,?,?,?,?,1)`)
     .run(id, party.id, req.user.id, targetId, req.user.display_name);
   // pedido sempre visível no chat — confirmação de encontro não pode ser secreta
-  const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
+  const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, `🛡️ ${req.user.display_name} pediu confirmação de encontro com ${target.display_name}`);
-  const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+  const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.to('party:' + party.id).emit('party:confirm_req', {
     request_id: id, party_id: party.id, target_id: targetId,
@@ -2121,28 +2124,28 @@ app.post('/api/parties/:id/confirm', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/parties/:id/confirm/:reqId', auth, (req, res) => {
-  const cr = db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND party_id=? AND status='pending'`).get(req.params.reqId, req.params.id);
+app.post('/api/parties/:id/confirm/:reqId', auth, async (req, res) => {
+  const cr = await db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND party_id=? AND status='pending'`).get(req.params.reqId, req.params.id);
   if (!cr) return res.status(404).json({ error: 'pedido não existe' });
   if (cr.target_id !== req.user.id) return res.status(403).json({ error: 'só a pessoa convidada pode responder' });
-  res.json(resolveConfirmRequest(cr, !!req.body?.accept, req.user));
+  res.json(await resolveConfirmRequest(cr, !!req.body?.accept, req.user));
 });
 
 // action button da notificação nativa: sem sessão — o HMAC prova que o
 // pedido é real e que quem responde é o alvo do pedido
-app.post('/api/push/confirm-action', (req, res) => {
+app.post('/api/push/confirm-action', async (req, res) => {
   const { request_id, action, token } = req.body || {};
-  const cr = db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND status='pending'`).get(String(request_id || ''));
+  const cr = await db.prepare(`SELECT * FROM confirm_requests WHERE id=? AND status='pending'`).get(String(request_id || ''));
   if (!cr) return res.status(404).json({ error: 'pedido não existe' });
   if (!token || token !== actionToken(cr.id, cr.target_id)) return res.status(403).json({ error: 'token inválido' });
   if (action !== 'accept' && action !== 'decline') return res.status(400).json({ error: 'ação inválida' });
-  const target = db.prepare('SELECT id, display_name FROM users WHERE id=?').get(cr.target_id);
+  const target = await db.prepare('SELECT id, display_name FROM users WHERE id=?').get(cr.target_id);
   if (!target) return res.status(404).json({ error: 'usuário não existe' });
-  res.json(resolveConfirmRequest(cr, action === 'accept', target));
+  res.json(await resolveConfirmRequest(cr, action === 'accept', target));
 });
 
-app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
-  const msg = db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
+app.post('/api/parties/:id/messages/:mid/poll-vote', auth, async (req, res) => {
+  const msg = await db.prepare('SELECT * FROM messages WHERE id = ? AND party_id = ?').get(req.params.mid, req.params.id);
   if (!msg || msg.kind !== 'poll') return res.status(404).json({ error: 'enquete não existe' });
   const optIdx = +req.body?.option;
   let poll;
@@ -2151,8 +2154,8 @@ app.post('/api/parties/:id/messages/:mid/poll-vote', auth, (req, res) => {
   const opt = poll.options[optIdx];
   const i = opt.votes.indexOf(req.user.id);
   if (i >= 0) opt.votes.splice(i, 1); else opt.votes.push(req.user.id);
-  db.prepare('UPDATE messages SET body = ? WHERE id = ?').run(JSON.stringify(poll), msg.id);
-  const fresh = db.prepare(`
+  await db.prepare('UPDATE messages SET body = ? WHERE id = ?').run(JSON.stringify(poll), msg.id);
+  const fresh = await db.prepare(`
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
   `).get(msg.id);
@@ -2210,7 +2213,7 @@ app.post('/api/billing/portal', auth, async (req, res) => {
 });
 
 // ---------- admin (premium manual) ----------
-app.post('/api/admin/premium', (req, res) => {
+app.post('/api/admin/premium', async (req, res) => {
   const token = String(req.headers['x-admin-token'] || '');
   const expected = String(process.env.ADMIN_TOKEN || '');
   // timingSafeEqual evita timing attack na comparação do token
@@ -2219,17 +2222,17 @@ app.post('/api/admin/premium', (req, res) => {
   if (!ok) return res.status(403).json({ error: 'admin token inválido' });
   const { username, user_id, premium } = req.body || {};
   const user = user_id
-    ? db.prepare('SELECT id FROM users WHERE id = ?').get(user_id)
-    : db.prepare('SELECT id FROM users WHERE username = ?').get(username || '');
+    ? await db.prepare('SELECT id FROM users WHERE id = ?').get(user_id)
+    : await db.prepare('SELECT id FROM users WHERE username = ?').get(username || '');
   if (!user) return res.status(404).json({ error: 'usuário não existe' });
-  db.prepare('UPDATE users SET is_premium = ? WHERE id = ?').run(premium ? 1 : 0, user.id);
+  await db.prepare('UPDATE users SET is_premium = ? WHERE id = ?').run(premium ? 1 : 0, user.id);
   res.json({ ok: true, user_id: user.id, is_premium: premium ? 1 : 0 });
 });
 
-app.get('/api/archive', auth, (req, res) => {
+app.get('/api/archive', auth, async (req, res) => {
   if (!req.user.is_premium)
     return res.status(403).json({ error: 'O histórico de rolês é premium', premium: true });
-  const parties = db.prepare(`
+  const parties = await db.prepare(`
     SELECT p.*, s.duration_min, s.peak_users AS snap_peak, s.total_messages
     FROM parties p LEFT JOIN snapshots s ON s.party_id = p.id
     WHERE p.status IN ('ENDED','ARCHIVED')
@@ -2249,13 +2252,13 @@ app.get('/api/archive', auth, (req, res) => {
     `);
     const peopleStats = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`);
     for (const p of parties) {
-      const ms = msgStats.get(p.id, p.id);
+      const ms = await msgStats.get(p.id, p.id);
       p.stats = {
         peak: p.snap_peak || p.peak_users || 0,
         duration_min: p.duration_min || null,
         messages: ms?.msgs || 0,
         photos: ms?.photos || 0,
-        people: peopleStats.get(p.id)?.n || 0,
+        people: (await peopleStats.get(p.id))?.n || 0,
         peak_hour: ms?.peak_hour ?? null,
         top_styles: tallyStyles(p.style_votes),
       };
@@ -2279,10 +2282,10 @@ app.post('/api/push/fcm-log', auth, (req, res) => {
 });
 
 // token FCM do APK (push nativo → aparece como app "Agita")
-app.post('/api/push/fcm', auth, (req, res) => {
+app.post('/api/push/fcm', auth, async (req, res) => {
   const { token, platform } = req.body || {};
   if (!token || typeof token !== 'string' || token.length > 4096) return res.status(400).json({ error: 'token inválido' });
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO fcm_tokens (token, user_id, platform, updated_at) VALUES (?,?,?,datetime('now'))
     ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, platform=excluded.platform, updated_at=datetime('now')
   `).run(token, req.user.id, platform || null);
@@ -2448,15 +2451,15 @@ if (fs.existsSync(dist)) {
 }
 
 // ---------- socket.io ----------
-io.on('connection', (socket) => {
+io.on('connection', async (socket) => {
   const token = socket.handshake.auth?.token;
-  const user = sessions.user(token);
+  const user = await sessions.user(token);
   if (user) socket.data.user = user;
 
-  socket.on('join', (partyId) => {
+  socket.on('join', async partyId => {
     socket.join('party:' + partyId);
     // se tem live rolando, manda o estado + último frame pra quem acabou de entrar/reconectar
-    const p = db.prepare(`SELECT live_by, live_frame FROM parties WHERE id = ? AND live_by IS NOT NULL AND live_started > datetime('now','-90 seconds')`).get(partyId);
+    const p = await db.prepare(`SELECT live_by, live_frame FROM parties WHERE id = ? AND live_by IS NOT NULL AND live_started > datetime('now','-90 seconds')`).get(partyId);
     if (p) {
       socket.emit('party:live_state', { party_id: partyId, live_by: p.live_by });
       if (p.live_frame) socket.emit('party:live_frame', { party_id: partyId, data: p.live_frame });
@@ -2492,10 +2495,10 @@ io.on('connection', (socket) => {
   });
 
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
-  socket.on('heartbeat', ({ party_id, lat, lng, acc, install_id }) => {
+  socket.on('heartbeat', async ({ party_id, lat, lng, acc, install_id }) => {
     if (!socket.data.user || !party_id) return;
     // usuário pode ter sido mesclado/apagado depois do connect — ignora
-    if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id)) {
+    if (!(await db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id))) {
       socket.data.user = null;
       return;
     }
@@ -2503,17 +2506,17 @@ io.on('connection', (socket) => {
     // se afastou demais da festa, o check-in cai (kick geo) — com a margem
     // de erro do GPS pra não derrubar quem tá no rolê com fix de rede
     if (typeof lat === 'number' && typeof lng === 'number') {
-      const p = db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id = ?').get(party_id);
+      const p = await db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id = ?').get(party_id);
       if (p && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
-        db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
-        refreshMediator(party_id, io);
+        await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
+        refreshMediator(party_id, io).catch(() => {});
         io.to('party:' + party_id).emit('party:people_changed', { party_id });
         return;
       }
     }
     // heartbeat pode vir sem coords (GPS falhou no client) — COALESCE
     // preserva a última posição conhecida em vez de zerar
-    db.prepare(`
+    await db.prepare(`
       UPDATE checkins SET last_seen=datetime('now'),
         lat=COALESCE(?, lat), lng=COALESCE(?, lng),
         accuracy=COALESCE(?, accuracy), install_id=COALESCE(?, install_id)
@@ -2521,29 +2524,29 @@ io.on('connection', (socket) => {
     `).run(typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
       typeof lat === 'number' ? accM : null, install_id || null, socket.data.user.id, party_id);
     // se não tinha checkin, cria — e avisa que chegou
-    const had = db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
-    db.prepare(`
+    const had = await db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
+    await db.prepare(`
       INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
       VALUES (?,?,?,?,?,datetime('now'),?)
     `).run(socket.data.user.id, party_id, typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
       typeof lat === 'number' ? accM : null, install_id || null);
     if (!had && !isQuietJoin(socket.data.user.id)) {
-      const u = db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
+      const u = await db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);
     }
-    notifyNearby(party_id, socket.data.user.id, lat, lng, io);
+    notifyNearby(party_id, socket.data.user.id, lat, lng, io).catch(()=>{});
   });
 });
 
 // ---------- proximidade: avisa quando dois participantes ficam a <=100m ----------
 const nearPinged = new Map(); // pairKey -> ts (cooldown de 10min por dupla)
 const nearPending = new Map(); // user_id -> [evt] — avisos que chegaram antes do socket entrar na sala
-function notifyNearby(party_id, user_id, lat, lng, io) {
+async function notifyNearby(party_id, user_id, lat, lng, io) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return;
-  const me = db.prepare('SELECT display_name, device_id, avatar, color FROM users WHERE id=?').get(user_id);
+  const me = await db.prepare('SELECT display_name, device_id, avatar, color FROM users WHERE id=?').get(user_id);
   // install_id do MEU check-in nesta festa — identifica o aparelho de forma estável
-  const myInstall = db.prepare('SELECT install_id FROM checkins WHERE user_id=? AND party_id=?').get(user_id, party_id)?.install_id || null;
-  const others = db.prepare(`
+  const myInstall = (await db.prepare('SELECT install_id FROM checkins WHERE user_id=? AND party_id=?').get(user_id, party_id))?.install_id || null;
+  const others = await db.prepare(`
     SELECT c.user_id, c.lat, c.lng, c.install_id, u.display_name, u.avatar, u.color
     FROM checkins c JOIN users u ON u.id = c.user_id
     WHERE c.party_id=? AND c.user_id != ? AND c.lat IS NOT NULL AND c.lng IS NOT NULL
@@ -2598,21 +2601,25 @@ const AUTO_POLLS = [
   { q: '🌙 Plano pro depois ou só sobrevivência?', options: ['After já', 'Casa amanhã cedo', 'Depende do ânimo', 'Mais uma!'] },
   { q: '🏆 Melhor momento da noite até agora?', options: ['O drop do DJ', 'A roda inteira', 'Meu crush', 'Ainda vai vir o melhor'] },
 ];
-setInterval(() => {
-  const live = db.prepare(`SELECT id FROM parties WHERE status='LIVE'`).all();
+setInterval(async () => {
+  const live = await db.prepare(`SELECT id FROM parties WHERE status='LIVE'`).all();
   for (const p of live) {
-    const people = db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(p.id).n;
+    const people = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(p.id)).n;
     if (people < 2) continue;
-    const lastPoll = db.prepare(`SELECT created_at FROM messages WHERE party_id=? AND kind='poll' ORDER BY id DESC LIMIT 1`).get(p.id);
+    const lastPoll = await db.prepare(`SELECT created_at FROM messages WHERE party_id=? AND kind='poll' ORDER BY id DESC LIMIT 1`).get(p.id);
     if (lastPoll && (Date.now() - new Date(lastPoll.created_at + 'Z').getTime()) < 15 * 60000) continue;
     const q = AUTO_POLLS[Math.floor(Math.random() * AUTO_POLLS.length)];
     const body = JSON.stringify({ q: q.q, options: q.options.map(t => ({ t, votes: [] })) });
-    const r = db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'poll')`).run(p.id, body);
-    const msg = db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
+    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'poll')`).run(p.id, body);
+    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + p.id).emit('message', msg);
     console.log(`🗳️ enquete automática na festa ${p.id}`);
   }
 }, 5 * 60000);
+
+// db agora é async (@libsql): handlers socket/setInterval não passam por
+// middleware de erro — loga rejeições soltas em vez de derrubar o processo
+process.on('unhandledRejection', (e) => console.error('unhandledRejection:', e?.message || e));
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
