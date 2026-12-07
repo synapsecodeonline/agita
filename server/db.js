@@ -14,6 +14,15 @@ if (!process.env.TURSO_DATABASE_URL) fs.mkdirSync(path.dirname(dbFile), { recurs
 const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
 if (process.env.TURSO_DATABASE_URL) {
   console.log(`🗄️  Turso: ${process.env.TURSO_DATABASE_URL} | token ${tursoToken ? tursoToken.length + ' chars ...' + tursoToken.slice(-6) : 'AUSENTE/INVÁLIDO'}`);
+  // diagnóstico: bate no endpoint cru e loga status + corpo (o libsql esconde)
+  try {
+    const r = await fetch(`${process.env.TURSO_DATABASE_URL.replace('libsql://', 'https://').replace('http://', 'https://')}/v2/pipeline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tursoToken}` },
+      body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql: 'SELECT 1' } }] }),
+    });
+    console.log(`🗄️  Turso self-test HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  } catch (e) { console.log('🗄️  Turso self-test fetch falhou:', e.message); }
 }
 const client = createClient({
   url: process.env.TURSO_DATABASE_URL || `file:${dbFile}`,
