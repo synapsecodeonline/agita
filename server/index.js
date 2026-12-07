@@ -2406,11 +2406,11 @@ const dist = path.join(__dirname, '..', 'client', 'dist');
 app.get('/Agita.apk', (req, res) => {
   const apk = path.join(dist, 'Agita.apk');
   if (!fs.existsSync(apk)) return res.status(404).end();
-  // nome randômico + no-store: o browser nunca reaproveita um Agita.apk
-  // antigo do cache de download — cada clique baixa o build atual
-  const name = `Agita-${randomBytes(4).toString('hex')}.apk`;
+  // nome fixo: o Chrome retoma download interrompido pelo nome do arquivo —
+  // nome randômico quebrava o resume e o download recomeçava do zero em loop.
+  // no-store já garante que nunca vem build velho do cache.
   res.setHeader('Cache-Control', 'no-store');
-  res.download(apk, name);
+  res.download(apk, 'Agita.apk');
 });
 // versão do APK disponível — o app compara com a versão instalada e mostra
 // banner de atualização. Gravado por scripts/build-apk.sh em client/public/
