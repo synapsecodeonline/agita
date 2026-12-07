@@ -8,12 +8,12 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 
 - **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável + **APK Android via Capacitor**
 - **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG **vertical 9:16** (stories); foreground service no APK mantém a câmera viva em background; detecção de frame congelado no servidor (frames idênticos >12s → live encerrada) + watchdogs de track/play no viewer
-- **Backend**: Node.js + Express + Socket.IO + SQLite (better-sqlite3)
+- **Backend**: Node.js + Express + Socket.IO + SQLite (Turso/libsql — arquivo local em dev)
 - **IA**: Gemini (dado 🎲, enquetes)
 - **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
 - **Pagamento**: Stripe Checkout + webhook → Premium (carona, paquera, festa secreta, stats)
 - **Deep links**: `agita://` + App Links verificados (`assetlinks.json` com fingerprints release+debug)
-- **Deploy**: Docker (container único) + ngrok → `https://slicer-rebel-catering.ngrok-free.dev` (porta 3100)
+- **Deploy**: **Render** (Docker free) → `https://agita.onrender.com` + **Turso** (SQLite cloud free); docker-compose local continua funcionando com SQLite em arquivo
 - **URLs**: `/` → site institucional (`/site/`); `/app` → o app; paths legados `/festa/:id` etc. seguem abrindo o app (links já compartilhados não quebram)
 
 ## Rodar com Docker (recomendado)
@@ -23,7 +23,7 @@ cd agita
 docker compose up --build
 ```
 
-Abre em `http://localhost:3100` (em produção o ngrok aponta pra cá). No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3100`.
+Abre em `http://localhost:3100`. No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3100`. Produção: `https://agita.onrender.com`.
 
 ## Rodar em dev (sem Docker)
 
@@ -53,7 +53,7 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 
 - Mesmo Wi-Fi: `http://IP-DO-PC:3100` (descubra com `ipconfig`)
 - Permita geolocalização + câmera/microfone no navegador
-- Para **push real**: precisa de HTTPS. Em produção o ngrok já fornece —
+- Para **push real**: precisa de HTTPS — produção (`agita.onrender.com`) já fornece;
   em HTTP puro o app funciona normal, só as notificações push não disparam
   (o toast in-app continua)
 
@@ -71,7 +71,7 @@ ENDED_MIN=30
 
 Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
-## Rotas (produção ngrok)
+## Rotas (produção)
 
 | URL | O que abre |
 |---|---|
@@ -103,7 +103,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 │       ├── api.js       # cliente HTTP + auth token
 │       └── geo.js       # cache de posição compartilhado entre telas
 ├── site/                # site institucional estático (/site/)
-└── scripts/             # build-apk.sh (pipeline WSL), start-ngrok.sh, apk-build.log
+└── scripts/             # build-apk.sh (pipeline WSL)
 ```
 
 ## Arquivos fora do repo (WSL ~)
@@ -112,7 +112,6 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
   (`client/android/keystore.properties` aponta pra cá; backup em local seguro)
 - `~/tools/jdk`, `~/tools/node`, `~/Android/Sdk` — toolchain de build
   (usado por `scripts/build-apk.sh` via `JAVA_HOME`/`ANDROID_HOME`)
-- `~/tools/ngrok/` — binário ngrok; túnel sobe com `scripts/start-ngrok.sh`
 - APK buildado: `client/Agita.apk` (servido em `/Agita.apk`)
 
 ## Roadmap (ver PRD.md seção 4)

@@ -2,7 +2,7 @@
 
 > App de rede social para descobrir festas de música eletrônica **ao vivo**, sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, modo anônimo + login.
 >
-> **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, Docker + ngrok).
+> **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, Render + Turso).
 > Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
 > Node/Express/SQLite/Socket.IO — detalhes e estado atual em `README.md`.
 > **Última atualização**: 04/12/2026
@@ -251,7 +251,7 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - [x] **Cidade**: Brasília (launch)
 - [x] **Nome**: **Agita** — ⚠️ CONFLITO POTENCIAL: existe "Agitaí" (app brasileiro de contratação de artistas/eventos, de Curitiba) e "Agita Palco". "Agita" exato parece livre, mas avaliar marca antes de publicar. Alternativas: Agitaê, Agitando
 - [ ] Conta de dev Apple ($99/ano) e Google Play ($25) — necessário só quando for pras lojas
-- [x] **Deploy**: Docker local + **ngrok** (`slicer-rebel-catering.ngrok-free.dev`) porta 3100;
+- [x] **Deploy**: Docker no **Render** (`agita.onrender.com`) + **Turso** (SQLite cloud);
   APK Android via **Capacitor** (não React Native — detalhes no README.md)
 - [x] **Rotas (02/12/2026)**: `/` → site institucional (`/site/`), `/app` → o app.
   Paths legados (`/festa/:id`, `/arquivo`, `/premium`) seguem abrindo o app pra não

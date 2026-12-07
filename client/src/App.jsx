@@ -279,7 +279,7 @@ export default function App() {
             // App Link https (link do rolê): abre a rota direto no app.
             // /billing/return não é rota React — o Stripe cai nela e o
             // Android abre aqui; traduz pra /premium senão renderiza vazio
-            if (u.protocol === 'https:' && (u.host.includes('onrender.com') || u.host.includes('ngrok'))) {
+            if (u.protocol === 'https:' && u.host.includes('onrender.com')) {
               const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
               navigate(p + u.search, { replace: true });
               return;
@@ -311,7 +311,7 @@ export default function App() {
           if (url) {
             try {
               const u = new URL(url);
-              if (u.protocol === 'https:' && (u.host.includes('onrender.com') || u.host.includes('ngrok'))) {
+              if (u.protocol === 'https:' && u.host.includes('onrender.com')) {
                 const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
                 navigate(p + u.search, { replace: true });
                 return;

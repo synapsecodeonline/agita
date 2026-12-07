@@ -14,8 +14,10 @@ backups/
 *.db-wal
 *.db-shm
 
-# frames/recaps de lives gerados em runtime (server/data/lives/)
+# frames/recaps de lives gerados em runtime (server/data/lives/
+server/data/push_secret)
 server/data/lives/
+server/data/push_secret
 
 # IDE e lixo do Windows
 .idea/

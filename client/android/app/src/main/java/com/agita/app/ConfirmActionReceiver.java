@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 // Chama o endpoint sem sessão — a prova é o HMAC (action_token) gerado pelo servidor.
 public class ConfirmActionReceiver extends BroadcastReceiver {
     private static final String TAG = "AgitaConfirm";
-    private static final String API = "https://slicer-rebel-catering.ngrok-free.dev/api/push/confirm-action";
+    private static final String API = "https://agita.onrender.com/api/push/confirm-action";
 
     @Override
     public void onReceive(Context context, Intent intent) {
