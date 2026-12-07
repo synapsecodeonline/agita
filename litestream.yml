@@ -1,0 +1,20 @@
+# Litestream — replica o SQLite pro Cloudflare R2 (S3-compatible, grátis).
+# Usado no Render (disco efêmero): a cada restart/deploy o entrypoint
+# restaura o último snapshot antes de subir o app.
+#
+# Env vars necessárias:
+#   LITESTREAM_BUCKET           nome do bucket R2
+#   LITESTREAM_ENDPOINT         <account-id>.r2.cloudflarestorage.com
+#   LITESTREAM_ACCESS_KEY_ID    R2 API token (Object Read & Write)
+#   LITESTREAM_SECRET_ACCESS_KEY
+
+dbs:
+  - path: /app/server/data/agita.db
+    replica:
+      type: s3
+      bucket: ${LITESTREAM_BUCKET}
+      path: agita
+      endpoint: ${LITESTREAM_ENDPOINT}
+      region: auto
+      access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+      secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
