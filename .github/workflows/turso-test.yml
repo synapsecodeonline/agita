@@ -1,0 +1,22 @@
+name: turso-test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test Turso connectivity
+        env:
+          TOK: ${{ secrets.TURSO_TEST_TOKEN }}
+        run: |
+          echo "== curl pipeline =="
+          curl -s "https://agita-synapsecodeonline.aws-sa-east-1.turso.io/v2/pipeline" \
+            -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
+            -d '{"requests":[{"type":"execute","stmt":{"sql":"SELECT 1"}}]}' | head -c 300
+          echo ""
+          echo "== node libsql client =="
+          npm init -y >/dev/null 2>&1 && npm i @libsql/client >/dev/null 2>&1
+          node -e '
+            const {createClient}=require("@libsql/client");
+            const c=createClient({url:"https://agita-synapsecodeonline.aws-sa-east-1.turso.io",authToken:process.env.TOK});
+            c.execute("SELECT 1").then(r=>console.log("OK",JSON.stringify(r.rows))).catch(e=>console.log("ERR",e.message));
+          '
