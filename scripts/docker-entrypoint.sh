@@ -1,6 +1,6 @@
 #!/bin/sh
 # Entrypoint do container:
-#  - Com LITESTREAM_BUCKET definido (Render): restaura o banco do R2 se o
+#  - Com LITESTREAM_BUCKET definido (Render): restaura o banco do B2 se o
 #    disco efêmero estiver vazio e sobe o app sob `litestream replicate`.
 #  - Sem LITESTREAM_* (docker-compose local): sobe o node direto, igual antes.
 set -e
@@ -16,7 +16,7 @@ mkdir -p "$(dirname "$DB")"
 # sobrescrever arquivo existente. -if-replica-exists sai 0 na 1ª vez
 # (bucket ainda vazio) e o app cria o schema do zero.
 if [ ! -f "$DB" ]; then
-  echo "🗄️  Restaurando agita.db do R2 (se houver réplica)..."
+  echo "🗄️  Restaurando agita.db do B2 (se houver réplica)..."
   litestream restore -if-replica-exists -config /app/litestream.yml "$DB" || true
 fi
 
