@@ -9,9 +9,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Sem elas → arquivo SQLite local (docker-compose/dev), mesmo driver.
 const dbFile = process.env.DB_PATH || path.join(__dirname, 'agita.db');
 if (!process.env.TURSO_DATABASE_URL) fs.mkdirSync(path.dirname(dbFile), { recursive: true });
-// painéis de env às vezes salvam o token colado com quebras de linha —
-// JWT só tem [A-Za-z0-9_.-], então stripa qualquer whitespace
-const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').replace(/\s+/g, '');
+// painéis de env às vezes salvam o token colado com quebras de linha ou
+// aspas — extrai só o JWT (eyJ...payload...sig) de qualquer sujeira em volta
+const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
 const client = createClient({
   url: process.env.TURSO_DATABASE_URL || `file:${dbFile}`,
   authToken: tursoToken || undefined,
