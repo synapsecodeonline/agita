@@ -1031,8 +1031,6 @@ app.post('/api/checkin', auth, async (req, res) => {
       const ptype = PARTY_TYPES[type] ? type : DEFAULT_PARTY_TYPE;
       // nome vem do app: "Tipo do Rolê — Próximo ao <lugar do mapa>".
       // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
-      const place = await nearbyPlaceName(lat, lng);
-      console.log(`checkin novo rolê @ ${lat},${lng} → lugar: ${place || 'NENHUM'}`);
       // evento agendado (Rolebom) cobrindo esse ponto? O rolê herda o nome
       // real do evento — "Trema das Trevas" em vez de "Rolê agora — lug"
       const schedEvent = (await db.prepare('SELECT name, lat, lng, radius_m FROM scheduled_events').all())
@@ -1040,25 +1038,12 @@ app.post('/api/checkin', auth, async (req, res) => {
         .filter(e => e.dist <= e.radius_m + Math.min(accM, 120))
         .sort((a, b) => a.dist - b.dist)[0];
       const eventName = schedEvent ? cleanPartyName(schedEvent.name, 80) : null;
-      // nome fixo: "Rolê agora — <endereço/lugar>". `name` só é usado se o
-      // client mandar um (ex.: festa privada nomeada à mão); ambos passam
-      // pelo filtro de termos duvidosos — sujo cai pro automático.
-      // endereço completo pode passar de 80 chars — limpa sem limite e
-      // depois corta no último ", " antes de ~90 (nunca no meio do bairro)
-      let safePlace = place ? cleanPartyName(place, 300) : null;
-      if (safePlace && safePlace.length > 90) {
-        const cut = safePlace.slice(0, 90);
-        const i = cut.lastIndexOf(',');
-        safePlace = (i > 20 ? cut.slice(0, i) : cut).replace(/[,\s]+$/, '').trim();
-      }
-      // sem lugar → Gemini inventa um sufixo de clima ("noite de grave");
-      // se falhar, fica só "Rolê agora"
-      const suffix = safePlace ? null : await aiPartySuffix();
-      const autoName = eventName
-        || (safePlace
-          ? `Rolê agora — ${safePlace}`
-          : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora'));
-      let partyName_ = cleanPartyName(name, 80) || autoName;
+      // CRÍTICO: o check-in responde RÁPIDO. O reverse-geocode+Gemini
+      // levava até ~15s (Nominatim rate-limit no Render) e o client
+      // abortava em 20s → "Toque para começar" parecia quebrado.
+      // Cria com nome provisório e enriquece em background.
+      const userGaveName = !!cleanPartyName(name, 80);
+      let partyName_ = userGaveName ? cleanPartyName(name, 80) : (eventName || 'Rolê agora');
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
         (await db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all())
@@ -1076,6 +1061,45 @@ app.post('/api/checkin', auth, async (req, res) => {
       io.emit('party:new', party);
       // festa nova = chat iniciado → push pra todo mundo (secreta nunca notifica)
       if (!isPrivate) sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
+      // enriquece o nome EM BACKGROUND: geocode do lugar (ou Gemini se
+      // não achar) → UPDATE + party:update pros clientes recarregarem.
+      // Nome digitado à mão e evento agendado não passam por aqui.
+      if (!userGaveName && !eventName) {
+        (async () => {
+          try {
+            const place = await nearbyPlaceName(lat, lng);
+            console.log(`checkin novo rolê @ ${lat},${lng} → lugar: ${place || 'NENHUM'}`);
+            // endereço completo pode passar de 80 chars — limpa sem limite
+            // e depois corta no último ", " antes de ~90 (nunca no meio)
+            let safePlace = place ? cleanPartyName(place, 300) : null;
+            if (safePlace && safePlace.length > 90) {
+              const cut = safePlace.slice(0, 90);
+              const i = cut.lastIndexOf(',');
+              safePlace = (i > 20 ? cut.slice(0, i) : cut).replace(/[,\s]+$/, '').trim();
+            }
+            const suffix = safePlace ? null : await aiPartySuffix();
+            const finalName = safePlace
+              ? `Rolê agora — ${safePlace}`
+              : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora');
+            // dedupe de novo — o cenário pode ter mudado enquanto geocodava
+            const taken2 = new Set(
+              (await db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING') AND id != ?`).all(id))
+                .map(r => r.name)
+            );
+            let nm = finalName;
+            if (taken2.has(nm)) {
+              const ROMAN = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+              let i = 0;
+              while (taken2.has(`${nm} ${ROMAN[i] || (i + 2)}`)) i++;
+              nm = `${nm} ${ROMAN[i] || (i + 2)}`;
+            }
+            if (nm !== partyName_) {
+              await db.prepare('UPDATE parties SET name=? WHERE id=?').run(nm, id);
+              io.emit('party:update', { id });
+            }
+          } catch (e) { console.error('enrich party name:', e.message); }
+        })();
+      }
     }
   }
 
