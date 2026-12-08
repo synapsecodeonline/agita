@@ -1327,7 +1327,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   display: flex; align-items: center; justify-content: center;
 }
 .ev-icon span {
-  font-size: 1.5rem; line-height: 1;
+  font-size: 1.15rem; line-height: 1;
   filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
 }
 
@@ -1338,7 +1338,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   display: flex; align-items: center; justify-content: center;
 }
 .party-icon span {
-  font-size: 1.7rem; line-height: 1;
+  font-size: 1.25rem; line-height: 1;
   filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
 }
 .party-icon.live span { animation: partyPulse 1.6s ease-in-out infinite; }
