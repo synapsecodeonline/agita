@@ -233,10 +233,30 @@ export default function Home() {
     return () => clearInterval(t);
   }, []);
 
+  // posição fresca de alta precisão pro check-in: se o fix atual tem acc
+  // ruim (>120m — indoor/ GPS drift), tenta um getCurrentPosition dedicado
+  // antes de criar o rolê. Sem isso, coordenada imprecisa fazia o servidor
+  // criar um SEGUNDO rolê pro mesmo lugar (raio de auto-join estourava).
+  function freshCheckinPos() {
+    const cur = { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : null };
+    if (cur.acc !== null && cur.acc <= 120) return Promise.resolve(cur);
+    return new Promise(resolve => {
+      const fallback = () => resolve(cur);
+      const timer = setTimeout(fallback, 9000);
+      const ok = p => {
+        clearTimeout(timer);
+        resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: typeof p.coords.accuracy === 'number' ? p.coords.accuracy : cur.acc });
+      };
+      try { navigator.geolocation.getCurrentPosition(ok, fallback, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); }
+      catch { fallback(); }
+    });
+  }
+
   async function checkin(privateParty = false) {
     if (!pos) return;
     setChecking(true);
-    const body = { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined, install_id: getInstallId() };
+    const fp = await freshCheckinPos();
+    const body = { lat: fp.lat, lng: fp.lng, acc: fp.acc ?? undefined, install_id: getInstallId() };
     if (!privateParty) body.type = ptype;
     if (privateParty) body.private = true; // nome vem do app (pool secreto) — sem digitar nada
     try {
