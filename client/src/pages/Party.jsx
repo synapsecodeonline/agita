@@ -1592,7 +1592,7 @@ export default function Party() {
       if (!Capacitor.isNativePlatform()) flash(`📍 ${other} tá pertinho de você — a ${d.dist}m`);
       if (Capacitor.isNativePlatform()) {
         import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
-          LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: '📍 Gente pertinho!', body: `${other} tá a ${d.dist}m de você`, channelId: 'agita' }] })
+          LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: '📍 Gente pertinho!', body: `${other} tá a ${d.dist}m de você`, channelId: 'agita', smallIcon: 'ic_notification' }] })
         ).catch(() => {});
       }
     });
