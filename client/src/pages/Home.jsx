@@ -61,6 +61,17 @@ function lastMsgPreview(m) {
 }
 
 // enquadra rolês E eventos no mapa; sem nada, centraliza na posição do usuário
+// zoom inteligente: quanto mais pontos no mapa, mais longe a câmera
+// fica — sempre enquadrando rolês + eventos + o próprio usuário.
+function smartMaxZoom(n) {
+  if (n <= 1) return 16;
+  if (n <= 4) return 15;
+  if (n <= 10) return 13.5;
+  if (n <= 25) return 12;
+  if (n <= 60) return 10.5;
+  return 9;
+}
+
 function FitAll({ parties, events, pos }) {
   const map = useMap();
   const lastKey = useRef('');
@@ -69,14 +80,19 @@ function FitAll({ parties, events, pos }) {
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
     ];
-    if (!pts.length) {
-      if (pos) map.setView(pos, 13);
-      return;
-    }
+    // pos arredondado (~1km) — GPS atualiza a cada segundo e não pode
+    // disparar flyToBounds toda hora; só recentraliza se mudar de área
+    if (pos) pts.push(pos.map(c => Math.round(c * 100) / 100));
+    if (!pts.length) return;
+    if (pts.length === 1) { map.flyTo(pts[0], 14, { duration: 0.9 }); return; }
     const key = pts.map(p => p.join(',')).sort().join('|');
     if (key === lastKey.current) return;
     lastKey.current = key;
-    map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+    map.flyToBounds(pts, {
+      padding: [40, 40],
+      maxZoom: smartMaxZoom(pts.length - (pos ? 1 : 0)),
+      duration: 0.9,
+    });
   }, [parties, events, pos]);
   return null;
 }
