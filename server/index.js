@@ -388,9 +388,16 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: req.user }));
 
+// ICE servers da live (WebRTC) configuráveis por env — RTC_ICE_SERVERS é um
+// JSON array de iceServer (ex: TURN próprio do Metered). Sem env, o client
+// usa os STUN/TURN públicos embutidos.
+let rtcIceServers = null;
+try { rtcIceServers = process.env.RTC_ICE_SERVERS ? JSON.parse(process.env.RTC_ICE_SERVERS) : null; }
+catch { console.error('RTC_ICE_SERVERS inválido — ignorado'); }
 app.get('/api/config', (req, res) => res.json({
   googleClientId: process.env.GOOGLE_CLIENT_ID || null,
   appleClientId: process.env.APPLE_CLIENT_ID || null,
+  rtcIceServers,
   partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }]))
 }));
 

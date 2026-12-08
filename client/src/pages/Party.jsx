@@ -185,6 +185,18 @@ const RTC_CFG = {
     { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
   ]
 };
+// ICE servers podem vir do servidor (/api/config → env RTC_ICE_SERVERS) —
+// permite plugar TURN próprio (ex: Metered grátis) sem rebuild do app
+let _iceServers = null;
+async function rtcIceServers() {
+  if (_iceServers) return _iceServers;
+  try {
+    const r = await api('/config');
+    if (Array.isArray(r.data?.rtcIceServers) && r.data.rtcIceServers.length)
+      _iceServers = r.data.rtcIceServers;
+  } catch {}
+  return _iceServers || RTC_CFG.iceServers;
+}
 
 // enfileira candidatos ICE que chegam antes do remoteDescription estar pronto
 function addIce(pc, cand) {
@@ -571,7 +583,7 @@ export default function Party() {
       return;
     }
     try {
-      const pc = new RTCPeerConnection(RTC_CFG);
+      const pc = new RTCPeerConnection({ iceServers: await rtcIceServers() });
       rtcPeers.current.set(d.from, pc);
       pc.onicecandidate = e => { if (e.candidate) rtcEmit({ to: d.from, type: 'ice', candidate: e.candidate.toJSON() }); };
       pc.onconnectionstatechange = () => {
@@ -617,12 +629,12 @@ export default function Party() {
     // isso impedia o RTC de sequer tentar em Safari/iOS onde a API falta
     if (myRtc.current || !l?.by?.id) return;
     let tries = 0;
-    const attempt = () => {
+    const attempt = async () => {
       const lv = liveRef.current;
       if (myRtc.current || !lv || lv.is_me || !lv.by?.id) return;
       if (typeof RTCPeerConnection === 'undefined') { setRtcDiag('navegador sem WebRTC'); return; }
       try {
-        const pc = new RTCPeerConnection(RTC_CFG);
+        const pc = new RTCPeerConnection({ iceServers: await rtcIceServers() });
         myRtc.current = pc;
         pc.addTransceiver('video', { direction: 'recvonly' });
         pc.addTransceiver('audio', { direction: 'recvonly' });
