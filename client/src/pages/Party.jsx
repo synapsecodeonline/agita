@@ -462,7 +462,7 @@ export default function Party() {
           method: 'POST',
           body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
         }).catch(() => {}).finally(() => { frameBusy = false; });
-      }, 500);
+      }, 400);
     } catch (e) {
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       flash(denied
@@ -549,7 +549,10 @@ export default function Party() {
   function preferH264(transceiver) {
     try {
       const caps = RTCRtpSender.getCapabilities?.('video')?.codecs || [];
-      const order = ['video/VP8', 'video/H264', 'video/VP9', 'video/AV1'];
+      // H264 primeiro: Safari/iOS não codifica VP8 — com VP8 na frente a
+      // live transmitida do iPhone negociava codec que o aparelho não
+      // consegue enviar e o vídeo nunca fluía
+      const order = ['video/H264', 'video/VP8', 'video/VP9', 'video/AV1'];
       const prefs = order.map(m => caps.find(c => c.mimeType.toLowerCase() === m.toLowerCase())).filter(Boolean);
       if (prefs.length) transceiver.setCodecPreferences(prefs);
     } catch {}
@@ -606,11 +609,13 @@ export default function Party() {
     } catch {}
   }
   // viewer: entra ao vivo → cria peer recvonly e manda offer pro transmissor.
-  // retenta a cada 4s se a conexão não establishing (offer pode se perder
+  // retenta se a conexão não establishing (offer pode se perder
   // se o socket ainda não tinha subido quando a live apareceu)
   function startRtcViewer() {
     const l = liveRef.current;
-    if (myRtc.current || !l?.by?.id || !navigator.mediaDevices) return;
+    // viewer só RECEBE — não precisa de mediaDevices (câmera/mic); exigir
+    // isso impedia o RTC de sequer tentar em Safari/iOS onde a API falta
+    if (myRtc.current || !l?.by?.id) return;
     let tries = 0;
     const attempt = () => {
       const lv = liveRef.current;
@@ -671,14 +676,22 @@ export default function Party() {
           addIce(pc, null);
           rtcEmit({ to: lv.by.id, type: 'offer', sdp: pc.localDescription.sdp });
         }).catch(e => setRtcDiag('offer: ' + (e?.message || e)));
+        // ICE+TURN em 4G/operadora pode levar 10s+ — antes o timeout de 4s
+        // fechava conexão saudável ainda 'connecting' e desistia após 5
+        // tentativas, jogando todo mundo pro fallback JPEG (~2fps)
         setTimeout(() => {
-          if (myRtc.current === pc && ['new', 'connecting'].includes(pc.connectionState) && ++tries < 5) {
+          if (myRtc.current === pc && pc.connectionState === 'failed') {
+            pc.close(); myRtc.current = null;
+            attempt();
+          } else if (myRtc.current === pc && ['new', 'connecting'].includes(pc.connectionState) && ++tries < 3) {
+            // 12s sem sair de 'new'/'connecting' = offer/answer se perdeu de
+            // verdade — só aí fecha e tenta de novo
             pc.close(); myRtc.current = null;
             attempt();
           } else if (myRtc.current === pc && pc.connectionState === 'failed') {
             setRtcDiag('A conexão caiu — tenta de novo');
           }
-        }, 4000);
+        }, 12000);
       } catch {}
     };
     attempt();

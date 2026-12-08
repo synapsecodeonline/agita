@@ -2023,8 +2023,8 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
   if (typeof data !== 'string' || data.length > 800_000 || !data.startsWith('data:image'))
     return res.status(400).json({ error: 'frame inválido' });
   const now = Date.now();
-  if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 400)
-    return res.status(429).json({ error: 'calma, 1 frame a cada ~0.4s' });
+  if (now - (lastFrameAt.get(party.id + req.user.id) || 0) < 300)
+    return res.status(429).json({ error: 'calma, 1 frame a cada ~0.3s' });
   lastFrameAt.set(party.id + req.user.id, now);
   // a cada ~30s confere se o transmissor ainda tá na festa — senão derruba o live
   const liveCheckKey = 'lc:' + party.id + req.user.id;
