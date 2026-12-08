@@ -9,8 +9,14 @@ import db from './db.js';
 
 const CITY = 'brasilia';
 const UA = { 'User-Agent': 'agita-events/1.0 (+https://agita.onrender.com)' };
+// Cloudflare das ticketeiras bloqueia UA de bot — browser UA passa
+const BROWSER_UA = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+};
 const CONCURRENCY = 6;
-const REFRESH_MS = 3600 * 1000; // revalida a cada 1h (pega eventos novos + vira o dia)
+const REFRESH_MS = 3600 * 1000; // fontes do dia revalidam de hora em hora
+const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 
 // ---------- classificação ----------
 // termos que indicam música eletrônica no nome/descrição do evento.
@@ -31,8 +37,8 @@ function eventRadius(name, desc) {
 }
 
 // ---------- fetch helpers ----------
-async function fetchText(url, timeoutMs = 8000) {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(timeoutMs) });
+async function fetchText(url, timeoutMs = 8000, headers = UA) {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.text();
 }
@@ -243,7 +249,154 @@ async function collectSympla() {
   return rows;
 }
 
+// ---------- Ingresse (API pública de busca — todos os dias) ----------
+// event-search.ingresse.com/{companyId} — companyId=1 é a Ingresse.
+// Cloudflare exige UA de browser; Node fetch com headers passa.
+async function collectIngresse() {
+  const rows = [];
+  for (let offset = 0; offset < 400; offset += 100) {
+    const url = `https://event-search.ingresse.com/1?state=df&size=100&from=now-2d&to=now+120d&offset=${offset}`;
+    const r = await fetch(url, {
+      headers: { ...BROWSER_UA, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!r.ok) throw new Error(`ingresse HTTP ${r.status}`);
+    const d = await r.json();
+    const hits = d?.data?.hits || [];
+    for (const h of hits) {
+      const s = h._source || {};
+      const place = s.place || {};
+      if ((place.state || '').toUpperCase() !== 'DF') continue;
+      const lat = parseFloat(place.latitude), lng = parseFloat(place.longitude);
+      if (!isFinite(lat) || !isFinite(lng)) continue;
+      const sessions = (s.sessions || []).filter(x => x?.dateTime);
+      if (!sessions.length) continue;
+      const start = sessions[0].dateTime;
+      const end = sessions[sessions.length - 1].dateTime;
+      const desc = (s.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+      const cats = (s.categories || []).map(c => c?.name || c || '').join(' ');
+      const text = `${s.title || ''} ${desc} ${cats}`;
+      if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) continue;
+      rows.push({
+        id: `ingresse-${s.id}`, name: (s.title || '').slice(0, 140), description: desc,
+        start_at: start, end_at: end !== start ? end : null,
+        lat, lng, radius_m: eventRadius(s.title, desc),
+        url: s.slug ? `https://www.ingresse.com/${s.slug}` : 'https://www.ingresse.com',
+        venue: (place.name || `${place.city || ''} - ${place.state || ''}`).slice(0, 200),
+        source: 'ingresse'
+      });
+    }
+    if (hits.length < 100) break;
+  }
+  console.log(`📅 ingresse: ${rows.length} eventos eletrônicos (todos os dias)`);
+  return rows;
+}
+
+// ---------- Bilheteria Digital (todos os dias) ----------
+// /DF lista os eventos do estado server-side; cada página tem coords
+// exatas (input hidden "coordenadas"), data, horário e local.
+const BD_STATIC = new Set([
+  'assessoria-imprensa', 'atendimento', 'login', 'busca', 'carrinho',
+  'conta', 'politica-privacidade', 'termos-uso', 'quem-somos',
+  'nossas-lojas', 'produtor', 'midia-kit', 'app', 'esqueci-senha'
+]);
+const MES_PT = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+
+async function collectBilheteria() {
+  // a listagem é o gargalo único — 1 retry cobre falha transitória do CF
+  let html = null;
+  for (let i = 0; i < 2 && !html; i++) {
+    try { html = await fetchText('https://www.bilheteriadigital.com/DF', 15000, BROWSER_UA); }
+    catch (e) { if (i === 1) throw e; await new Promise(r => setTimeout(r, 3000)); }
+  }
+  const slugs = [...new Set(
+    [...html.matchAll(/box-li-evento">\s*<a href="(\/[^"]+)"/g)].map(m => m[1].slice(1))
+  )].filter(s => s && !BD_STATIC.has(s) && !s.includes('/'));
+  const rows = await mapPool(slugs, CONCURRENCY, async (slug) => {
+    const page = await fetchText(`https://www.bilheteriadigital.com/${slug}`, 8000, BROWSER_UA);
+    const name = (page.match(/<h1 class="title">([^<]+)<\/h1>/) || [])[1]?.trim();
+    const coords = page.match(/name='coordenadas'[^>]*value='(-?[\d.]+),(-?[\d.]+)'/);
+    if (!name || !coords) return null;
+    const lat = parseFloat(coords[1]), lng = parseFloat(coords[2]);
+    if (!isFinite(lat) || !isFinite(lng)) return null;
+    // data: <span class="data">09</span><span class="mes">Dez</span>
+    const dia = parseInt((page.match(/<span class="data">(\d+)<\/span>/) || [])[1]);
+    const mesAb = ((page.match(/<span class="mes">(\w+)<\/span>/) || [])[1] || '').slice(0, 3).toLowerCase();
+    const mes = MES_PT[mesAb];
+    if (!dia || !mes) return null;
+    // horário: "Quarta às 19:00" (ou "19h")
+    const horaTxt = (page.match(/topo-dia-hora[^>]*>([^<]+)</) || [])[1] || '';
+    const hm = horaTxt.match(/(\d{1,2})\s*(?::|h\s*)?(\d{2})?/);
+    const hh = hm ? parseInt(hm[1]) : 20, mm = hm && hm[2] ? parseInt(hm[2]) : 0;
+    // ano: se a data já passou em SP, é ano que vem ("Fevereiro" listado
+    // em dezembro é do ano seguinte)
+    const now = new Date();
+    const spYear = parseInt(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(now));
+    let year = spYear;
+    const guess = new Date(Date.UTC(year, mes - 1, dia));
+    if (guess.getTime() < now.getTime() - 2 * 86400e3) year++;
+    const pad = n => String(n).padStart(2, '0');
+    const start_at = `${year}-${pad(mes)}-${pad(dia)}T${pad(hh)}:${pad(mm)}:00-03:00`;
+    // local: primeiro <span class="small"> dentro do h3.textinfo
+    const venue = ((page.match(/<h3 class="textinfo">[\s\S]*?<span class="small"[^>]*>([^<]+)<\/span>/) || [])[1] || '').trim();
+    // descrição: bloco "informacoes-adicionais-evento" (traz line-up etc.)
+    const descBlock = (page.match(/bloco-informacoes-evento[^>]*>([\s\S]*?)<\/div>\s*<\/div>/) || [])[1] || '';
+    const description = descBlock.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
+      .replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n').trim().slice(0, 500);
+    const text = `${name} ${description} ${venue}`;
+    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) return null;
+    return {
+      id: `bd-${slug}`, name: name.slice(0, 140), description,
+      start_at, end_at: new Date(new Date(start_at).getTime() + 12 * 3600e3).toISOString(),
+      lat, lng, radius_m: eventRadius(name, description),
+      url: `https://www.bilheteriadigital.com/${slug}`,
+      venue: (venue || 'Brasília - DF').slice(0, 200), source: 'bilheteria'
+    };
+  });
+  const ok = rows.filter(Boolean);
+  console.log(`📅 bilheteria: ${slugs.length} eventos no DF, ${ok.length} eletrônicos`);
+  return ok;
+}
+
 // ---------- coleta ----------
+let lastCatalogRun = 0;
+
+// catálogo multi-dia: Ingresse + Bilheteria Digital → event_catalog.
+// Roda ~2x ao dia (11h de intervalo); scheduled_events só mostra hoje.
+async function refreshCatalog() {
+  const all = [];
+  try { all.push(...await collectIngresse()); } catch (e) { console.error('events ingresse:', e.message); }
+  try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
+  for (const e of all) {
+    await db.prepare(`
+      INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, source, fetched_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,datetime('now'))
+    `).run(e.id, e.name, e.description || '', e.start_at, e.end_at, e.lat, e.lng, e.radius_m, e.url, e.venue, e.source);
+  }
+  // limpa eventos passados do catálogo (mantém os que ainda não começaram
+  // ou que estão acontecendo agora)
+  await db.prepare(`DELETE FROM event_catalog WHERE start_at IS NOT NULL AND start_at < datetime('now','-2 days')`).run();
+  console.log(`📅 catálogo: ${all.length} eventos multi-dia atualizados`);
+}
+
+// eventos do catálogo que acontecem HOJE (America/Sao_Paulo) — entram
+// no mapa junto com os do Rolebom/Sympla
+async function catalogToday() {
+  const { y, m, d } = todaySP();
+  const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
+  const dayEnd = new Date(dayStart.getTime() + 86400e3);
+  const rows = await db.prepare(`SELECT * FROM event_catalog WHERE electronic = 1`).all();
+  return rows.filter(e => {
+    const s = e.start_at ? new Date(e.start_at) : null;
+    const en = e.end_at ? new Date(e.end_at) : s;
+    return s && en && s < dayEnd && en > dayStart;
+  }).map(e => ({
+    id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
+    start_at: e.start_at, end_at: e.end_at, lat: e.lat, lng: e.lng,
+    radius_m: e.radius_m, url: e.url, venue: e.venue
+  }));
+}
+
 export async function collectEvents() {
   const { y, m, d } = todaySP();
   const calUrl = `https://rolebom.com/pt-br/${CITY}/calendar/${y}/${parseInt(m)}/${parseInt(d)}`;
@@ -284,7 +437,13 @@ export async function collectEvents() {
   catch (e) { console.error('events sympla:', e.message); }
 
   const rolebomRows = rows.filter(Boolean).map(r => ({ ...r, id: r.slug, source: 'rolebom' }));
-  const all = [...symplaRows, ...rolebomRows];
+  // catálogo multi-dia (Ingresse + Bilheteria Digital): renova ~2x ao dia,
+  // mas os eventos de HOJE entram no mapa em toda coleta
+  if (Date.now() - lastCatalogRun > CATALOG_EVERY_MS) {
+    lastCatalogRun = Date.now();
+    await refreshCatalog();
+  }
+  const all = [...symplaRows, ...rolebomRows, ...await catalogToday()];
   // dedupe por nome normalizado + data — Rolebom agrega Sympla, o mesmo
   // evento aparece nas duas fontes; Sympla (1º) tem precedência
   const seen = new Set();

@@ -287,6 +287,8 @@ const seCols = (await db.prepare('PRAGMA table_info(scheduled_events)').all()).m
 if (!seCols.includes('party_id')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN party_id TEXT');
 if (!seCols.includes('description')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN description TEXT');
 if (!seCols.includes('source')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN source TEXT DEFAULT \'rolebom\'');
+const ecCols = (await db.prepare('PRAGMA table_info(event_catalog)').all()).map(c => c.name);
+if (!ecCols.includes('source')) await db.exec('ALTER TABLE event_catalog ADD COLUMN source TEXT');
 
 const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
 if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
