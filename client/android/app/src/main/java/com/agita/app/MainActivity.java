@@ -78,7 +78,11 @@ public class MainActivity extends BridgeActivity {
     // O React pode ainda não ter montado: injeta __agitaDeepLink quando
     // window.__agitaReady ficar true (polling de ~30s no máximo)
     private void handleIntent(Intent intent) {
+        // "agita_url" = notificação montada pelo nosso serviço;
+        // "url" = data do FCM quando o sistema exibe a notif (app morto) e o
+        // clique reabre o app — as data keys chegam como extras do intent
         String url = intent != null ? intent.getStringExtra("agita_url") : null;
+        if (url == null || url.isEmpty()) url = intent != null ? intent.getStringExtra("url") : null;
         if (url == null || url.isEmpty() || !url.startsWith("/")) return;
         deliverDeepLink(url, 0);
     }

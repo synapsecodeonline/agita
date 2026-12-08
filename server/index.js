@@ -211,11 +211,15 @@ const actionToken = (reqId, userId) =>
   if (olds.length) console.log(`🎭 ${olds.length} anônimos renomeados`);
 })();
 
-// tudo vai por FCM data-only: o serviço nativo do APK monta a notificação
-// (inclusive botões de ação). Navegador não recebe push — eventos chegam
-// in-app via socket/polling.
+// push via FCM. Broadcasts (rolê novo / ao vivo) levam notification+data:
+// com o app morto o próprio FCM exibe na bandeja; foreground/background com
+// processo vivo cai no nosso serviço (data-only) que monta a notificação.
+// Navegador não recebe push — eventos chegam in-app via socket/polling.
 function sendPushToAll(title, body, url) {
-  sendFcmToAll({ title, body, url: url || '/' }).catch(() => {});
+  // notification+data: app morto/em background o próprio FCM exibe a
+  // notificação na bandeja (não depende do processo do app acordar);
+  // foreground continua chegando via onMessageReceived com o data.
+  sendFcmToAll({ title, body, url: url || '/' }, { title, body }).catch(() => {});
 }
 
 // ---------- FCM (push nativo do APK → aparece como app "Agita", não Chrome) ----------
@@ -232,16 +236,19 @@ try {
   }
 } catch (e) { console.warn('FCM init falhou:', e.message); }
 
-async function sendFcmToAll(data) {
+async function sendFcmToAll(data, notification) {
   if (!fcmMessaging) return;
   const tokens = (await db.prepare('SELECT token FROM fcm_tokens').all()).map(t => t.token);
   if (!tokens.length) return;
   // data-only: garante que onMessageReceived rode no app (notification+data
-  // em background é exibida pelo FCM sem passar pelo nosso serviço)
+  // em background é exibida pelo FCM sem passar pelo nosso serviço).
+  // `notification` opcional: pra broadcasts que precisam APARECER com o app
+  // morto (rolê novo / rolê ao vivo) — o FCM exibe direto na bandeja.
   const payload = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')]));
   const res = await fcmMessaging.sendEachForMulticast({
     tokens,
     data: payload,
+    ...(notification ? { notification } : {}),
     android: { priority: 'high' }
   }).catch(() => null);
   if (!res) return;
