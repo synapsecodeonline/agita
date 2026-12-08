@@ -30,10 +30,11 @@ const TYPE_COLORS = {
   estudio: '#3b82f6',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
-// eventos: Sympla dourado, Rolebom vermelho — distintos de todas as
-// cores de tipo de rolê e entre si
-const EVENT_COLORS = { sympla: '#f59e0b', rolebom: '#ef4444', ingresse: '#38bdf8', bilheteria: '#a78bfa' };
-const eventColor = (e) => EVENT_COLORS[e.source] || '#f59e0b';
+// eventos externos = UM tipo só no mapa: ponto laranja de ingresso.
+// Antes cada fonte tinha cor própria → legenda repetia "Evento" 4x
+// e duas cores colidiam com tipos de rolê (After/Bilheteria).
+const EVENT_COLOR = '#f59e0b';
+const eventColor = () => EVENT_COLOR;
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
 const partyLabel = (p, st) =>
@@ -666,8 +667,7 @@ export default function Home() {
           const items = [];
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
-          [...new Set(events.map(e => e.source || 'rolebom'))].forEach(src =>
-            items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: '🎫 Evento' }));
+          if (events.length) items.push({ c: EVENT_COLOR, label: '🎫 Evento' });
           if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda
