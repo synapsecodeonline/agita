@@ -229,7 +229,7 @@ async function collectSympla() {
       description = (extractEvent(page)?.description || '').slice(0, 500);
     } catch { /* sem descrição */ }
     rows.push({
-      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description,
+      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
       start_at: e.start_date || null, end_at: e.end_date || null,
       lat, lng, radius_m: eventRadius(e.name, ''),
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
@@ -280,7 +280,7 @@ export async function collectEvents() {
   try { symplaRows = await collectSympla(); }
   catch (e) { console.error('events sympla:', e.message); }
 
-  const rolebomRows = rows.filter(Boolean).map(r => ({ ...r, id: r.slug }));
+  const rolebomRows = rows.filter(Boolean).map(r => ({ ...r, id: r.slug, source: 'rolebom' }));
   const all = [...symplaRows, ...rolebomRows];
   // dedupe por nome normalizado + data — Rolebom agrega Sympla, o mesmo
   // evento aparece nas duas fontes; Sympla (1º) tem precedência
@@ -295,9 +295,9 @@ export async function collectEvents() {
   await db.prepare('DELETE FROM scheduled_events').run();
   for (const e of uniq) {
     await db.prepare(`
-      INSERT INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue)
-      VALUES (?,?,?,?,?,?,?,?,?,?)
-    `).run(e.id, e.name, e.description || '', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
+      INSERT INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    `).run(e.id, e.name, e.description || '', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom');
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)

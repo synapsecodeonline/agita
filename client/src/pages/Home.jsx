@@ -29,6 +29,10 @@ const TYPE_COLORS = {
   estudio: '#3b82f6',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
+// eventos: Sympla dourado, Rolebom vermelho — distintos de todas as
+// cores de tipo de rolê e entre si
+const EVENT_COLORS = { sympla: '#f59e0b', rolebom: '#ef4444' };
+const eventColor = (e) => EVENT_COLORS[e.source] || '#f59e0b';
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
 const partyLabel = (p, st) =>
@@ -558,12 +562,14 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {events.map(ev => (
+          {events.map(ev => {
+            const ec = eventColor(ev);
+            return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
-                pathOptions={{ color: '#f59e0b', weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
+                pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <CircleMarker center={[ev.lat, ev.lng]} radius={11}
-                pathOptions={{ color: '#fff', fillColor: '#f59e0b', fillOpacity: .95, weight: 3 }}>
+                pathOptions={{ color: '#fff', fillColor: ec, fillOpacity: .95, weight: 3 }}>
                 <Popup>
                   <b>🎫 {ev.name}</b><br />
                   📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
@@ -578,9 +584,27 @@ export default function Home() {
                 </Popup>
               </CircleMarker>
             </React.Fragment>
-          ))}
+            );
+          })}
           <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr} />
         </MapContainer>
+        {(() => {
+          const items = [];
+          [...new Set(parties.map(p => p.party_type))].forEach(t =>
+            items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
+          [...new Set(events.map(e => e.source || 'rolebom'))].forEach(src =>
+            items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: src === 'sympla' ? '🎫 Sympla' : '🎟 Rolebom' }));
+          if (!items.length) return null;
+          return (
+            <div className="map-legend">
+              {items.map((it, i) => (
+                <span key={i} className="map-legend-item">
+                  <i style={{ background: it.c }} />{it.label}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
       <section className="chat-list">

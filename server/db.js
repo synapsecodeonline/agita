@@ -286,6 +286,7 @@ CREATE INDEX IF NOT EXISTS idx_scheduled_events_date ON scheduled_events(starts_
 const seCols = (await db.prepare('PRAGMA table_info(scheduled_events)').all()).map(c => c.name);
 if (!seCols.includes('party_id')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN party_id TEXT');
 if (!seCols.includes('description')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN description TEXT');
+if (!seCols.includes('source')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN source TEXT DEFAULT \'rolebom\'');
 
 const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
 if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');

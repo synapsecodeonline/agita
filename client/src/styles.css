@@ -121,9 +121,23 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .empty { color: var(--muted); text-align: center; padding: 32px 10px; font-size: 1rem; }
 
 .map-wrap {
+  position: relative;
   margin: 0 16px 20px; border-radius: var(--radius); overflow: hidden;
   border: 1px solid var(--border);
   height: clamp(240px, 38dvh, 340px);
+}
+.map-legend {
+  position: absolute; left: 10px; bottom: 10px; z-index: 500;
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  background: rgba(15, 10, 8, .72); backdrop-filter: blur(6px);
+  border-radius: 10px; padding: 6px 10px;
+  font-size: .62rem; font-weight: 700; color: #fff;
+  pointer-events: none; max-width: calc(100% - 20px);
+}
+.map-legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.map-legend-item i {
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1.5px solid #fff; display: inline-block; flex-shrink: 0;
 }
 .map { height: 100%; width: 100%; }
 .leaflet-container { background: #1a1428; font-family: 'Nunito', sans-serif; }
