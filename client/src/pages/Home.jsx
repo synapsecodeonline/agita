@@ -83,14 +83,15 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
-    if (!booted || !gpsDone) return; // espera dados + GPS resolver
-    const pts = [
+    if (!booted || !gpsDone) return; // espera dados + GPS resolver (com folga)
+    const worldPts = [
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
     ];
     // pos arredondado (~11km) — GPS refina a posição várias vezes na
     // abertura e não pode disparar flyToBounds toda hora
-    if (pos) pts.push(pos.map(c => Math.round(c * 10) / 10));
+    const posPt = pos ? pos.map(c => Math.round(c * 10) / 10) : null;
+    const pts = posPt ? [...worldPts, posPt] : worldPts;
     if (!pts.length) { readyRef.current?.(); return; }
     // moveend + timeout de segurança: se a câmera já estiver no lugar
     // o evento pode não disparar e o preload ficaria preso
@@ -102,12 +103,17 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
       map.flyTo(pts[0], 10, { duration: 0.9 });
       return;
     }
-    const key = pts.map(p => p.join(',')).sort().join('|');
-    if (key === lastKey.current) { done(); return; }
-    lastKey.current = key;
+    // re-voa só quando os pontos do MUNDO mudam (rolê/evento novo) ou
+    // quando o usuário saiu do enquadramento atual. Se a única novidade
+    // é o fix do GPS chegando e ele já está dentro dos bounds (com
+    // folga de 20%), a câmera não pula — era o "zoom in→afasta" na abertura
+    const wKey = worldPts.map(p => p.join(',')).sort().join('|');
+    const posInside = !posPt || map.getBounds().pad(0.2).contains(posPt);
+    if (wKey === lastKey.current && posInside) { done(); return; }
+    lastKey.current = wKey;
     map.flyToBounds(pts, {
       padding: [40, 40],
-      maxZoom: smartMaxZoom(pts.length - (pos ? 1 : 0)),
+      maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
       duration: 0.9,
     });
   }, [parties, events, pos, booted, gpsDone]);
@@ -242,6 +248,12 @@ export default function Home() {
 
   const [booted, setBooted] = useState(false);
   const [framed, setFramed] = useState(false);
+  // folga pro GPS: no APK a permissão pode demorar ~60s — sem isso o
+  // preload ficava preso esperando pos/geoErr. Passados 5s a câmera
+  // enquadra sem o ponto do usuário e o GPS entra depois sem re-voar
+  // (FitAll só re-voa se ele estiver fora dos bounds).
+  const [gpsGrace, setGpsGrace] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setGpsGrace(true), 5000); return () => clearTimeout(t); }, []);
   // socket + polling de festas
   // throttling: geoErr/posKey/os sockets disparam load() em rajada na
   // abertura (GPS erra→conserta→confirma) e cada chamada refazia os 2
@@ -249,23 +261,33 @@ export default function Home() {
   // se já tem uma voando.
   const lastLoadAt = useRef(0);
   const loadInFlight = useRef(false);
+  const pendingLoad = useRef(false);
   const load = (force = false) => {
     const now = Date.now();
-    if (loadInFlight.current || (!force && now - lastLoadAt.current < 4000)) return;
+    if (loadInFlight.current || (!force && now - lastLoadAt.current < 4000)) {
+      pendingLoad.current = true;
+      return;
+    }
     lastLoadAt.current = now;
     loadInFlight.current = true;
-    // com GPS → só rolês num raio de 150km; sem GPS ainda → espera
-    // (GPS negado → geoErr → cai no fallback global)
-    const gpsReady = !!pos || !!geoErr;
+    // NUNCA esperar o GPS pra buscar: sem posição o servidor devolve o
+    // fallback global + os rolês onde a pessoa já fez check-in — a lista
+    // pinta na hora e o posKey refaz a busca com raio quando o GPS chega.
+    // Antes o fetch ficava bloqueado até pos/geoErr (permissão nativa
+    // podia levar ~60s) = "rolês não carregam / demora muito".
     const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=150` : '';
-    const p1 = gpsReady
-      ? api('/parties' + qs).then(r => {
-          if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
-        })
-      : Promise.resolve();
+    const p1 = api('/parties' + qs).then(r => {
+      if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
+    });
     // eventos eletrônicos de hoje (Rolebom) — só marcadores no mapa
     const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
-    Promise.allSettled([p1, p2]).then(() => { loadInFlight.current = false; setBooted(true); });
+    Promise.allSettled([p1, p2]).then(() => {
+      loadInFlight.current = false;
+      setBooted(true);
+      // carga pedida enquanto outra voava (GPS chegou, socket, etc.) →
+      // executa UMA em seguida com os dados mais novos, sem perder o pedido
+      if (pendingLoad.current) { pendingLoad.current = false; setTimeout(() => load(true), 0); }
+    });
   };
   // posKey: GPS refina a posição 2-3x na abertura (cache → fix → alta
   // precisão) e cada mudança disparava load()+refetch+refly da câmera.
@@ -636,7 +658,7 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr} onReady={() => setFramed(true)} />
+          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
         </MapContainer>
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
