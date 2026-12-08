@@ -243,8 +243,18 @@ export default function Home() {
   const [booted, setBooted] = useState(false);
   const [framed, setFramed] = useState(false);
   // socket + polling de festas
-  const load = () => {
-    // com GPS → só rolês num raio de 120km; sem GPS ainda → espera
+  // throttling: geoErr/posKey/os sockets disparam load() em rajada na
+  // abertura (GPS erra→conserta→confirma) e cada chamada refazia os 2
+  // fetches — era o "carrega 3x". Mínimo de 4s entre cargas + ignora
+  // se já tem uma voando.
+  const lastLoadAt = useRef(0);
+  const loadInFlight = useRef(false);
+  const load = (force = false) => {
+    const now = Date.now();
+    if (loadInFlight.current || (!force && now - lastLoadAt.current < 4000)) return;
+    lastLoadAt.current = now;
+    loadInFlight.current = true;
+    // com GPS → só rolês num raio de 150km; sem GPS ainda → espera
     // (GPS negado → geoErr → cai no fallback global)
     const gpsReady = !!pos || !!geoErr;
     const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=150` : '';
@@ -255,7 +265,7 @@ export default function Home() {
       : Promise.resolve();
     // eventos eletrônicos de hoje (Rolebom) — só marcadores no mapa
     const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
-    Promise.allSettled([p1, p2]).then(() => setBooted(true));
+    Promise.allSettled([p1, p2]).then(() => { loadInFlight.current = false; setBooted(true); });
   };
   // posKey: GPS refina a posição 2-3x na abertura (cache → fix → alta
   // precisão) e cada mudança disparava load()+refetch+refly da câmera.
@@ -271,7 +281,7 @@ export default function Home() {
     const socket = io({ auth: { token: getToken() } });
     socketRef.current = socket;
     socket.on('party:new', load);
-    socket.on('party:live', ({ id, name, people }) => {
+    socket.on('party:live', ({ id, name, people }) => { load(true);
       // APK: notificação do sistema. Navegador: mensagem dentro do app.
       if (isNative) nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${name} — ${people} pessoas no rolê`);
       else setToast(`🎧 ${name} tá rolando agora — ${people} pessoas`);
