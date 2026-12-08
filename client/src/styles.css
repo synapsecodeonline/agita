@@ -839,16 +839,16 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .type-picker::-webkit-scrollbar { display: none; }
 .type-chip {
   position: relative; flex-shrink: 0; width: 150px;
-  border: 1.5px solid var(--border); background: var(--surface);
+  border: 1.5px solid var(--chip-c, var(--border)); background: var(--surface);
   color: var(--muted); font-size: .8rem; font-weight: 800;
   padding: 12px 13px 10px; border-radius: 16px; cursor: pointer;
   transition: all .18s; font-family: 'Nunito', sans-serif;
   display: flex; flex-direction: column; gap: 3px;
   text-align: left; overflow: hidden;
 }
-.type-chip:hover { border-color: var(--muted); transform: translateY(-2px); }
+.type-chip:hover { border-color: var(--chip-c, var(--muted)); transform: translateY(-2px); }
 .type-chip.sel {
-  background: var(--accent); border-color: var(--accent); color: #1a0e08;
+  background: var(--accent); border-color: var(--chip-c, var(--accent)); color: #1a0e08;
   box-shadow: 0 6px 18px rgba(255, 107, 74, .35);
   transform: translateY(-2px);
 }

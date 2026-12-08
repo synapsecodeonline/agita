@@ -20,6 +20,15 @@ const STATUS_STYLE = {
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
   CANDIDATE: { color: '#a78bfa', label: 'AQUECENDO', emoji: '✨' },
 };
+// cor por TIPO de rolê — marcador do mapa e borda do chip seletor
+const TYPE_COLORS = {
+  festinha: '#22c55e',
+  after: '#a78bfa',
+  openair: '#06b6d4',
+  rave: '#ec4899',
+  estudio: '#3b82f6',
+};
+const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
 const partyLabel = (p, st) =>
@@ -476,6 +485,7 @@ export default function Home() {
           {Object.entries(partyTypes).map(([key, t]) => (
             <button key={key}
               className={`type-chip ${ptype === key ? 'sel' : ''}`}
+              style={{ '--chip-c': typeColor(key) }}
               onClick={() => setPtype(key)}
               title={t.desc}>
               <span className="type-chip-icon">{t.icon}</span>
@@ -504,12 +514,13 @@ export default function Home() {
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
           {parties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
+            const tc = typeColor(p.party_type);
             return (
               <React.Fragment key={p.id}>
                 <Circle center={[p.lat, p.lng]} radius={p.radius_m || 300}
-                  pathOptions={{ color: st.color, weight: 1, dashArray: '4 6', fillOpacity: 0.04 }} />
+                  pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
                 <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
-                  pathOptions={{ color: '#fff', fillColor: st.color, fillOpacity: .95, weight: 3 }}
+                  pathOptions={{ color: '#fff', fillColor: tc, fillOpacity: .95, weight: 3 }}
                   eventHandlers={{ click: () => openParty(p) }}>
                   <Popup>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
