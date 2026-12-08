@@ -135,6 +135,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 - **Festa secreta** (🔒): invisível no mapa e na lista pra quem não tem acesso — só entra quem tiver o link (check-in libera o acesso). Aparece com cadeado 🔒 pra quem já entrou. Requer `is_premium`.
 - **Assinatura Stripe** (R$ 9,90/mês): botão "Assinar" → Stripe Checkout → webhook ativa `is_premium` na hora; "Gerenciar assinatura" abre o portal pra cancelar/trocar cartão. Em `.env`: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` (modo teste atualmente — trocar p/ `sk_live_`/`whsec_` em produção). Webhook: `/api/stripe/webhook`.
+- **Reset de dados de teste** (apaga rolês/chats e/ou zera premium+Stripe): defina `WIPE_TOKEN` no `.env` e chame `POST /api/admin/reset` com header `x-wipe-token` e body `{"scope":"all"|"chats"|"payments"}`
 - Premium manual continua: defina `ADMIN_TOKEN` no `.env` e chame:
 
   curl -X POST http://localhost:3100/api/admin/premium -H "x-admin-token: SEU_ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"username":"fulano","premium":true}'
