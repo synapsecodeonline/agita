@@ -954,10 +954,13 @@ app.post('/api/checkin', auth, async (req, res) => {
         AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.01
     `).all(lat, lat, lng, lng))
       .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
-      // raio efetivo = 400m + margem do GPS (até 250m): dois aparelhos na
-      // MESMA festa com acc ruim não podem virar 2 rolês. Sem isso, drift
-      // de GPS criava parties duplicadas pro mesmo rolê real.
-      .filter(p => p.dist <= 400 + Math.min(accM, 250))
+      // raio de auto-join = radius_m DO TIPO do rolê (festinha 300m, after
+      // 400m, open air 800m, rave 1500m, estúdio 200m) + margem do GPS
+      // (até 250m). Cada tipo tem escala própria — rave cobre área grande,
+      // festinha de quintal não pode vazar pra festa do quarteirão ao lado.
+      // Sem o radius_m por tipo, festinha de 300m e rave de 1.5km usavam o
+      // mesmo raio fixo → duplicava ou fundia rolês errados.
+      .filter(p => p.dist <= (p.radius_m || 400) + Math.min(accM, 250))
       .sort((a, b) => a.dist - b.dist)[0];
 
     if (nearby && !isPrivate) {
