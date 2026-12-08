@@ -850,6 +850,37 @@ async function nearbyPlaceName(lat, lng) {
   } catch { return null; }
 }
 
+// sufixo criativo pro nome do rolê quando o reverse-geocode não acha lugar.
+// Gemini gera um termo curto e seguro; null → caller usa só "Rolê agora".
+async function aiPartySuffix() {
+  if (!process.env.GEMINI_API_KEY) return null;
+  const sys = 'Você batiza rolês de música eletrônica no app Agita (Brasil, público 22-38). Gere UM complemento curto e animado pra colar depois de "Rolê agora —" (máx 30 caracteres, minúsculas, sem aspas, no máx 1 emoji). Inspiração: clima da noite, música eletrônica, balada, festa de amigos. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas, marcas ou endereço. Responda APENAS o complemento.';
+  const periodo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', hour: 'numeric' }).format(new Date());
+  const usr = `Momento: ${periodo}. Sem lugar identificado — invente um nome de clima, não de endereço.`;
+  const models = (process.env.GEMINI_MODEL || 'gemini-3.6-flash,gemini-2.5-flash,gemini-flash-latest').split(',').map(s => s.trim()).filter(Boolean);
+  for (const model of models) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ parts: [{ text: usr }] }],
+          generationConfig: { temperature: 1.2, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
+        }),
+        signal: AbortSignal.timeout(6000)
+      });
+      const j = await r.json();
+      const clean = cleanPartyName((j?.candidates?.[0]?.content?.parts?.[0]?.text || '').split('\n')[0], 40);
+      if (clean) return clean.charAt(0).toLowerCase() + clean.slice(1);
+      if (j?.error) console.error(`ai-party-suffix [${model}]:`, j.error.message?.slice(0, 120));
+    } catch (e) {
+      console.error(`ai-party-suffix [${model}]:`, e.message);
+    }
+  }
+  return null;
+}
+
 // presença de verdade = check-in fresco (<45min) E posição conhecida dentro do raio.
 // coords: as que o client mandou na request; senão usa as gravadas no check-in
 // (heartbeat atualiza a cada 60s). Sem coordenada nenhuma → não dá pra provar
@@ -911,7 +942,12 @@ app.post('/api/checkin', auth, async (req, res) => {
       // client mandar um (ex.: festa privada nomeada à mão); ambos passam
       // pelo filtro de termos duvidosos — sujo cai pro automático.
       const safePlace = place ? cleanPartyName(place, 80) : null;
-      const autoName = safePlace ? `Rolê agora — ${safePlace}` : 'Rolê agora';
+      // sem lugar → Gemini inventa um sufixo de clima ("noite de grave");
+      // se falhar, fica só "Rolê agora"
+      const suffix = safePlace ? null : await aiPartySuffix();
+      const autoName = safePlace
+        ? `Rolê agora — ${safePlace}`
+        : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora');
       let partyName_ = cleanPartyName(name, 80) || autoName;
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
