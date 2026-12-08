@@ -969,19 +969,38 @@ async function isHere(userId, party, coords) {
 }
 
 app.post('/api/checkin', auth, async (req, res) => {
-  const { lat, lng, acc, party_id, name, private: isPrivate, type, install_id } = req.body || {};
+  const { lat, lng, acc, party_id, event_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS
-  if (!hasCoords && !party_id)
+  if (!hasCoords && !party_id && !event_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
     return res.status(403).json({ error: 'Rolê secreto é recurso premium', premium: true });
 
   let party;
-  if (party_id) {
+  if (event_id) {
+    // evento agendado (Rolebom): cria/entra no rolê dele MESMO de longe —
+    // quem tá distante participa no "modo longe" do chat
+    const ev = await db.prepare('SELECT * FROM scheduled_events WHERE id = ?').get(event_id);
+    if (!ev) return res.status(404).json({ error: 'esse evento não existe mais' });
+    party = await db.prepare(`SELECT * FROM parties WHERE event_id = ? AND status NOT IN ('ENDED','ARCHIVED')`).get(ev.id);
+    if (!party) {
+      const id = uuid();
+      const ptype = ev.radius_m >= 1200 ? 'rave' : ev.radius_m >= 600 ? 'openair' : 'festinha';
+      const partyName_ = cleanPartyName(ev.name, 80) || 'Rolê agora';
+      await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, event_id) VALUES (?,?,?,?,?,?,?,?,?)`)
+        .run(id, partyName_, ev.lat, ev.lng, req.user.id, 0, ptype, ev.radius_m, ev.id);
+      await db.prepare('UPDATE scheduled_events SET party_id=? WHERE id=?').run(id, ev.id);
+      party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
+      io.emit('party:new', party);
+      sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
+    }
+  } else if (party_id) {
     party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
     if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-    if (hasCoords && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
+    // rolê de evento agendado aceita gente de longe (modo longe no chat);
+    // rolê orgânico continua exigindo proximidade
+    if (hasCoords && !party.event_id && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
       return res.status(400).json({ error: 'longe demais desse rolê' });
   } else {
     // acha festa próxima ou cria uma nova
@@ -1124,7 +1143,12 @@ app.get('/api/parties', auth, async (req, res) => {
 // eventos eletrônicos de HOJE (Rolebom) — marcadores no mapa, sem chat.
 // A festa só vira rolê quando alguém faz check-in dentro do raio.
 app.get('/api/events', auth, async (req, res) => {
-  const events = await db.prepare('SELECT * FROM scheduled_events ORDER BY starts_at').all();
+  const events = await db.prepare(`
+    SELECT se.*, p.id AS linked_party_id, p.status AS party_status
+    FROM scheduled_events se
+    LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
+    ORDER BY se.starts_at
+  `).all();
   res.json({ events });
 });
 

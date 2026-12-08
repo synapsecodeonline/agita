@@ -281,6 +281,19 @@ export default function Home() {
     }
   }
 
+  // evento agendado: se já tem rolê criado, entra direto; senão cria um
+  // (check-in por event_id não exige GPS — quem tá longe entra no modo
+  // "longe" do chat e vai conversando)
+  async function openEvent(ev) {
+    if (ev.linked_party_id) { navigate('/festa/' + ev.linked_party_id); return; }
+    const res = await api('/checkin', {
+      method: 'POST',
+      body: JSON.stringify({ event_id: ev.id, install_id: getInstallId() })
+    });
+    if (res.ok) navigate('/festa/' + res.data.party.id);
+    else notify(res.data?.error || 'Não rolou criar o rolê');
+  }
+
   async function quickJoin(p) {
     if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
     const body = { party_id: p.id, install_id: getInstallId() };
@@ -518,6 +531,11 @@ export default function Home() {
                   📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
+                  <br />
+                  <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
+                    onClick={() => openEvent(ev)}>
+                    {ev.linked_party_id ? '⚡ Entrar no rolê' : '🎉 Criar rolê do evento'}
+                  </button>
                 </Popup>
               </CircleMarker>
             </React.Fragment>

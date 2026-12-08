@@ -249,6 +249,7 @@ if (!partyCols.includes('party_type')) await db.exec("ALTER TABLE parties ADD CO
 if (!partyCols.includes('dj_user_id')) await db.exec('ALTER TABLE parties ADD COLUMN dj_user_id TEXT');
 if (!partyCols.includes('dj_link')) await db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
 if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
+if (!partyCols.includes('event_id')) await db.exec('ALTER TABLE parties ADD COLUMN event_id TEXT');
 
 // ---------- eventos agendados (Rolebom → mapa) ----------
 // event_catalog: TODOS os eventos eletrônicos já raspados (futuro incluso)
@@ -277,10 +278,13 @@ CREATE TABLE IF NOT EXISTS scheduled_events (
   starts_at TEXT,
   ends_at TEXT,
   url TEXT,
-  venue TEXT
+  venue TEXT,
+  party_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_scheduled_events_date ON scheduled_events(starts_at);
 `);
+const seCols = (await db.prepare('PRAGMA table_info(scheduled_events)').all()).map(c => c.name);
+if (!seCols.includes('party_id')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN party_id TEXT');
 
 const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
 if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');

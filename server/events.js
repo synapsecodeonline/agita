@@ -195,6 +195,16 @@ export async function collectEvents({ fullScan = false } = {}) {
       VALUES (?,?,?,?,?,?,?,?,?)
     `).run(e.slug, e.name, e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
   }
+  // revincula rolês que já existem pra esses eventos (a tabela é
+  // reconstruída do zero a cada coleta — party_id se perderia)
+  await db.exec(`
+    UPDATE scheduled_events SET party_id = (
+      SELECT p.id FROM parties p
+      WHERE p.event_id = scheduled_events.id
+        AND p.status NOT IN ('ENDED','ARCHIVED')
+      LIMIT 1
+    )
+  `);
   console.log(`📅 events: ${todays.length} eventos de HOJE na agenda`);
   return { scanned: targets.length, cataloged: valid.length, today: todays.length };
 }
