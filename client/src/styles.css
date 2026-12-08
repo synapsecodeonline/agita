@@ -1332,17 +1332,16 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 
 
-/* marcador de rolê: emoji puro do tipo, sem texto */
-.party-icon {
-  background: transparent; border: none;
-  display: flex; align-items: center; justify-content: center;
+/* marcador do mapa: ponto colorido puro, sem ícone/texto */
+.map-dot-wrap { background: transparent; border: none; }
+.map-dot {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2.5px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.55);
 }
-.party-icon span {
-  font-size: 1.25rem; line-height: 1;
-  filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
-}
-.party-icon.live span { animation: partyPulse 1.6s ease-in-out infinite; }
-@keyframes partyPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.18); }
+.map-dot.live { animation: mapDotPulse 1.6s ease-out infinite; }
+@keyframes mapDotPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255,255,255,.55), 0 1px 4px rgba(0,0,0,.55); }
+  70% { box-shadow: 0 0 0 9px rgba(255,255,255,0), 0 1px 4px rgba(0,0,0,.55); }
+  100% { box-shadow: 0 0 0 0 rgba(255,255,255,0), 0 1px 4px rgba(0,0,0,.55); }
 }

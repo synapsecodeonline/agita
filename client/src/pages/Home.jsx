@@ -32,7 +32,7 @@ const TYPE_COLORS = {
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
 // eventos: Sympla dourado, Rolebom vermelho — distintos de todas as
 // cores de tipo de rolê e entre si
-const EVENT_COLORS = { sympla: '#f59e0b', rolebom: '#ef4444' };
+const EVENT_COLORS = { sympla: '#f59e0b', rolebom: '#ef4444', ingresse: '#38bdf8', bilheteria: '#a78bfa' };
 const eventColor = (e) => EVENT_COLORS[e.source] || '#f59e0b';
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
@@ -611,9 +611,9 @@ export default function Home() {
                   pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
                 <Marker position={[p.lat, p.lng]}
                   icon={divIcon({
-                    className: `party-icon${p.status === 'LIVE' ? ' live' : ''}`,
-                    html: `<span>${p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>`,
-                    iconSize: [34, 34], iconAnchor: [17, 17],
+                    className: 'map-dot-wrap',
+                    html: `<span class="map-dot${p.status === 'LIVE' ? ' live' : ''}" style="background:${tc}"></span>`,
+                    iconSize: [18, 18], iconAnchor: [9, 9],
                   })}>
                   {p.status === 'LIVE' && p.people > 0 && (
                     <Tooltip direction="top" offset={[0, -8]}>{p.people} no rolê</Tooltip>
@@ -635,13 +635,12 @@ export default function Home() {
           })}
           {framed && events.map(ev => {
             const ec = eventColor(ev);
-            const emoji = '🎫'; // todo evento externo usa o ticket laranja
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev.lat, ev.lng]}
-                icon={divIcon({ className: 'ev-icon', html: `<span>${emoji}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] })}>
+                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
                 <Popup>
                   <b>🎫 {ev.name}</b><br />
                   📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
@@ -670,10 +669,18 @@ export default function Home() {
           [...new Set(events.map(e => e.source || 'rolebom'))].forEach(src =>
             items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: '🎫 Evento' }));
           if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
-          if (!items.length) return null;
+          // 1 entrada por tipo/cor presente no mapa — fontes diferentes
+          // com a mesma cor+rótulo não duplicam a legenda
+          const seenLg = new Set();
+          const uniqItems = items.filter(it => {
+            const k = it.c + '|' + it.label;
+            if (seenLg.has(k)) return false;
+            seenLg.add(k); return true;
+          });
+          if (!uniqItems.length) return null;
           return (
             <div className="map-legend">
-              {items.map((it, i) => (
+              {uniqItems.map((it, i) => (
                 <span key={i} className="map-legend-item">
                   <i style={{ background: it.c }} />{it.label}
                 </span>
