@@ -830,10 +830,12 @@ async function postSystem(party_id, user_id, body) {
 // (rua+bairro em zoom=18; se vier vazio, zoom=14 pega distrito/cidade);
 // se o Nominatim falhar (rate-limit do IP do Render é comum), cai pro
 // BigDataCloud (grátis, sem chave).
-function pickPlaceParts(a) {
+function pickPlaceParts(a, poiName) {
   const road = a.road || a.pedestrian || a.footway || a.path;
   const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
   const parts = [];
+  // nome do estabelecimento/lugar (POI) é o mais preciso que existe — ex.: a casa
+  if (poiName) parts.push(poiName);
   if (a.house_number) parts.push(a.house_number);
   if (road && !parts.includes(road)) parts.push(road);
   if (hood && hood !== road && !parts.includes(hood)) parts.push(hood);
@@ -852,7 +854,11 @@ async function nearbyPlaceName(lat, lng) {
         { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
       );
       if (!r.ok) { console.error('geocode nominatim HTTP', r.status); break; }
-      const parts = pickPlaceParts((await r.json())?.address || {});
+      const j = await r.json();
+      const a = j?.address || {};
+      // nome do POI só em zoom alto — em zoom=14 é nome de bairro/genérico demais
+      const poi = zoom === 18 ? (j?.name || null) : null;
+      const parts = pickPlaceParts(a, poi);
       if (parts.length) return parts.join(', ');
     } catch (e) { console.error('geocode nominatim:', e.message); break; }
   }
