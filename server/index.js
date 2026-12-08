@@ -858,25 +858,30 @@ async function aiPartyName(place, ptype, isPrivate) {
   const periodo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', hour: 'numeric' }).format(new Date());
   const sys = 'Você batiza rolês de música eletrônica no app Agita (Brasil, público 22-38). Gere UM nome curto, criativo e animado (máx 50 caracteres, sem aspas, sem emoji em excesso — no máx 1). Pode usar o bairro/lugar como inspiração quando soar natural, mas não precisa repetir o endereço. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas ou marcas. Tom: esperto, caloroso, de festa — tipo cartaz de evento independente. Responda APENAS o nome.';
   const usr = `Tipo do rolê: "${pt.label}" (${pt.desc}). Lugar: ${place || 'não identificado'}. Momento: ${periodo}.${isPrivate ? ' É um rolê secreto (nome só visível pra quem entrou).' : ''}`;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ parts: [{ text: usr }] }],
-        generationConfig: { temperature: 1.2, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } }
-      }),
-      signal: AbortSignal.timeout(6000)
-    });
-    const j = await r.json();
-    const raw = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return cleanPartyName(raw.split('\n')[0]);
-  } catch (e) {
-    console.error('ai-party-name:', e.message);
-    return null;
+  // cadeia de modelos: o default pode estar sobrecarregado (503) — tenta o próximo
+  const models = (process.env.GEMINI_MODEL || 'gemini-3.6-flash,gemini-2.5-flash,gemini-flash-latest').split(',').map(s => s.trim()).filter(Boolean);
+  for (const model of models) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ parts: [{ text: usr }] }],
+          generationConfig: { temperature: 1.2, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } }
+        }),
+        signal: AbortSignal.timeout(6000)
+      });
+      const j = await r.json();
+      const raw = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const clean = cleanPartyName(raw.split('\n')[0]);
+      if (clean) return clean;
+      if (j?.error) console.error(`ai-party-name [${model}]:`, j.error.message?.slice(0, 120));
+    } catch (e) {
+      console.error(`ai-party-name [${model}]:`, e.message);
+    }
   }
+  return null;
 }
 
 // presença de verdade = check-in fresco (<45min) E posição conhecida dentro do raio.
