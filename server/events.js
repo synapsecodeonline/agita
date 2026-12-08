@@ -291,13 +291,20 @@ export async function collectEvents() {
     seen.add(key); return true;
   });
 
-  // scheduled_events = só os de HOJE (reconstrói — apaga ontem)
-  await db.prepare('DELETE FROM scheduled_events').run();
+  // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
+  // nunca fica vazia no meio da reconstrução (evita marcador piscando
+  // e cor trocando na tela)
   for (const e of uniq) {
     await db.prepare(`
-      INSERT INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
+      INSERT OR REPLACE INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).run(e.id, e.name, e.description || '', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom');
+  }
+  if (uniq.length) {
+    const ph = uniq.map(() => '?').join(',');
+    await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph})`).run(...uniq.map(e => e.id));
+  } else {
+    await db.prepare('DELETE FROM scheduled_events').run();
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)

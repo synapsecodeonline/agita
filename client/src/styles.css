@@ -140,6 +140,19 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   border: 1.5px solid #fff; display: inline-block; flex-shrink: 0;
 }
 .map { height: 100%; width: 100%; }
+.map-loading {
+  position: absolute; inset: 0; z-index: 600;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(26, 20, 40, .55); backdrop-filter: blur(3px);
+}
+.map-loading-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 12px 18px;
+  font-weight: 800; font-size: .85rem; color: var(--ink, #fff);
+  box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  animation: mapLoadingPulse 1.2s ease-in-out infinite;
+}
+@keyframes mapLoadingPulse { 50% { transform: scale(1.04); opacity: .85; } }
 .leaflet-container { background: #1a1428; font-family: 'Nunito', sans-serif; }
 .leaflet-container { filter: saturate(.85); }
 .leaflet-popup-content-wrapper { border-radius: 14px; font-family: 'Nunito', sans-serif; }
