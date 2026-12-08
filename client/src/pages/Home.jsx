@@ -75,6 +75,7 @@ export default function Home() {
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
+  const [events, setEvents] = useState([]);
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
@@ -193,6 +194,8 @@ export default function Home() {
     api('/parties').then(r => {
       if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
     });
+    // eventos eletrônicos de hoje (Rolebom) — só marcadores no mapa
+    api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
   // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
@@ -504,6 +507,21 @@ export default function Home() {
               </React.Fragment>
             );
           })}
+          {events.map(ev => (
+            <React.Fragment key={ev.id}>
+              <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
+                pathOptions={{ color: '#f59e0b', weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
+              <CircleMarker center={[ev.lat, ev.lng]} radius={11}
+                pathOptions={{ color: '#fff', fillColor: '#f59e0b', fillOpacity: .95, weight: 3 }}>
+                <Popup>
+                  <b>🎫 {ev.name}</b><br />
+                  📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
+                  {ev.venue ? <><br />📍 {ev.venue}</> : null}
+                  {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
+                </Popup>
+              </CircleMarker>
+            </React.Fragment>
+          ))}
           <FitAll parties={parties} pos={pos} />
         </MapContainer>
       </div>

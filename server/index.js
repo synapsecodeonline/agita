@@ -16,6 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
+import { startEventCollector } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1013,6 +1014,13 @@ app.post('/api/checkin', auth, async (req, res) => {
       // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
       const place = await nearbyPlaceName(lat, lng);
       console.log(`checkin novo rolê @ ${lat},${lng} → lugar: ${place || 'NENHUM'}`);
+      // evento agendado (Rolebom) cobrindo esse ponto? O rolê herda o nome
+      // real do evento — "Trema das Trevas" em vez de "Rolê agora — lug"
+      const schedEvent = (await db.prepare('SELECT name, lat, lng, radius_m FROM scheduled_events').all())
+        .map(e => ({ ...e, dist: haversineM(lat, lng, e.lat, e.lng) }))
+        .filter(e => e.dist <= e.radius_m + Math.min(accM, 120))
+        .sort((a, b) => a.dist - b.dist)[0];
+      const eventName = schedEvent ? cleanPartyName(schedEvent.name, 80) : null;
       // nome fixo: "Rolê agora — <endereço/lugar>". `name` só é usado se o
       // client mandar um (ex.: festa privada nomeada à mão); ambos passam
       // pelo filtro de termos duvidosos — sujo cai pro automático.
@@ -1027,9 +1035,10 @@ app.post('/api/checkin', auth, async (req, res) => {
       // sem lugar → Gemini inventa um sufixo de clima ("noite de grave");
       // se falhar, fica só "Rolê agora"
       const suffix = safePlace ? null : await aiPartySuffix();
-      const autoName = safePlace
-        ? `Rolê agora — ${safePlace}`
-        : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora');
+      const autoName = eventName
+        || (safePlace
+          ? `Rolê agora — ${safePlace}`
+          : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora'));
       let partyName_ = cleanPartyName(name, 80) || autoName;
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
@@ -1110,6 +1119,13 @@ app.get('/api/parties', auth, async (req, res) => {
     `).all(req.user.id)).map(partyWithLastMsg);
   }
   res.json({ parties });
+});
+
+// eventos eletrônicos de HOJE (Rolebom) — marcadores no mapa, sem chat.
+// A festa só vira rolê quando alguém faz check-in dentro do raio.
+app.get('/api/events', auth, async (req, res) => {
+  const events = await db.prepare('SELECT * FROM scheduled_events ORDER BY starts_at').all();
+  res.json({ events });
 });
 
 app.get('/api/parties/:id', auth, async (req, res) => {
@@ -2808,4 +2824,5 @@ server.listen(PORT, () => {
       sendPushToAll('🎧 Rolê agora!', `Dá uma olhada: ${t.party.name} — ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
     }
   });
+  startEventCollector();
 });
