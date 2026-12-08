@@ -46,6 +46,15 @@ async function mapPool(items, size, fn) {
   return out;
 }
 
+// tags de categoria da página do evento (<span ...>musica</span> etc.)
+function extractTags(html) {
+  const tags = [];
+  for (const m of html.matchAll(/<span class="border border-ink\/20 bg-white px-2 py-0\.5 text-\[11px\] font-semibold uppercase">([^<]+)<\/span>/g)) {
+    tags.push(m[1].trim());
+  }
+  return tags;
+}
+
 // extrai o objeto Event do JSON-LD embutido na página
 function extractEvent(html) {
   const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -155,7 +164,12 @@ export async function collectEvents() {
     const page = await fetchText(url, 8000);
     const ev = extractEvent(page);
     if (!ev) return null;
-    const text = `${ev.name} ${ev.description || ''}`;
+    // nome+descrição do JSON-LD + tags de categoria + organizador —
+    // descrições do Rolebom são pobres ("confira X em Brasília"), as
+    // tags/org ajudam a não perder festa eletrônica sem keyword no título
+    const org = ev.organizer?.name || '';
+    const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
+    const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
     if (!ELECTRONIC_RE.test(text)) return null; // só eletrônica
     const { start, end } = eventDates(ev);
     if (!start && !end) return null;
