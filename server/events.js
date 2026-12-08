@@ -88,6 +88,27 @@ function extractEvent(html) {
 // texto livre sujo ("CC Amazonas, Asa Sul, EXTERNA - Brasília/DF") — tenta
 // uma CADEIA de queries da mais precisa pra mais geral antes de desistir.
 const geoCache = new Map();
+// centroide aproximado das regiões administrativas do DF — fallback
+// quando Nominatim (429 em IP de datacenter) e Photon (timeout) falham.
+// Erro de ~1-3km é coberto pelo raio do evento (300-1500m+).
+const AREA_COORDS = [
+  [/asa sul/i, -15.797, -47.883], [/asa norte/i, -15.826, -47.887],
+  [/sudoeste|sw\b/i, -15.839, -47.922], [/noroeste|nw\b/i, -15.765, -47.855],
+  [/cruzeiro/i, -15.79, -47.925], [/lago sul/i, -15.845, -47.9],
+  [/lago norte/i, -15.75, -47.85], [/taguatinga/i, -15.83, -48.05],
+  [/Ceil[aâ]ndia/i, -15.81, -48.15], [/samambaia/i, -15.87, -48.05],
+  [/guas claras|ag[uú]as claras/i, -15.835, -47.94], [/guar[aá]/i, -15.83, -47.95],
+  [/parano[aá]/i, -15.73, -47.93], [/gama\b/i, -16.0, -48.27],
+  [/santa maria/i, -16.0, -48.0], [/sobradinho/i, -15.62, -47.75],
+  [/planaltina/i, -15.62, -47.65], [/brazl[aâ]ndia/i, -15.68, -48.15],
+  [/recanto/i, -18.36, -47.98], [/riacho fundo/i, -15.85, -48.0],
+  [/park ?way/i, -15.8, -47.9], [/setor [a-z]/i, -15.8, -47.88],
+  [/bras[ií]lia/i, -15.79, -47.88],
+];
+function dfAreaFallback(text) {
+  for (const [re, lat, lng] of AREA_COORDS) if (re.test(text)) return { lat, lng };
+  return null;
+}
 const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|park ?way)\w*\b|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
 
 async function geocodeQuery(q) {
@@ -131,6 +152,9 @@ async function geocodeAddress(loc, locality) {
     result = await geocodeQuery(q);
     if (result) break;
   }
+  // geocoders fora do ar/rate-limit → centroide da região do DF.
+  // Melhor um marcador ~2km do venue que evento nenhum no mapa.
+  if (!result) result = dfAreaFallback(`${raw} ${locality || ''}`);
   geoCache.set(key, result);
   return result;
 }
