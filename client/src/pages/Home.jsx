@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker } from 'react-leaflet';
+import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker, Tooltip } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
 import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
@@ -456,9 +456,11 @@ export default function Home() {
   // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
   // e aparece com cadeado 🔒.
   const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
+  const STATUS_RANK = { LIVE: 0, COOLING: 1, CANDIDATE: 2 };
   const sortedParties = pos
-    ? [...parties].sort((a, b) => partyDist(a) - partyDist(b))
-    : parties;
+    ? [...parties].sort((a, b) =>
+        (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) || partyDist(a) - partyDist(b))
+    : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
   const openParty = (p) => {
     if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
     navigate('/festa/' + p.id);
@@ -576,6 +578,9 @@ export default function Home() {
                   pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
                 <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
                   pathOptions={{ color: '#fff', fillColor: tc, fillOpacity: .95, weight: 3 }}>
+                  {p.status === 'LIVE' && p.people > 0 && (
+                    <Tooltip direction="top" offset={[0, -8]}>{p.people} no rolê</Tooltip>
+                  )}
                   <Popup>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
@@ -627,6 +632,7 @@ export default function Home() {
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
           [...new Set(events.map(e => e.source || 'rolebom'))].forEach(src =>
             items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: src === 'sympla' ? '🎟 Evento' : '🎫 Evento' }));
+          if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
           if (!items.length) return null;
           return (
             <div className="map-legend">
@@ -648,7 +654,7 @@ export default function Home() {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (
             <button key={p.id} className={`chat-row${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
-              <span className="chat-avatar" style={{ background: st.color }}>{p.is_private ? '🔒' : st.emoji}</span>
+              <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : st.emoji}</span>
               <span className="chat-main">
                 <span className="chat-top">
                   <b>{!p.is_private && typeInfo(p.party_type).icon} {p.name}</b>
