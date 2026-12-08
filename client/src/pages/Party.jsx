@@ -556,6 +556,10 @@ export default function Party() {
 
   // ---------- WebRTC mesh: viewers oferecem, transmissor responde ----------
   function rtcEmit(payload) {
+    // garante que o server conhece o user antes do offer/answer — cobre o
+    // caso do token (anon) ter sido criado depois do socket conectar
+    const t = getToken();
+    if (t) socketRef.current?.emit('auth', { token: t });
     socketRef.current?.emit('live:rtc', { party_id: id, ...payload });
   }
   function preferH264(transceiver) {
@@ -1438,7 +1442,13 @@ export default function Party() {
   useEffect(() => {
     const socket = io({ auth: { token: getToken() } });
     socketRef.current = socket;
-    const joinRoom = () => { socket.emit('join', id); loadParty(pos?.lat, pos?.lng); pollMessages(); };
+    const joinRoom = () => {
+      const t = getToken();
+      if (t) socket.emit('auth', { token: t }); // re-auth tardio (token anon pode chegar depois do connect)
+      socket.emit('join', id);
+      loadParty(pos?.lat, pos?.lng);
+      pollMessages();
+    };
     socket.on('connect', joinRoom);
     joinRoom();
     socket.on('message', msg => {

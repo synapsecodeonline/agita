@@ -2463,6 +2463,22 @@ io.on('connection', async (socket) => {
   const user = await sessions.user(token);
   if (user) socket.data.user = user;
 
+  // re-auth tardio: o client emite 'auth' quando o token (ex: anon recém-
+  // criado) chega DEPOIS do socket conectar. Guarda o token e resolve o
+  // user lazy no primeiro uso — sem isso socket.data.user ficava null pra
+  // sempre e o relay da live (WebRTC) descartava tudo silenciosamente
+  socket.on('auth', ({ token: t } = {}) => {
+    socket.data.pendingToken = t || null;
+    if (!t) socket.data.user = null;
+  });
+  const resolveUser = async () => {
+    if (socket.data.user) return socket.data.user;
+    if (socket.data.pendingToken) {
+      socket.data.user = await sessions.user(socket.data.pendingToken).catch(() => null);
+    }
+    return socket.data.user;
+  };
+
   socket.on('join', async partyId => {
     socket.join('party:' + partyId);
     // se tem live rolando, manda o estado + último frame pra quem acabou de entrar/reconectar
@@ -2472,7 +2488,7 @@ io.on('connection', async (socket) => {
       if (p.live_frame) socket.emit('party:live_frame', { party_id: partyId, data: p.live_frame });
     }
     // entrega avisos de proximidade que dispararam antes deste socket entrar na sala
-    const uid = socket.data.user?.id;
+    const uid = (await resolveUser())?.id;
     if (uid) {
       const pend = nearPending.get(uid);
       if (pend?.length) {
@@ -2485,27 +2501,30 @@ io.on('connection', async (socket) => {
   });
   socket.on('leave', (partyId) => socket.leave('party:' + partyId));
 
-  socket.on('typing', (partyId) => {
-    if (!socket.data.user || !partyId) return;
+  socket.on('typing', async (partyId) => {
+    const u = await resolveUser();
+    if (!u || !partyId) return;
     socket.to('party:' + partyId).emit('typing', {
-      name: socket.data.user.display_name,
-      is_anon: socket.data.user.is_anon
+      name: u.display_name,
+      is_anon: u.is_anon
     });
   });
 
   // relay de sinalização WebRTC da live (offer/answer/ice entre transmissor e viewers)
-  socket.on('live:rtc', ({ party_id, to, ...data }) => {
-    if (!socket.data.user || !party_id || !to) return;
+  socket.on('live:rtc', async ({ party_id, to, ...data }) => {
+    const u = await resolveUser();
+    if (!u || !party_id || !to) return;
     socket.to('party:' + party_id).emit('live:rtc', {
-      party_id, to, from: socket.data.user.id, ...data
+      party_id, to, from: u.id, ...data
     });
   });
 
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa
   socket.on('heartbeat', async ({ party_id, lat, lng, acc, install_id }) => {
-    if (!socket.data.user || !party_id) return;
+    const hbUser = await resolveUser();
+    if (!hbUser || !party_id) return;
     // usuário pode ter sido mesclado/apagado depois do connect — ignora
-    if (!(await db.prepare('SELECT 1 FROM users WHERE id=?').get(socket.data.user.id))) {
+    if (!(await db.prepare('SELECT 1 FROM users WHERE id=?').get(hbUser.id))) {
       socket.data.user = null;
       return;
     }
