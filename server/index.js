@@ -839,19 +839,16 @@ async function postSystem(party_id, user_id, body) {
 // BigDataCloud (grátis, sem chave).
 function pickPlaceParts(a, poiName) {
   const road = a.road || a.pedestrian || a.footway || a.path;
-  // até DOIS níveis de área: bairro + submunicípio/cidade — é o que
-  // diferencia "Asa Sul" de "Asa Norte" no nome do rolê
-  const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village;
-  const area2 = a.suburb || a.quarter || a.city_district || a.town || a.city || a.county;
   const parts = [];
   const push = (v) => { if (v && !parts.includes(v)) parts.push(v); };
-  // nome do estabelecimento/lugar (POI) é o mais preciso que existe
+  // TODOS os níveis disponíveis, do mais específico pro mais geral:
+  // POI → número → rua → bairro → submunicípio → cidade → UF
   push(poiName);
   push(a.house_number);
   push(road);
-  push(hood);
-  if (area2 && area2 !== hood && area2 !== road) push(area2);
-  if (!parts.length) push(a.city || a.town || a.village || a.county || a.state);
+  for (const k of ['neighbourhood', 'suburb', 'quarter', 'city_district', 'village', 'town', 'city', 'county', 'state'])
+    push(a[k]);
+  if (!parts.length) push(a.state);
   return parts;
 }
 
@@ -896,7 +893,7 @@ async function nearbyPlaceName(lat, lng) {
     if (r.ok) {
       const feat = (await r.json())?.features?.[0]?.properties || {};
       const parts = [feat.name && feat.name !== feat.street ? feat.name : null,
-        feat.housenumber, feat.street, feat.district, feat.city]
+        feat.housenumber, feat.street, feat.district, feat.city, feat.state]
         .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
       if (parts.length) return remember(parts.join(', '));
     }
@@ -915,7 +912,7 @@ async function nearbyPlaceName(lat, lng) {
     const hood = (j.localityInfo?.informative || [])
       .map(x => x.name)
       .find(n => n && n !== j.locality && n !== city && n !== j.countryName);
-    const parts = [hood, j.locality, city, j.principalSubdivision]
+    const parts = [hood, j.locality, city, j.postcode, j.principalSubdivision]
       .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
     if (parts.length) return remember(parts.join(', '));
   } catch (e) { console.error('geocode bigdatacloud:', e.message); }
@@ -1019,7 +1016,14 @@ app.post('/api/checkin', auth, async (req, res) => {
       // nome fixo: "Rolê agora — <endereço/lugar>". `name` só é usado se o
       // client mandar um (ex.: festa privada nomeada à mão); ambos passam
       // pelo filtro de termos duvidosos — sujo cai pro automático.
-      const safePlace = place ? cleanPartyName(place, 80) : null;
+      // endereço completo pode passar de 80 chars — limpa sem limite e
+      // depois corta no último ", " antes de ~90 (nunca no meio do bairro)
+      let safePlace = place ? cleanPartyName(place, 300) : null;
+      if (safePlace && safePlace.length > 90) {
+        const cut = safePlace.slice(0, 90);
+        const i = cut.lastIndexOf(',');
+        safePlace = (i > 20 ? cut.slice(0, i) : cut).replace(/[,\s]+$/, '').trim();
+      }
       // sem lugar → Gemini inventa um sufixo de clima ("noite de grave");
       // se falhar, fica só "Rolê agora"
       const suffix = safePlace ? null : await aiPartySuffix();
