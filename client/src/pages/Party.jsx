@@ -419,6 +419,10 @@ export default function Party() {
       const v = document.createElement('video');
       v.srcObject = stream; v.muted = true; v.playsInline = true;
       v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
+      // iOS Safari não decodifica frames de <video> fora do DOM — sem isso
+      // videoWidth fica 0 e a live não gera nenhum frame JPEG de fallback
+      v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+      document.body.appendChild(v);
       videoRef.current = v;
       await v.play();
       const res = await api('/parties/' + id + '/live/start', { method: 'POST', body: JSON.stringify(geoFields()) });
@@ -441,8 +445,10 @@ export default function Party() {
       canvas.width = 360; canvas.height = 640;
       const ctx = canvas.getContext('2d');
       let jpegTick = 0;
+      let frameBusy = false; // iOS: POST de ~100KB pode demorar >500ms — sem a
+      // trava as requests empilhavam, o server respondia 429 e frames se perdiam
       liveTimer.current = setInterval(() => {
-        if (!v.videoWidth) return;
+        if (frameBusy || !v.videoWidth) return;
         // com WebRTC conectado, JPEG vira fallback p/ quem chegar depois —
         // 1 frame a cada ~2s basta e alivia a CPU do transmissor
         if (rtcPeers.current.size > 0 && ++jpegTick % 4 !== 0) return;
@@ -451,10 +457,11 @@ export default function Party() {
         const scale = Math.max(canvas.width / vw, canvas.height / vh);
         const sw = canvas.width / scale, sh = canvas.height / scale;
         ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+        frameBusy = true;
         api('/parties/' + id + '/live/frame', {
           method: 'POST',
           body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => { frameBusy = false; });
       }, 500);
     } catch (e) {
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
@@ -469,6 +476,8 @@ export default function Party() {
     rtcPeers.current.clear();
     liveStream.current?.getTracks().forEach(t => t.stop());
     liveStream.current = null;
+    videoRef.current?.remove();
+    videoRef.current = null;
     liveServiceStop();
   }
   // troca frontal/traseira: abre a outra câmera e faz swap da track de vídeo

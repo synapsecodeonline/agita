@@ -1,7 +1,6 @@
 import db from './db.js';
 import { nightWeight } from './utils.js';
 
-const MIN_USERS_LIVE = +(process.env.MIN_USERS_LIVE || 4);      // massa crítica
 const ACTIVITY_WINDOW_MIN = +(process.env.ACTIVITY_WINDOW_MIN || 45); // sinal precisa sustentar isso
 const COOLING_MIN = +(process.env.COOLING_MIN || 45);            // sem sinal por isso -> esfriando
 const ENDED_MIN = +(process.env.ENDED_MIN || 120);               // esfriando por isso -> encerrada
@@ -107,11 +106,11 @@ export async function tick(io) {
       : Infinity;
 
     if (p.status === 'CANDIDATE' || p.status === 'COOLING') {
-      // promoção instantânea: basta 1 pessoa com presença — as regras de
-      // massa crítica (MIN_USERS_LIVE), idade mínima (MIN_AGE_MIN) e peso
-      // do horário foram removidas a pedido (fase de testes do app)
+      // promoção: 1 pessoa com presença basta, mas o rolê precisa ter
+      // MIN_AGE_MIN de vida — sem isso virava AO VIVO no primeiro tick
+      // e o chat já abria mostrando "role aconteceu"
       const effectiveUsers = Math.max(0, activeUsers - (p.flag_count || 0));
-      if (effectiveUsers >= 1) {
+      if (effectiveUsers >= 1 && ageMin >= MIN_AGE_MIN) {
         await q.promote.run(Math.min(100, Math.round(activeUsers * 20 * weight)), p.id);
         transitions.push({ party: p, from: p.status, to: 'LIVE', people: activeUsers });
         p.status = 'LIVE';
