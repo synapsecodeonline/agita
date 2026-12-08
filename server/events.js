@@ -467,7 +467,9 @@ export async function collectEvents() {
     lastCatalogRun = Date.now();
     await refreshCatalog();
   }
-  const all = [...symplaRows, ...rolebomRows, ...await catalogToday()];
+  // ordem de precedência no dedupe: Sympla > catálogo (Ingresse/
+  // Bilheteria — coords exatas) > Rolebom (geocodificado, menos preciso)
+  const all = [...symplaRows, ...await catalogToday(), ...rolebomRows];
   // dedupe por nome normalizado + data — Rolebom agrega Sympla, o mesmo
   // evento aparece nas duas fontes; Sympla (1º) tem precedência
   const seen = new Set();
