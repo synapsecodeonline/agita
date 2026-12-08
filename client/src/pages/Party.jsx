@@ -180,6 +180,10 @@ function chime() {
 const RTC_CFG = {
   iceServers: [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    // TURN próprio (Metered free) — NAT simétrico de operadora quase sempre
+    // precisa de TURN; o openrelay público é congestionado e caía muito
+    { urls: ['turn:global.turn.metered.ca:80', 'turn:global.turn.metered.ca:443', 'turns:global.turn.metered.ca:443'],
+      username: '2d1316fbc12e54fd110d6c6b', credential: 'qQLEjA6+AGh059Xk' },
     { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
     { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
     { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
