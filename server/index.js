@@ -2513,10 +2513,19 @@ io.on('connection', async (socket) => {
   // relay de sinalização WebRTC da live (offer/answer/ice entre transmissor e viewers)
   socket.on('live:rtc', async ({ party_id, to, ...data }) => {
     const u = await resolveUser();
-    if (!u || !party_id || !to) return;
+    if (!u || !party_id || !to) {
+      if (!u) console.log('[rtc] drop sem user', { party_id, to, type: data.type });
+      return;
+    }
+    if (data.type !== 'ice') console.log('[rtc]', data.type, 'party', party_id, 'from', u.id, '→ to', to);
     socket.to('party:' + party_id).emit('live:rtc', {
       party_id, to, from: u.id, ...data
     });
+  });
+
+  // diagnóstico do client (estado ICE, tracks, erros) — só log, sem relay
+  socket.on('live:rtc_diag', (d) => {
+    console.log('[rtc-diag]', socket.data.user?.id || '?', JSON.stringify(d).slice(0, 300));
   });
 
   // heartbeat: mantém last_seen fresco enquanto app aberto numa festa

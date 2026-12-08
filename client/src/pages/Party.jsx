@@ -2247,7 +2247,7 @@ export default function Party() {
           <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
             <span className="live-dot" /> AO VIVO
             <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle">{rtcStream ? '⚡' : rtcState === 'failed' ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
+            <span className="live-toggle">{rtcStream ? '⚡' : rtcState.startsWith('failed') ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
             {rtcStream && (
               <span className="pin-x" onClick={e => {
                 e.stopPropagation();
