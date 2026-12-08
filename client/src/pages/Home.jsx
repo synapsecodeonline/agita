@@ -89,7 +89,7 @@ function FitAll({ parties, events, pos, booted, gpsDone }) {
     // disparar flyToBounds toda hora; só recentraliza se mudar de área
     if (pos) pts.push(pos.map(c => Math.round(c * 100) / 100));
     if (!pts.length) return;
-    if (pts.length === 1) { map.flyTo(pts[0], 12, { duration: 0.9 }); return; }
+    if (pts.length === 1) { map.flyTo(pts[0], 10, { duration: 0.9 }); return; }
     const key = pts.map(p => p.join(',')).sort().join('|');
     if (key === lastKey.current) return;
     lastKey.current = key;
@@ -532,7 +532,7 @@ export default function Home() {
       </div>
 
       <div className="map-wrap">
-        <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 11 : 4} className="map"
+        <MapContainer center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={false} scrollWheelZoom={false} touchZoom={false} doubleClickZoom={false} boxZoom={false}
           attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
