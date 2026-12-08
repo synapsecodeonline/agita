@@ -2236,6 +2236,20 @@ app.post('/api/admin/premium', async (req, res) => {
   res.json({ ok: true, user_id: user.id, is_premium: premium ? 1 : 0 });
 });
 
+// ---------- TEMP: reset de teste (remover depois do uso) ----------
+app.post('/api/admin/reset-test', async (req, res) => {
+  const token = String(req.headers['x-wipe-token'] || '');
+  const expected = String(process.env.WIPE_TOKEN || '');
+  const ok = expected.length > 0 && token.length === expected.length
+    && createHmac('sha256', 'cmp').update(token).digest().equals(createHmac('sha256', 'cmp').update(expected).digest());
+  if (!ok) return res.status(403).json({ error: 'token inválido' });
+  const tables = ['messages','checkins','rides','ride_calls','party_cmods','confirm_requests','confirmations','snapshots','party_access','parties'];
+  const deleted = {};
+  for (const t of tables) deleted[t] = (await db.prepare(`DELETE FROM ${t}`).run()).changes;
+  deleted.users_premium_reset = (await db.prepare('UPDATE users SET is_premium=0, stripe_customer_id=NULL, stripe_subscription_id=NULL').run()).changes;
+  res.json({ ok: true, deleted });
+});
+
 app.get('/api/archive', auth, async (req, res) => {
   if (!req.user.is_premium)
     return res.status(403).json({ error: 'O histórico de rolês é premium', premium: true });
