@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker } from 'react-leaflet';
+import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
 import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -581,12 +582,13 @@ export default function Home() {
           })}
           {framed && events.map(ev => {
             const ec = eventColor(ev);
+            const emoji = ev.source === 'sympla' ? '🎟' : '🎫';
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
-              <CircleMarker center={[ev.lat, ev.lng]} radius={11}
-                pathOptions={{ color: '#fff', fillColor: ec, fillOpacity: .95, weight: 3 }}>
+              <Marker position={[ev.lat, ev.lng]}
+                icon={divIcon({ className: 'ev-icon', html: `<span>${emoji}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] })}>
                 <Popup>
                   <b>🎫 {ev.name}</b><br />
                   📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
@@ -599,7 +601,7 @@ export default function Home() {
                     {ev.linked_party_id ? '⚡ Entrar no rolê' : '🎉 Criar rolê do evento'}
                   </button>
                 </Popup>
-              </CircleMarker>
+              </Marker>
             </React.Fragment>
             );
           })}

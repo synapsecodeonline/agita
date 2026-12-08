@@ -1320,3 +1320,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .ref-premium { color: var(--accent-2); font-size: .88rem; font-weight: 700; margin-bottom: 12px; }
 .ref-share { width: 100%; }
 .ref-hint { margin-top: 12px; font-size: .78rem; color: var(--muted); line-height: 1.5; }
+
+/* marcador de evento: emoji de ingresso flutuando sobre o mapa */
+.ev-icon {
+  background: transparent; border: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.ev-icon span {
+  font-size: 1.5rem; line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
+}
