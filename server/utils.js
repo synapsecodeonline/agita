@@ -157,6 +157,21 @@ export function partyName(type, isPrivate) {
   return pick(names);
 }
 
+// ---------- saneamento de nome de rolê ----------
+// bloqueia termos duvidosos em nomes auto-gerados (IA ou lugar do mapa)
+// ou digitados à mão — palavrão, drogas, conteúdo sexual, política
+const BAD_NAME_RE = /\b(merda|puta|putaria|puto|caralho|cacete|buceta|cu\b|viado|viadagem|bicha|arrombado|arrombada|fdp|corno|cuzão|maconha|maconheiro|coca[ií]na|coca\b|crack|ecstasy|balinha de melhoria|ketamina|lsd|porn[oô]|xvideos|orgia|suruba|gozo|gozar|bucetinha|piroca|rola\b|xota|pepeca|rabuda|bunda grande|novinha|novinho|loli|lolita|prefeitura|governo|lula|bolsonaro|petista|bolsonarista)\b/i;
+
+export function cleanPartyName(raw, maxLen = 60) {
+  if (typeof raw !== 'string') return null;
+  // normaliza: tira aspas/quebras, colapsa espaços, remove emojis soltos nas pontas
+  let n = raw.replace(/["'“”‘’`]/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  n = n.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]]+$/gu, '').trim();
+  if (!n || n.length < 3 || n.length > maxLen) return null;
+  if (BAD_NAME_RE.test(n)) return null;
+  return n;
+}
+
 // aliases aleatórios pra usuários anônimos — duas palavras da cena, tipo "Neon Rider"
 export const ANON_ADJ = [
   'Neon','Lunar','Elétrico','Sagrado','Brutal','Vapor','Digital','Analógico',
