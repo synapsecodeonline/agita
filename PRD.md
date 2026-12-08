@@ -275,6 +275,31 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   APK (`LiveForegroundService`/`LiveServicePlugin`, tipos camera|microphone),
   detecção de frame idêntico >12s no servidor, watchdogs de track e
   retomada de `<video>` no viewer, JPEG fallback cropado 360×640
+- **Live WebRTC estabilizada** (08/12/2026): TURN próprio Metered
+  (`global.turn.metered.ca`, credenciais embutidas no `RTC_CFG` do client,
+  override via env `RTC_ICE_SERVERS`→`/api/config`); H264 preferido
+  (Safari/iOS não codifica VP8); timeout de conexão 4s→12s (ICE+TURN em
+  4G leva mais); re-auth tardio de socket (`auth` event + `resolveUser`
+  lazy) — sem isso viewers anônimos caíam no JPEG pra sempre; `<video>`
+  de preview preso ao DOM (iOS não decodifica detachado); trava
+  `frameBusy` contra POSTs de frame sobrepostos
+
+## 9.3 Migração pra nuvem (07–08/12/2026)
+
+- [x] **Saiu do PC local**: Docker+ngrok desligados; produção 100% cloud
+- [x] **Render free** (Docker, `render.yaml`) → `https://agita.onrender.com`;
+  free dorme após 15min idle — cron-job.org pinga `/api/config` a cada ~10min
+- [x] **Turso free** (`agita` @ `aws-sa-east-1`): `@libsql/client` async
+  substituiu `better-sqlite3` (~230 call sites + `express-async-errors`);
+  `db.js` aceita `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` ou `file:` local
+- [x] **Reset de dados de teste**: `POST /api/admin/reset` com header
+  `x-wipe-token` (=env `WIPE_TOKEN`), body `{"scope":"all"|"chats"|"payments"}`
+- [x] **Motor de detecção**: promoção CANDIDATE→LIVE exige `MIN_AGE_MIN`
+  (20min default, env configurável) — antes bastava 1 check-in e o rolê
+  virava AO VIVO no primeiro tick
+- [x] **Pendências do usuário**: `PUBLIC_URL`, redirect URIs do Google
+  OAuth (`/api/auth/google/callback` + `/auth-popup-done`), webhook Stripe,
+  cron anti-sleep
 
 ## 9.1 Direção de design
 

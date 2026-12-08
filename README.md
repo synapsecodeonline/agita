@@ -7,7 +7,7 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 ## Stack
 
 - **Frontend**: React + Vite + Leaflet (mapa) — PWA instalável + **APK Android via Capacitor**
-- **Live de vídeo**: WebRTC P2P mesh (STUN/TURN), ~30fps com áudio, fallback JPEG **vertical 9:16** (stories); foreground service no APK mantém a câmera viva em background; detecção de frame congelado no servidor (frames idênticos >12s → live encerrada) + watchdogs de track/play no viewer
+- **Live de vídeo**: WebRTC P2P mesh (STUN + TURN Metered próprio), ~30fps com áudio, fallback JPEG **vertical 9:16** (stories); foreground service no APK mantém a câmera viva em background; detecção de frame congelado no servidor (frames idênticos >12s → live encerrada) + watchdogs de track/play no viewer
 - **Backend**: Node.js + Express + Socket.IO + SQLite (Turso/libsql — arquivo local em dev)
 - **IA**: Gemini (dado 🎲, enquetes)
 - **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
@@ -124,10 +124,10 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 1. Crie um projeto em https://console.cloud.google.com
 2. **APIs e serviços → Tela de permissão OAuth** → configure (externo, escopo email/profile)
 3. **Credenciais → Criar credenciais → ID do cliente OAuth** → tipo **App da Web**
-4. Em "Origens JavaScript autorizadas" adicione:
-   - http://localhost:3100
-   - http://192.168.15.3:3100 (seu IP local)
-   - o domínio final quando tiver HTTPS
+4. Em "URIs de redirecionamento autorizados" adicione:
+   - http://localhost:3100/api/auth/google/callback (dev local)
+   - https://agita.onrender.com/api/auth/google/callback (produção)
+   - https://agita.onrender.com/auth-popup-done
 5. Copie o **Client ID** pro `.env` como `GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com`
 6. `docker compose up -d` — o botão "Entrar com Google" aparece no modal de login
 
