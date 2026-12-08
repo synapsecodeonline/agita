@@ -151,6 +151,86 @@ function calendarSlugs(html) {
   return [...slugs];
 }
 
+// ---------- Sympla ----------
+// /eventos/brasilia-df é SSR: os carrosséis vêm embutidos no payload
+// RSC (self.__next_f.push) como JSON — inclui lat/lon exatos do local,
+// sem precisar geocodificar nem chamar API interna.
+function flightTexts(html) {
+  const out = [];
+  const re = /self\.__next_f\.push\(\[1,"((?:\\.|[^"\\])*)"\]\)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    try { out.push(JSON.parse('"' + m[1] + '"')); } catch { /* payload parcial */ }
+  }
+  return out.join('');
+}
+
+// fecha o bracket matching do array "data":[ ... ] dentro do flight text
+function matchBracket(s, start) {
+  let d = 0, inStr = false, esc = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (esc) { esc = false; continue; }
+    if (c === '\\') { esc = true; continue; }
+    if (c === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (c === '[') d++;
+    else if (c === ']') { d--; if (d === 0) return i; }
+  }
+  return -1;
+}
+
+function symplaEvents(html) {
+  const flight = flightTexts(html);
+  const events = [];
+  let idx = 0;
+  while ((idx = flight.indexOf('"data":[', idx)) >= 0) {
+    const start = flight.indexOf('[', idx);
+    const end = matchBracket(flight, start);
+    if (end < 0) { idx += 7; continue; }
+    try {
+      const arr = JSON.parse(flight.slice(start, end + 1));
+      if (Array.isArray(arr) && arr[0]?.start_date) events.push(...arr);
+    } catch { /* próximo */ }
+    idx = end + 1;
+  }
+  return events;
+}
+
+// sobrepõe o dia de hoje em America/Sao_Paulo?
+function overlapsTodaySP(startISO, endISO) {
+  const { y, m, d } = todaySP();
+  const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
+  const dayEnd = new Date(dayStart.getTime() + 86400e3);
+  const s = startISO ? new Date(startISO) : null;
+  const e = endISO ? new Date(endISO) : s;
+  return s && e && s < dayEnd && e > dayStart;
+}
+
+async function collectSympla() {
+  const html = await fetchText('https://www.sympla.com.br/eventos/brasilia-df', 15000);
+  const all = symplaEvents(html);
+  const rows = [];
+  for (const e of all) {
+    const loc = e.location || {};
+    if ((loc.state || '').toUpperCase() !== 'DF') continue;
+    if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
+    const text = `${e.name} ${e.organizer?.name || ''}`;
+    if (!ELECTRONIC_RE.test(text)) continue;
+    const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
+    if (!isFinite(lat) || !isFinite(lng)) continue;
+    rows.push({
+      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140),
+      start_at: e.start_date || null, end_at: e.end_date || null,
+      lat, lng, radius_m: eventRadius(e.name, ''),
+      url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
+      venue: (loc.name || loc.address || '').slice(0, 200)
+    });
+  }
+  console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} eletrônicos de hoje`);
+  return rows;
+}
+
 // ---------- coleta ----------
 export async function collectEvents() {
   const { y, m, d } = todaySP();
@@ -185,12 +265,20 @@ export async function collectEvents() {
     };
   });
 
-  const todays = rows.filter(Boolean);
-  // dedupe por nome normalizado + data (agregadores repetem evento com slugs diferentes)
+  // Sympla primeiro: coordenada exata do local (sem geocode) e cobre
+  // festinhas que o Rolebom não agrega. Falha nela não derruba o Rolebom.
+  let symplaRows = [];
+  try { symplaRows = await collectSympla(); }
+  catch (e) { console.error('events sympla:', e.message); }
+
+  const rolebomRows = rows.filter(Boolean).map(r => ({ ...r, id: r.slug }));
+  const all = [...symplaRows, ...rolebomRows];
+  // dedupe por nome normalizado + data — Rolebom agrega Sympla, o mesmo
+  // evento aparece nas duas fontes; Sympla (1º) tem precedência
   const seen = new Set();
-  const uniq = todays.filter(e => {
-    const key = `${e.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
-    if (seen.has(key)) return false;
+  const uniq = all.filter(e => {
+    const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
+    if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
   });
 
@@ -200,7 +288,7 @@ export async function collectEvents() {
     await db.prepare(`
       INSERT INTO scheduled_events (id, name, lat, lng, radius_m, starts_at, ends_at, url, venue)
       VALUES (?,?,?,?,?,?,?,?,?)
-    `).run(e.slug, e.name, e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
+    `).run(e.id, e.name, e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)
