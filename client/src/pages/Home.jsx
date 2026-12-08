@@ -602,7 +602,7 @@ export default function Home() {
           })}
           {framed && events.map(ev => {
             const ec = eventColor(ev);
-            const emoji = '🎫';
+            const emoji = ev.source === 'sympla' ? '🎫' : '🎟';
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
@@ -658,10 +658,10 @@ export default function Home() {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (
             <button key={p.id} className={`chat-row${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
-              <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : st.emoji}</span>
+              <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>
               <span className="chat-main">
                 <span className="chat-top">
-                  <b>{!p.is_private && typeInfo(p.party_type).icon} {p.name}</b>
+                  <b>{p.name}</b>
                   <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
                 </span>
                 <span className="chat-preview">
@@ -669,9 +669,7 @@ export default function Home() {
                 </span>
                 <span className="chat-meta">
                   <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-                  {p.status === 'LIVE' && p.live_since ? ` ${liveAge(p.live_since)}` : ''}
                   {' '}· {p.people || 0} no rolê
-                  {p.top_styles?.length ? ` · ${p.top_styles.slice(0, 2).join(' + ')}` : ''}
                   {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
                 </span>
               </span>
