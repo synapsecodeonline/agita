@@ -826,28 +826,49 @@ async function postSystem(party_id, user_id, body) {
   } catch (e) { console.error('postSystem:', e.message); }
 }
 
-// reverse geocode (OSM Nominatim, sem chave): lat/lng → lugar mais ESPECÍFICO
-// rua + bairro primeiro (zoom=18 pega nível de via); cai pra bairro/cidade se não houver rua
+// reverse-geocode do check-in → "Rua X, Bairro". OSM/Nominatim primeiro
+// (rua+bairro em zoom=18; se vier vazio, zoom=14 pega distrito/cidade);
+// se o Nominatim falhar (rate-limit do IP do Render é comum), cai pro
+// BigDataCloud (grátis, sem chave).
+function pickPlaceParts(a) {
+  const road = a.road || a.pedestrian || a.footway || a.path;
+  const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
+  const parts = [];
+  if (a.house_number) parts.push(a.house_number);
+  if (road && !parts.includes(road)) parts.push(road);
+  if (hood && hood !== road && !parts.includes(hood)) parts.push(hood);
+  if (!parts.length) {
+    const fallback = a.city || a.town || a.village || a.county || a.state;
+    if (fallback) parts.push(fallback);
+  }
+  return parts;
+}
+
 async function nearbyPlaceName(lat, lng) {
+  for (const zoom of [18, 14]) {
+    try {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=${zoom}&accept-language=pt-BR`,
+        { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
+      );
+      if (!r.ok) { console.error('geocode nominatim HTTP', r.status); break; }
+      const parts = pickPlaceParts((await r.json())?.address || {});
+      if (parts.length) return parts.join(', ');
+    } catch (e) { console.error('geocode nominatim:', e.message); break; }
+  }
+  // fallback: BigDataCloud reverse-geocode-client (gratuito, sem API key)
   try {
     const r = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=pt-BR`,
-      { headers: { 'User-Agent': 'agita-app/1.0 (festa detector)' }, signal: AbortSignal.timeout(4000) }
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
+      { signal: AbortSignal.timeout(4000) }
     );
-    const a = (await r.json())?.address || {};
-    // monta o nome com o máximo de especificidade disponível, sem repetir partes
-    const road = a.road || a.pedestrian || a.footway || a.path;
-    const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
-    const parts = [];
-    if (a.house_number) parts.push(a.house_number);
-    if (road && !parts.includes(road)) parts.push(road);
-    if (hood && hood !== road && !parts.includes(hood)) parts.push(hood);
-    if (!parts.length) {
-      const fallback = a.city || a.town || a.village || a.county || a.state;
-      if (fallback) parts.push(fallback);
-    }
+    const j = await r.json();
+    // "city" do BDC às vezes é meta-nome tipo "Região Geográfica Imediata..." — pula
+    const city = j.city && !/região geográfica/i.test(j.city) ? j.city : null;
+    const parts = [j.locality, city, j.principalSubdivision]
+      .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
     return parts.length ? parts.join(', ') : null;
-  } catch { return null; }
+  } catch (e) { console.error('geocode bigdatacloud:', e.message); return null; }
 }
 
 // sufixo criativo pro nome do rolê quando o reverse-geocode não acha lugar.
@@ -938,6 +959,7 @@ app.post('/api/checkin', auth, async (req, res) => {
       // nome vem do app: "Tipo do Rolê — Próximo ao <lugar do mapa>".
       // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
       const place = await nearbyPlaceName(lat, lng);
+      console.log(`checkin novo rolê @ ${lat},${lng} → lugar: ${place || 'NENHUM'}`);
       // nome fixo: "Rolê agora — <endereço/lugar>". `name` só é usado se o
       // client mandar um (ex.: festa privada nomeada à mão); ambos passam
       // pelo filtro de termos duvidosos — sujo cai pro automático.
