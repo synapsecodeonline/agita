@@ -88,9 +88,9 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
     ];
-    // pos arredondado (~1km) — GPS atualiza a cada segundo e não pode
-    // disparar flyToBounds toda hora; só recentraliza se mudar de área
-    if (pos) pts.push(pos.map(c => Math.round(c * 100) / 100));
+    // pos arredondado (~11km) — GPS refina a posição várias vezes na
+    // abertura e não pode disparar flyToBounds toda hora
+    if (pos) pts.push(pos.map(c => Math.round(c * 10) / 10));
     if (!pts.length) { readyRef.current?.(); return; }
     // moveend + timeout de segurança: se a câmera já estiver no lugar
     // o evento pode não disparar e o preload ficaria preso
@@ -257,10 +257,11 @@ export default function Home() {
     const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => setBooted(true));
   };
-  // posKey: GPS atualiza ~1x/seg — sem arredondar, cada tick refazia o
-  // fetch e o bounding box do servidor mudava, fazendo rolê da borda
-  // piscar pra dentro/fora do raio de 150km
-  const posKey = pos ? pos.map(c => Math.round(c * 100) / 100).join(',') : '';
+  // posKey: GPS refina a posição 2-3x na abertura (cache → fix → alta
+  // precisão) e cada mudança disparava load()+refetch+refly da câmera.
+  // Arredonda pra ~11km: só refaz quando o usuário anda de verdade —
+  // com raio de 150km, 11km de defasagem não muda nada.
+  const posKey = pos ? pos.map(c => Math.round(c * 10) / 10).join(',') : '';
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
   // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
   // chamar aqui no mount disparava o pedido de notificação JUNTO com o de
