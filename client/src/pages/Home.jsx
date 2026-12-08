@@ -60,21 +60,24 @@ function lastMsgPreview(m) {
   return prefix + (body.length > 60 ? body.slice(0, 60) + '…' : body);
 }
 
-// enquadra todas as festas no mapa; sem festas, centraliza na posição do usuário
-function FitAll({ parties, pos }) {
+// enquadra rolês E eventos no mapa; sem nada, centraliza na posição do usuário
+function FitAll({ parties, events, pos }) {
   const map = useMap();
   const lastKey = useRef('');
   useEffect(() => {
-    if (!parties.length) {
-      if (pos) map.setView(pos, 15);
+    const pts = [
+      ...parties.map(p => [p.lat, p.lng]),
+      ...(events || []).map(e => [e.lat, e.lng]),
+    ];
+    if (!pts.length) {
+      if (pos) map.setView(pos, 13);
       return;
     }
-    const pts = parties.map(p => [p.lat, p.lng]);
     const key = pts.map(p => p.join(',')).sort().join('|');
     if (key === lastKey.current) return;
     lastKey.current = key;
     map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
-  }, [parties, pos]);
+  }, [parties, events, pos]);
   return null;
 }
 
@@ -551,7 +554,7 @@ export default function Home() {
               </CircleMarker>
             </React.Fragment>
           ))}
-          <FitAll parties={parties} pos={pos} />
+          <FitAll parties={parties} events={events} pos={pos} />
         </MapContainer>
       </div>
 
