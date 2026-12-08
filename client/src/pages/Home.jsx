@@ -72,11 +72,11 @@ function smartMaxZoom(n) {
   return 9;
 }
 
-function FitAll({ parties, events, pos, booted }) {
+function FitAll({ parties, events, pos, booted, gpsDone }) {
   const map = useMap();
   const lastKey = useRef('');
   useEffect(() => {
-    if (!booted) return; // espera a 1ª carga — não enquadra só com o GPS
+    if (!booted || !gpsDone) return; // espera dados + GPS resolver
     const pts = [
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
@@ -94,7 +94,7 @@ function FitAll({ parties, events, pos, booted }) {
       maxZoom: smartMaxZoom(pts.length - (pos ? 1 : 0)),
       duration: 0.9,
     });
-  }, [parties, events, pos, booted]);
+  }, [parties, events, pos, booted, gpsDone]);
   return null;
 }
 
@@ -542,12 +542,17 @@ export default function Home() {
                 <Circle center={[p.lat, p.lng]} radius={p.radius_m || 300}
                   pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
                 <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
-                  pathOptions={{ color: '#fff', fillColor: tc, fillOpacity: .95, weight: 3 }}
-                  eventHandlers={{ click: () => openParty(p) }}>
+                  pathOptions={{ color: '#fff', fillColor: tc, fillOpacity: .95, weight: 3 }}>
                   <Popup>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
-                    {partyLabel(p, st)} · {p.people || 0} no rolê
+                    {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
+                    {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
+                    <br />
+                    <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
+                      onClick={() => openParty(p)}>
+                      ⚡ Entrar no rolê
+                    </button>
                   </Popup>
                 </CircleMarker>
               </React.Fragment>
@@ -574,7 +579,7 @@ export default function Home() {
               </CircleMarker>
             </React.Fragment>
           ))}
-          <FitAll parties={parties} events={events} pos={pos} booted={booted} />
+          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr} />
         </MapContainer>
       </div>
 
