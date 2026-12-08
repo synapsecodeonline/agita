@@ -1330,3 +1330,19 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   font-size: 1.5rem; line-height: 1;
   filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
 }
+
+
+/* marcador de rolê: emoji puro do tipo, sem texto */
+.party-icon {
+  background: transparent; border: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.party-icon span {
+  font-size: 1.7rem; line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.55));
+}
+.party-icon.live span { animation: partyPulse 1.6s ease-in-out infinite; }
+@keyframes partyPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}

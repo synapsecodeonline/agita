@@ -576,8 +576,12 @@ export default function Home() {
               <React.Fragment key={p.id}>
                 <Circle center={[p.lat, p.lng]} radius={p.radius_m || 300}
                   pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
-                <CircleMarker center={[p.lat, p.lng]} radius={p.status === 'LIVE' ? 14 : 10}
-                  pathOptions={{ color: '#fff', fillColor: tc, fillOpacity: .95, weight: 3 }}>
+                <Marker position={[p.lat, p.lng]}
+                  icon={divIcon({
+                    className: `party-icon${p.status === 'LIVE' ? ' live' : ''}`,
+                    html: `<span>${p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>`,
+                    iconSize: [34, 34], iconAnchor: [17, 17],
+                  })}>
                   {p.status === 'LIVE' && p.people > 0 && (
                     <Tooltip direction="top" offset={[0, -8]}>{p.people} no rolê</Tooltip>
                   )}
@@ -592,7 +596,7 @@ export default function Home() {
                       ⚡ Entrar no rolê
                     </button>
                   </Popup>
-                </CircleMarker>
+                </Marker>
               </React.Fragment>
             );
           })}

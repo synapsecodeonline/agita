@@ -1121,10 +1121,11 @@ app.get('/api/parties', auth, async (req, res) => {
       FROM parties p
       WHERE p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?
         AND p.status NOT IN ('ENDED','ARCHIVED')
-        AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
+        AND ((p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
+          OR EXISTS (SELECT 1 FROM checkins c2 WHERE c2.party_id = p.id AND c2.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
       LIMIT 50
-    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id))
+    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id, req.user.id))
       .map(partyWithLastMsg);
   } else {
     parties = (await db.prepare(`
