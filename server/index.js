@@ -839,21 +839,37 @@ async function postSystem(party_id, user_id, body) {
 // BigDataCloud (grátis, sem chave).
 function pickPlaceParts(a, poiName) {
   const road = a.road || a.pedestrian || a.footway || a.path;
-  const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village || a.town || a.city || a.county;
+  // até DOIS níveis de área: bairro + submunicípio/cidade — é o que
+  // diferencia "Asa Sul" de "Asa Norte" no nome do rolê
+  const hood = a.neighbourhood || a.suburb || a.quarter || a.city_district || a.village;
+  const area2 = a.suburb || a.quarter || a.city_district || a.town || a.city || a.county;
   const parts = [];
-  // nome do estabelecimento/lugar (POI) é o mais preciso que existe — ex.: a casa
-  if (poiName) parts.push(poiName);
-  if (a.house_number) parts.push(a.house_number);
-  if (road && !parts.includes(road)) parts.push(road);
-  if (hood && hood !== road && !parts.includes(hood)) parts.push(hood);
-  if (!parts.length) {
-    const fallback = a.city || a.town || a.village || a.county || a.state;
-    if (fallback) parts.push(fallback);
-  }
+  const push = (v) => { if (v && !parts.includes(v)) parts.push(v); };
+  // nome do estabelecimento/lugar (POI) é o mais preciso que existe
+  push(poiName);
+  push(a.house_number);
+  push(road);
+  push(hood);
+  if (area2 && area2 !== hood && area2 !== road) push(area2);
+  if (!parts.length) push(a.city || a.town || a.village || a.county || a.state);
   return parts;
 }
 
+// cache por ~110m de grade: vários check-ins no mesmo rolê não martelam
+// o Nominatim (rate-limit de IP de datacenter é o que mais derruba isso)
+const placeCache = new Map();
+const PLACE_CACHE_MAX = 2000;
+
 async function nearbyPlaceName(lat, lng) {
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  if (placeCache.has(key)) return placeCache.get(key);
+  const remember = (v) => {
+    if (placeCache.size >= PLACE_CACHE_MAX) placeCache.clear();
+    placeCache.set(key, v);
+    return v;
+  };
+
+  // 1) Nominatim/OSM — rua+bairro em zoom=18, distrito/cidade em zoom=14
   for (const zoom of [18, 14]) {
     try {
       const r = await fetch(
@@ -866,10 +882,27 @@ async function nearbyPlaceName(lat, lng) {
       // nome do POI só em zoom alto — em zoom=14 é nome de bairro/genérico demais
       const poi = zoom === 18 ? (j?.name || null) : null;
       const parts = pickPlaceParts(a, poi);
-      if (parts.length) return parts.join(', ');
+      if (parts.length) return remember(parts.join(', '));
     } catch (e) { console.error('geocode nominatim:', e.message); break; }
   }
-  // fallback: BigDataCloud reverse-geocode-client (gratuito, sem API key)
+
+  // 2) Photon (komoot) — também OSM, às vezes responde quando o Nominatim
+  //    está rate-limitado; retorna housenumber/street/district/city
+  try {
+    const r = await fetch(
+      `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`,
+      { headers: { 'User-Agent': 'agita-app/1.0' }, signal: AbortSignal.timeout(4000) }
+    );
+    if (r.ok) {
+      const feat = (await r.json())?.features?.[0]?.properties || {};
+      const parts = [feat.name && feat.name !== feat.street ? feat.name : null,
+        feat.housenumber, feat.street, feat.district, feat.city]
+        .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
+      if (parts.length) return remember(parts.join(', '));
+    }
+  } catch (e) { console.error('geocode photon:', e.message); }
+
+  // 3) BigDataCloud — inclui bairro via localityInfo.informative
   try {
     const r = await fetch(
       `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
@@ -878,10 +911,15 @@ async function nearbyPlaceName(lat, lng) {
     const j = await r.json();
     // "city" do BDC às vezes é meta-nome tipo "Região Geográfica Imediata..." — pula
     const city = j.city && !/região geográfica/i.test(j.city) ? j.city : null;
-    const parts = [j.locality, city, j.principalSubdivision]
+    // bairro/setor vem em localityInfo.informative (ex.: "Setor H Norte")
+    const hood = (j.localityInfo?.informative || [])
+      .map(x => x.name)
+      .find(n => n && n !== j.locality && n !== city && n !== j.countryName);
+    const parts = [hood, j.locality, city, j.principalSubdivision]
       .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
-    return parts.length ? parts.join(', ') : null;
-  } catch (e) { console.error('geocode bigdatacloud:', e.message); return null; }
+    if (parts.length) return remember(parts.join(', '));
+  } catch (e) { console.error('geocode bigdatacloud:', e.message); }
+  return remember(null);
 }
 
 // sufixo criativo pro nome do rolê quando o reverse-geocode não acha lugar.
