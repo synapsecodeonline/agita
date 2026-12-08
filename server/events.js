@@ -215,23 +215,23 @@ async function collectSympla() {
     const loc = e.location || {};
     if ((loc.state || '').toUpperCase() !== 'DF') continue;
     if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
-    const text = `${e.name} ${e.organizer?.name || ''}`;
-    // TODO temporário p/ teste: libera os 3 eventos de hoje no mapa
-    const FORCE_INCLUDE = /happy place|nosso man[eé]/i;
-    if (!FORCE_INCLUDE.test(e.name) && !ELECTRONIC_RE.test(text)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
     if (!isFinite(lat) || !isFinite(lng)) continue;
-    // a listagem não traz descrição — busca na página do evento (só pros
-    // poucos que passaram no filtro, 1 request cada)
-    let description = '';
+    // a listagem não traz descrição — busca a página do evento e filtra
+    // eletrônica em nome + descrição + organizador (bem mais preciso
+    // que só o título). Só eventos de hoje no DF passam por aqui.
+    let description = '', pageEv = null;
     try {
       const page = await fetchText(e.url || `https://www.sympla.com.br/evento/x/${e.id}`, 8000);
-      description = (extractEvent(page)?.description || '').slice(0, 500);
-    } catch { /* sem descrição */ }
+      pageEv = extractEvent(page);
+      description = (pageEv?.description || '').slice(0, 500);
+    } catch { /* sem página */ }
+    const text = `${e.name} ${description} ${e.organizer?.name || ''} ${pageEv?.performer ? JSON.stringify(pageEv.performer) : ''}`;
+    if (!ELECTRONIC_RE.test(text)) continue; // SÓ música eletrônica
     rows.push({
       id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
       start_at: e.start_date || null, end_at: e.end_date || null,
-      lat, lng, radius_m: eventRadius(e.name, ''),
+      lat, lng, radius_m: eventRadius(e.name, description),
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
       venue: (loc.name || loc.address || '').slice(0, 200)
     });
