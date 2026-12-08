@@ -134,7 +134,14 @@ export default function Home() {
   useEffect(() => {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
   }, []);
-  const typeInfo = (t) => partyTypes[t] || { label: 'Rolêzinho', icon: '🎉' };
+  const TYPE_FALLBACK = {
+    festinha: { label: 'Rolêzinho', icon: '🎉' },
+    after: { label: 'After / Madrugada', icon: '🌙' },
+    openair: { label: 'Open Air', icon: '🌳' },
+    rave: { label: 'Rave / Festival', icon: '🎆' },
+    estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
+  };
+  const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
 
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
@@ -240,7 +247,7 @@ export default function Home() {
     // com GPS → só rolês num raio de 120km; sem GPS ainda → espera
     // (GPS negado → geoErr → cai no fallback global)
     const gpsReady = !!pos || !!geoErr;
-    const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=120` : '';
+    const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=150` : '';
     const p1 = gpsReady
       ? api('/parties' + qs).then(r => {
           if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
@@ -250,7 +257,11 @@ export default function Home() {
     const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => setBooted(true));
   };
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos, geoErr]);
+  // posKey: GPS atualiza ~1x/seg — sem arredondar, cada tick refazia o
+  // fetch e o bounding box do servidor mudava, fazendo rolê da borda
+  // piscar pra dentro/fora do raio de 150km
+  const posKey = pos ? pos.map(c => Math.round(c * 100) / 100).join(',') : '';
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
   // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
   // chamar aqui no mount disparava o pedido de notificação JUNTO com o de
   // localização e o Android auto-negava um dos dois
