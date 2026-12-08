@@ -72,6 +72,8 @@ const geoCache = new Map();
 const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|park ?way)\w*\b|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
 
 async function geocodeQuery(q) {
+  // Nominatim primeiro (melhor em endereço BR); Photon/komoot como
+  // fallback — o Nominatim estrangula IP de datacenter depois de ~1 req/s
   try {
     const j = JSON.parse(await fetchText(
       `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=br&limit=1&accept-language=pt-BR`,
@@ -80,7 +82,14 @@ async function geocodeQuery(q) {
       const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
       if (isFinite(lat) && isFinite(lng)) return { lat, lng };
     }
-  } catch (e) { console.error('events geocode:', e.message); }
+  } catch (e) { console.error('events geocode nominatim:', e.message); }
+  try {
+    const j = JSON.parse(await fetchText(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=pt`,
+      6000));
+    const c = j?.features?.[0]?.geometry?.coordinates;
+    if (c) return { lat: c[1], lng: c[0] };
+  } catch (e) { console.error('events geocode photon:', e.message); }
   return null;
 }
 
