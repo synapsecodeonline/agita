@@ -2685,7 +2685,7 @@ server.listen(PORT, () => {
   console.log(`🎉 Agita rodando em http://localhost:${PORT}`);
   startEngine(io, (t) => {
     if (t.to === 'LIVE' && !t.party.is_private) {
-      sendPushToAll('🎧 O rolê acendeu!', `${t.party.name} — ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
+      sendPushToAll('🎧 Rolê agora!', `Dá uma olhada: ${t.party.name} — ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
     }
   });
 });

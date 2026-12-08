@@ -205,8 +205,8 @@ export default function Home() {
     socket.on('party:new', load);
     socket.on('party:live', ({ id, name, people }) => {
       // APK: notificação do sistema. Navegador: mensagem dentro do app.
-      if (isNative) nativeNotify('🎧 O rolê acendeu!', `${name} — ${people} pessoas no rolê`);
-      else setToast(`🎧 ${name} acendeu — ${people} pessoas no rolê`);
+      if (isNative) nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${name} — ${people} pessoas no rolê`);
+      else setToast(`🎧 ${name} tá rolando agora — ${people} pessoas`);
       load();
     });
     socket.on('party:state', load);
@@ -386,7 +386,7 @@ export default function Home() {
       if (!seenLive.current.has(p.id)) {
         seenLive.current.add(p.id);
         try { localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300))); } catch {}
-        nativeNotify('🎧 O rolê acendeu!', `${p.name} — toca pra entrar no rolê`);
+        nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${p.name} — toca pra entrar no rolê`);
       }
     });
   }
