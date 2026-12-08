@@ -602,7 +602,7 @@ export default function Home() {
           })}
           {framed && events.map(ev => {
             const ec = eventColor(ev);
-            const emoji = ev.source === 'sympla' ? '🎫' : '🎟';
+            const emoji = '🎫'; // todo evento externo usa o ticket laranja
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
