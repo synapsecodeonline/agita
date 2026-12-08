@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, partyName, cleanPartyName } from './utils.js';
+import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -850,40 +850,6 @@ async function nearbyPlaceName(lat, lng) {
   } catch { return null; }
 }
 
-// nome de rolê via IA: criativo e contextual (lugar + tipo + horário), com
-// trava de termos duvidosos. null → caller cai no esquema aleatório.
-async function aiPartyName(place, ptype, isPrivate) {
-  if (!process.env.GEMINI_API_KEY) return null;
-  const pt = partyType(ptype);
-  const periodo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', hour: 'numeric' }).format(new Date());
-  const sys = 'Você batiza rolês de música eletrônica no app Agita (Brasil, público 22-38). Gere UM nome curto, criativo e animado (máx 50 caracteres, sem aspas, sem emoji em excesso — no máx 1). Pode usar o bairro/lugar como inspiração quando soar natural, mas não precisa repetir o endereço. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas ou marcas. Tom: esperto, caloroso, de festa — tipo cartaz de evento independente. Responda APENAS o nome.';
-  const usr = `Tipo do rolê: "${pt.label}" (${pt.desc}). Lugar: ${place || 'não identificado'}. Momento: ${periodo}.${isPrivate ? ' É um rolê secreto (nome só visível pra quem entrou).' : ''}`;
-  // cadeia de modelos: o default pode estar sobrecarregado (503) — tenta o próximo
-  const models = (process.env.GEMINI_MODEL || 'gemini-3.6-flash,gemini-2.5-flash,gemini-flash-latest').split(',').map(s => s.trim()).filter(Boolean);
-  for (const model of models) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sys }] },
-          contents: [{ parts: [{ text: usr }] }],
-          generationConfig: { temperature: 1.2, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } }
-        }),
-        signal: AbortSignal.timeout(6000)
-      });
-      const j = await r.json();
-      const raw = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const clean = cleanPartyName(raw.split('\n')[0]);
-      if (clean) return clean;
-      if (j?.error) console.error(`ai-party-name [${model}]:`, j.error.message?.slice(0, 120));
-    } catch (e) {
-      console.error(`ai-party-name [${model}]:`, e.message);
-    }
-  }
-  return null;
-}
-
 // presença de verdade = check-in fresco (<45min) E posição conhecida dentro do raio.
 // coords: as que o client mandou na request; senão usa as gravadas no check-in
 // (heartbeat atualiza a cada 60s). Sem coordenada nenhuma → não dá pra provar
@@ -941,15 +907,11 @@ app.post('/api/checkin', auth, async (req, res) => {
       // nome vem do app: "Tipo do Rolê — Próximo ao <lugar do mapa>".
       // `name` só é usado se o client mandar um (ex.: festa privada nomeada à mão)
       const place = await nearbyPlaceName(lat, lng);
-      // nome inteligente via IA (lugar + tipo + momento); cai pro esquema
-      // "Tipo — Lugar" e depois pro aleatório se a IA falhar ou o nome
-      // vier com termo duvidoso (cleanPartyName já filtra)
+      // nome fixo: "Rolê agora — <endereço/lugar>". `name` só é usado se o
+      // client mandar um (ex.: festa privada nomeada à mão); ambos passam
+      // pelo filtro de termos duvidosos — sujo cai pro automático.
       const safePlace = place ? cleanPartyName(place, 80) : null;
-      const fallback = isPrivate
-        ? partyName(ptype, true)
-        : (safePlace ? `${partyType(ptype).label} — ${safePlace}` : partyName(ptype, false));
-      const autoName = (await aiPartyName(safePlace, ptype, isPrivate)) || fallback;
-      // nome digitado à mão também passa pelo filtro — termo duvidoso cai pro auto
+      const autoName = safePlace ? `Rolê agora — ${safePlace}` : 'Rolê agora';
       let partyName_ = cleanPartyName(name, 80) || autoName;
       // nome único entre festas ativas — colisão ganha sufixo romano
       const taken = new Set(
