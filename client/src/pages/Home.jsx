@@ -72,10 +72,11 @@ function smartMaxZoom(n) {
   return 9;
 }
 
-function FitAll({ parties, events, pos }) {
+function FitAll({ parties, events, pos, booted }) {
   const map = useMap();
   const lastKey = useRef('');
   useEffect(() => {
+    if (!booted) return; // espera a 1ª carga — não enquadra só com o GPS
     const pts = [
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
@@ -84,7 +85,7 @@ function FitAll({ parties, events, pos }) {
     // disparar flyToBounds toda hora; só recentraliza se mudar de área
     if (pos) pts.push(pos.map(c => Math.round(c * 100) / 100));
     if (!pts.length) return;
-    if (pts.length === 1) { map.flyTo(pts[0], 14, { duration: 0.9 }); return; }
+    if (pts.length === 1) { map.flyTo(pts[0], 12, { duration: 0.9 }); return; }
     const key = pts.map(p => p.join(',')).sort().join('|');
     if (key === lastKey.current) return;
     lastKey.current = key;
@@ -93,7 +94,7 @@ function FitAll({ parties, events, pos }) {
       maxZoom: smartMaxZoom(pts.length - (pos ? 1 : 0)),
       duration: 0.9,
     });
-  }, [parties, events, pos]);
+  }, [parties, events, pos, booted]);
   return null;
 }
 
@@ -216,14 +217,16 @@ export default function Home() {
     };
   }, [geoRetry]);
 
+  const [booted, setBooted] = useState(false);
   // socket + polling de festas
   const load = () => {
     // sem lat/lng → servidor devolve TODAS as festas ativas (mapa global)
-    api('/parties').then(r => {
+    const p1 = api('/parties').then(r => {
       if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
     });
     // eventos eletrônicos de hoje (Rolebom) — só marcadores no mapa
-    api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
+    const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
+    Promise.allSettled([p1, p2]).then(() => setBooted(true));
   };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [pos]);
   // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
@@ -525,7 +528,7 @@ export default function Home() {
       </div>
 
       <div className="map-wrap">
-        <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 15 : 4} className="map"
+        <MapContainer center={pos || [-15.83, -47.88]} zoom={pos ? 11 : 4} className="map"
           dragging={false} scrollWheelZoom={false} touchZoom={false} doubleClickZoom={false} boxZoom={false}
           attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -560,6 +563,7 @@ export default function Home() {
                   <b>🎫 {ev.name}</b><br />
                   📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
+                  {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
                   {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
                   <br />
                   <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
@@ -570,7 +574,7 @@ export default function Home() {
               </CircleMarker>
             </React.Fragment>
           ))}
-          <FitAll parties={parties} events={events} pos={pos} />
+          <FitAll parties={parties} events={events} pos={pos} booted={booted} />
         </MapContainer>
       </div>
 

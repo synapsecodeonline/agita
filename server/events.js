@@ -221,8 +221,15 @@ async function collectSympla() {
     if (!FORCE_INCLUDE.test(e.name) && !ELECTRONIC_RE.test(text)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
     if (!isFinite(lat) || !isFinite(lng)) continue;
+    // a listagem não traz descrição — busca na página do evento (só pros
+    // poucos que passaram no filtro, 1 request cada)
+    let description = '';
+    try {
+      const page = await fetchText(e.url || `https://www.sympla.com.br/evento/x/${e.id}`, 8000);
+      description = (extractEvent(page)?.description || '').slice(0, 500);
+    } catch { /* sem descrição */ }
     rows.push({
-      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140),
+      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description,
       start_at: e.start_date || null, end_at: e.end_date || null,
       lat, lng, radius_m: eventRadius(e.name, ''),
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
@@ -288,9 +295,9 @@ export async function collectEvents() {
   await db.prepare('DELETE FROM scheduled_events').run();
   for (const e of uniq) {
     await db.prepare(`
-      INSERT INTO scheduled_events (id, name, lat, lng, radius_m, starts_at, ends_at, url, venue)
-      VALUES (?,?,?,?,?,?,?,?,?)
-    `).run(e.id, e.name, e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
+      INSERT INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue)
+      VALUES (?,?,?,?,?,?,?,?,?,?)
+    `).run(e.id, e.name, e.description || '', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue);
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)
