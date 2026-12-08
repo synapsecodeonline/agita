@@ -17,6 +17,9 @@ const REFRESH_MS = 3600 * 1000; // revalida a cada 1h (pega eventos novos + vira
 // "festival"/"show"/"festa" sozinhos NÃO entram — são genéricos demais;
 // só conta quando junto de termo do gênero.
 const ELECTRONIC_RE = /\b(techno|house|psy[-\s]?trance|\bpsy\b|rave|open[-\s]?air|drum\s*(and|n'?n?)\s*bass|\bdnb\b|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave)\b/i;
+// TEMP de teste: mostra TODOS os eventos de hoje (qualquer gênero) no mapa.
+// Voltar pra false quando o usuário terminar os testes.
+const TEST_ALL_TODAY = true;
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
@@ -227,7 +230,7 @@ async function collectSympla() {
       description = (pageEv?.description || '').slice(0, 500);
     } catch { /* sem página */ }
     const text = `${e.name} ${description} ${e.organizer?.name || ''} ${pageEv?.performer ? JSON.stringify(pageEv.performer) : ''}`;
-    if (!ELECTRONIC_RE.test(text)) continue; // SÓ música eletrônica
+    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) continue; // SÓ música eletrônica
     rows.push({
       id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
       start_at: e.start_date || null, end_at: e.end_date || null,
@@ -259,7 +262,7 @@ export async function collectEvents() {
     const org = ev.organizer?.name || '';
     const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
     const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
-    if (!ELECTRONIC_RE.test(text)) return null; // só eletrônica
+    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) return null; // só eletrônica
     const { start, end } = eventDates(ev);
     if (!start && !end) return null;
     const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
