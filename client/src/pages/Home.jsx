@@ -593,7 +593,7 @@ export default function Home() {
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
           [...new Set(events.map(e => e.source || 'rolebom'))].forEach(src =>
-            items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: src === 'sympla' ? '🎫 Sympla' : '🎟 Rolebom' }));
+            items.push({ c: EVENT_COLORS[src] || '#f59e0b', label: src === 'sympla' ? '🎟 Evento' : '🎫 Evento' }));
           if (!items.length) return null;
           return (
             <div className="map-legend">
