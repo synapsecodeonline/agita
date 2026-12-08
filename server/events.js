@@ -216,7 +216,9 @@ async function collectSympla() {
     if ((loc.state || '').toUpperCase() !== 'DF') continue;
     if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
     const text = `${e.name} ${e.organizer?.name || ''}`;
-    if (!ELECTRONIC_RE.test(text)) continue;
+    // TODO temporário p/ teste: libera os 3 eventos de hoje no mapa
+    const FORCE_INCLUDE = /happy place|nosso man[eé]/i;
+    if (!FORCE_INCLUDE.test(e.name) && !ELECTRONIC_RE.test(text)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
     if (!isFinite(lat) || !isFinite(lng)) continue;
     rows.push({
