@@ -76,9 +76,11 @@ function smartMaxZoom(n) {
   return 9;
 }
 
-function FitAll({ parties, events, pos, booted, gpsDone }) {
+function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
   const map = useMap();
   const lastKey = useRef('');
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   useEffect(() => {
     if (!booted || !gpsDone) return; // espera dados + GPS resolver
     const pts = [
@@ -88,10 +90,19 @@ function FitAll({ parties, events, pos, booted, gpsDone }) {
     // pos arredondado (~1km) — GPS atualiza a cada segundo e não pode
     // disparar flyToBounds toda hora; só recentraliza se mudar de área
     if (pos) pts.push(pos.map(c => Math.round(c * 100) / 100));
-    if (!pts.length) return;
-    if (pts.length === 1) { map.flyTo(pts[0], 10, { duration: 0.9 }); return; }
+    if (!pts.length) { readyRef.current?.(); return; }
+    // moveend + timeout de segurança: se a câmera já estiver no lugar
+    // o evento pode não disparar e o preload ficaria preso
+    let finished = false;
+    const done = () => { if (finished) return; finished = true; readyRef.current?.(); };
+    map.once('moveend', done);
+    setTimeout(done, 2000);
+    if (pts.length === 1) {
+      map.flyTo(pts[0], 10, { duration: 0.9 });
+      return;
+    }
     const key = pts.map(p => p.join(',')).sort().join('|');
-    if (key === lastKey.current) return;
+    if (key === lastKey.current) { done(); return; }
     lastKey.current = key;
     map.flyToBounds(pts, {
       padding: [40, 40],
@@ -222,6 +233,7 @@ export default function Home() {
   }, [geoRetry]);
 
   const [booted, setBooted] = useState(false);
+  const [framed, setFramed] = useState(false);
   // socket + polling de festas
   const load = () => {
     // com GPS → só rolês num raio de 120km; sem GPS ainda → espera
@@ -543,7 +555,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {parties.map(p => {
+          {framed && parties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -567,7 +579,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {events.map(ev => {
+          {framed && events.map(ev => {
             const ec = eventColor(ev);
             return (
             <React.Fragment key={ev.id}>
@@ -591,12 +603,12 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr} />
+          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr} onReady={() => setFramed(true)} />
         </MapContainer>
-        {!(booted && (pos || geoErr)) && (
+        {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
-        {(() => {
+        {framed && (() => {
           const items = [];
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
