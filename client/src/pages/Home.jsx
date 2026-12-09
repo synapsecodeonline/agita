@@ -638,7 +638,7 @@ export default function Home() {
 
       <div className="map-wrap">
         <MapContainer center={[-15.83, -47.88]} zoom={10} className="map"
-          dragging={false} scrollWheelZoom={false} touchZoom={false} doubleClickZoom={false} boxZoom={false}
+          dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
           attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
