@@ -410,7 +410,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   border-left: 1px solid var(--border); border-radius: 0 !important; padding-left: 10px !important;
 }
 
-.chat { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+.chat { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(120% 60% at 50% 0%, rgba(124,58,237,.07), transparent 60%); }
 .chat-empty { text-align: center; margin-top: 48px; color: var(--muted); }
 .msg-system {
   align-self: center; background: var(--surface-2); color: var(--muted);
@@ -515,6 +515,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 4px 16px 16px 16px; padding: 10px 14px; max-width: 82%;
   align-self: flex-start;
+  box-shadow: 0 2px 8px rgba(0,0,0,.18);
 }
 .msg.me {
   align-self: flex-end; border-radius: 16px 4px 16px 16px;
@@ -544,7 +545,8 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .chat-input {
   display: flex; flex-direction: column; gap: 8px;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border); background: rgba(20,16,31,.9);
+  border-top: 1px solid var(--border); background: rgba(20,16,31,.92);
+  backdrop-filter: blur(10px);
   flex-shrink: 0;
 }
 .attach-row {
@@ -1061,24 +1063,51 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   width: 34px; height: 34px; font-size: .9rem;
 }
 
-/* ---------- live no chat ---------- */
-.live-card {
-  margin: 8px 16px; border-radius: var(--radius); overflow: hidden;
-  border: 1px solid rgba(239,68,68,.5); background: #000;
+/* ---------- live no chat: barra vermelha compacta + viewer fullscreen ---------- */
+.live-bar {
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 32px);
+  margin: 8px 16px; padding: 9px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(239,68,68,.55);
+  background: linear-gradient(90deg, rgba(239,68,68,.28), rgba(239,68,68,.08));
+  color: #fca5a5; font-family: inherit; font-size: .82rem; font-weight: 800;
+  box-shadow: 0 4px 14px rgba(239,68,68,.18);
+  animation: livebarIn .3s ease-out;
 }
-.live-head {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: linear-gradient(90deg, rgba(239,68,68,.25), transparent);
-  font-size: .82rem; font-weight: 800; color: #fca5a5;
+.live-bar:active { transform: scale(.98); }
+.live-bar-hint { margin-left: auto; font-size: .72rem; font-weight: 700; color: #f87171; opacity: .85; }
+.live-bar .pin-x { margin-left: auto; }
+.live-bar-hint + .pin-x { margin-left: 0; }
+@keyframes livebarIn { from { transform: translateY(-8px); opacity: 0; } }
+.live-viewer {
+  position: fixed; inset: 0; z-index: 300; background: #000;
+  display: flex; flex-direction: column;
+  animation: liveViewerIn .25s ease-out;
 }
-.live-head-btn {
-  width: 100%; border: none; cursor: pointer; text-align: left;
-  font-family: inherit;
+@keyframes liveViewerIn { from { opacity: 0; } }
+.live-viewer-top {
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  padding-top: calc(14px + env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(0,0,0,.75), transparent);
+  color: #fca5a5; font-size: .85rem; font-weight: 800;
+  position: relative; z-index: 2;
 }
-.live-head-btn:hover { filter: brightness(1.15); }
-.live-toggle { margin-left: auto; color: #fca5a5; font-weight: 700; }
-.live-head-btn .pin-x { margin-left: auto; }
-.live-head-btn .live-toggle + .pin-x { margin-left: 0; }
+.live-viewer-top .live-dot { margin-right: 2px; }
+.live-viewer-btn {
+  margin-left: auto; width: 38px; height: 38px; border-radius: 50%; border: none;
+  background: rgba(255,255,255,.14); color: #fff; font-size: 1rem; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(6px);
+}
+.live-viewer-btn + .live-viewer-btn { margin-left: 0; }
+.live-viewer-btn.live-viewer-x { background: rgba(239,68,68,.85); font-weight: 900; }
+.live-viewer-media {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  min-height: 0;
+}
+.live-frame-full {
+  width: 100%; height: 100%; object-fit: contain; background: #000;
+  display: block;
+}
 .live-dot {
   width: 9px; height: 9px; border-radius: 50%; background: #ef4444;
   animation: liveblink 1s infinite;

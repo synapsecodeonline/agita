@@ -2352,39 +2352,45 @@ export default function Party() {
       )}
 
       {live && (
-        <div className="live-card">
-          <button className="live-head live-head-btn" onClick={() => setLiveOpen(o => !o)}>
-            <span className="live-dot" /> AO VIVO
-            <b>{live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}</b>
-            <span className="live-toggle">{rtcStream ? '⚡' : rtcState.startsWith('failed') ? '❌' : '📡'} {liveOpen ? '▾' : '▸'}</span>
+        <button className="live-bar" onClick={() => setLiveOpen(true)}>
+          <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
+          <span className="live-bar-hint">{rtcStream ? '⚡ toque pra assistir' : '📡 toque pra assistir'}</span>
+          {live.is_me && (
+            <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>
+          )}
+        </button>
+      )}
+
+      {/* viewer fullscreen: a live não fica "grudada" no chat — abre por cima
+          da tela inteira e volta pra barra vermelha ao fechar */}
+      {live && liveOpen && (
+        <div className="live-viewer" onClick={() => setLiveOpen(false)}>
+          <div className="live-viewer-top">
+            <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
             {rtcStream && (
-              <span className="pin-x" onClick={e => {
+              <button className="live-viewer-btn" onClick={e => {
                 e.stopPropagation();
                 setRtcMuted(m => { if (rtcVideoRef.current) rtcVideoRef.current.muted = !m; return !m; });
-              }}>{rtcMuted ? '🔇' : '🔊'}</span>
+              }}>{rtcMuted ? '🔇' : '🔊'}</button>
             )}
-            {live.is_me && (
-              <>
-                {(Capacitor.isNativePlatform() || 'ontouchstart' in window) && (
-                  <span className="pin-x" title="Virar câmera" onClick={e => { e.stopPropagation(); flipCamera(); }}>🔄</span>
-                )}
-                <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>
-              </>
+            {live.is_me && (Capacitor.isNativePlatform() || 'ontouchstart' in window) && (
+              <button className="live-viewer-btn" onClick={e => { e.stopPropagation(); flipCamera(); }}>🔄</button>
             )}
-          </button>
-          {liveOpen && (
-            live.is_me
+            <button className="live-viewer-btn live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }}>✕</button>
+          </div>
+          <div className="live-viewer-media" onClick={e => e.stopPropagation()}>
+            {live.is_me
               // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
-              ? <video ref={attachSelfPreview} autoPlay playsInline muted className="live-frame" />
+              ? <video ref={attachSelfPreview} autoPlay playsInline muted className="live-frame-full" />
               : rtcStream
-              ? <video ref={attachRtcVideo} autoPlay playsInline className="live-frame" muted={rtcMuted}
+              ? <video ref={attachRtcVideo} autoPlay playsInline className="live-frame-full" muted={rtcMuted}
                   onClick={e => { e.target.muted = !e.target.muted; e.target.play().catch(() => {}); setRtcMuted(e.target.muted); }}
                   onPause={e => { if (document.visibilityState === 'visible' && rtcStreamRef.current) setTimeout(() => e.target.play().catch(() => {}), 400); }}
                   onStalled={e => { setTimeout(() => e.target.play().catch(() => {}), 800); }} />
               : liveFrame
-                ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame" />
-                : <div className="live-waiting">📡 aguardando imagem...</div>
-          )}
+                ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame-full" />
+                : <div className="live-waiting">📡 aguardando imagem...</div>}
+          </div>
         </div>
       )}
 
