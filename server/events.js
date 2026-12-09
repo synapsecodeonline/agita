@@ -31,6 +31,12 @@ const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'teatro', 'infantil']);
 const RELIGIOUS_VETO = new RegExp(
   '(?<![\\p{L}\\p{N}])(?:culto|missa|igreja|templo|assembleia de deus|cat[oó]lic[oa]s?|evang[eé]lic[oa]s?|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|louvor|adora[cç][aã]o|prega[cç][aã]o|gospel|biblia|jeov[aá]|santu[aá]rio|paroquia|par[oó]quia)(?![\\p{L}\\p{N}])',
   'iu');
+// veto cultural: evento temático/de plateia (natal, coro, orquestra,
+// concerto, ópera, balé...) não é contexto de farra/festa. Não se
+// aplica a eletrônica — rave/festa eletrônica já é rolê por definição.
+const NON_PARTY_VETO = new RegExp(
+  '(?<![\\p{L}\\p{N}])(?:natal\\w*|coroencena|coro|coral|orquestra\\w*|concert\\w*|recital|[óo]pera|ballet|bal[eé]|planet[aá]rio|imersiv\\w*)(?![\\p{L}\\p{N}])',
+  'iu');
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
@@ -486,8 +492,15 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => MAP_CATEGORIES.has(e.category || 'outros')
-    && !RELIGIOUS_VETO.test(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`));
+  }).filter(e => {
+    const cat = e.category || 'outros';
+    if (!MAP_CATEGORIES.has(cat)) return false;
+    const txt = `${e.name || ''} ${e.description || ''} ${e.venue || ''}`;
+    if (RELIGIOUS_VETO.test(txt)) return false;
+    // eletrônica é inerentemente rolê — os demais vetos de evento
+    // cultural/temático só se aplicam fora dela
+    return cat === 'eletronica' || !NON_PARTY_VETO.test(txt);
+  });
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando

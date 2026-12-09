@@ -288,7 +288,11 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   "só eletrônica" — todas as fontes entram e cada evento ganha
   `category` no banco; chips de filtro no mapa com preferência salva.
   Depois restringido a **só entretenimento** (`MAP_CATEGORIES` —
-  esportes/religioso/outros não aparecem).
+  eletrônica, shows, teatro, infantil; esportes/religioso/comédia/
+  stand-up/outros não aparecem, e vetos remove gospel/culto/igreja
+  mesmo se classificado como show, além de evento cultural/temático
+  não-farra (natal, coro, orquestra, concerto, ópera, balé —
+  `NON_PARTY_VETO`, isento pra eletrônica)).
   Tentativa de `party_type` por ocasião (Aniversário, Churrasco,
   Namorados, Recepção) foi **revertida** — tipos de rolê são só os
   espontâneos/de última hora; evento planejado já chega pelo coletor.
