@@ -708,10 +708,9 @@ export default function Home() {
           const items = [];
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
-          [...new Set(visibleEvents.map(e => e.category || 'outros'))].forEach(c => {
-            const ci = evCatInfo(c);
-            items.push({ c: ci.color || eventColor(c), label: `${ci.icon} ${ci.label}` });
-          });
+          // eventos = UMA entrada só na legenda (todos laranja — categoria
+          // é detalhe do popup/chips, não da legenda)
+          if (visibleEvents.length) items.push({ c: EVENT_COLOR, label: '🎪 Eventos' });
           if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda
