@@ -586,7 +586,28 @@ export async function collectEvents() {
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando
   // e cor trocando na tela)
+  //
+  // coordenada boa NUNCA regride: geocode é instável (Nominatim rate-
+  // limita, Photon cai, query resolve um ponto diferente da hora) e o
+  // upsert sobrescrevia o lugar certo pelo centroide — o "ponto aparece
+  // certo e depois vai pro errado". Se a linha já tem geo_fallback=0,
+  // coords novas só entram se forem precise E não pularem >1.5km.
+  const prevCoords = new Map();
+  if (uniq.length) {
+    const ph = uniq.map(() => '?').join(',');
+    const prev = await db.prepare(
+      `SELECT id, lat, lng, geo_fallback FROM scheduled_events WHERE id IN (${ph})`
+    ).all(...uniq.map(e => e.id));
+    for (const r of prev) prevCoords.set(r.id, r);
+  }
   for (const e of uniq) {
+    const ex = prevCoords.get(e.id);
+    if (ex && !ex.geo_fallback && typeof ex.lat === 'number') {
+      const jumped = haversineM(ex.lat, ex.lng, e.lat, e.lng) > 1500;
+      if (e.geo_fallback || jumped) {
+        e.lat = ex.lat; e.lng = ex.lng; e.geo_fallback = 0;
+      }
+    }
     await db.prepare(`
       INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source, geo_fallback)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
