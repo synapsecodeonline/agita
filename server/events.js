@@ -20,11 +20,11 @@ const REFRESH_MS = 3600 * 1000; // fontes do dia revalidam de hora em hora
 const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 
 // ---------- classificação ----------
-// TODOS os eventos das fontes entram no mapa — cada um recebe uma
-// `category` (eletronica, shows, comedia, teatro, esportes, infantil,
-// religioso, outros) via eventCategory() em utils.js. O app filtra por
-// categoria no cliente (chips no Home), não aqui — o servidor guarda
-// todos pra que a preferência do usuário seja só visual.
+// O mapa mostra SÓ eventos de entretenimento: shows, festas e similares.
+// Categorias que entram no scheduled_events — esportes, religioso e
+// "outros" (seminários, feiras, workshops) são classificados mas não
+// aparecem. O filtro é aqui no servidor: vale pra todo cliente.
+const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'comedia', 'teatro', 'infantil']);
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
@@ -480,7 +480,7 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  });
+  }).filter(e => MAP_CATEGORIES.has(e.category || 'outros'));
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando

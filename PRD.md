@@ -1,6 +1,6 @@
 # FestaLive — PRD / Documento de Contexto
 
-> App de rede social para descobrir **eventos e festas ao vivo** — shows, comédia, teatro, esportes, aniversários, churrascos e festas privadas — sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, eventos agendados no mapa, modo anônimo + login.
+> App de rede social para descobrir **eventos e festas ao vivo** — shows, comédia, teatro, festas eletrônicas e rolês espontâneos, incluindo festas privadas — sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, eventos agendados no mapa, modo anônimo + login.
 >
 > **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, VPS Hostinger + Turso).
 > Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
@@ -125,7 +125,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
 - [x] Check-in por geolocalização automático por GPS (auto-join só a ≤400m do centro, escolhendo o rolê mais próximo — ponto diferente cria festa nova; heartbeat 60s sempre emitido, server preserva última posição se GPS falha; kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
 - [x] **Tipos de rolê**: festa tem tipo **espontâneo** (Rolêzinho, After/Madrugada, Open Air, Rave/Festival, Estúdio/Sessão — só o que rola sem planejamento ou de última hora; ocasiões planejadas entram como evento agendado) com label/ícone/descrição/prompts via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
-- [x] **Eventos agendados de todos os gêneros** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF) — sem filtro de gênero; cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve tudo e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
+- [x] **Eventos agendados de shows/festas** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF); cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`), mas **só categorias de entretenimento entram no mapa** (`MAP_CATEGORIES`: eletrônica, shows, comédia, teatro, infantil — esportes/religioso/outros são classificados e descartados). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve os eventos do mapa e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
 - [x] **Termômetro do rolê**: Aquecendo → AO VIVO → NO TALO (LIVE + ≥10 pessoas) → Esfriando → Encerrado/Arquivado
 - [x] **@menção** estilo WhatsApp no chat: digita @ → sugere pessoas do rolê → destaque no texto + notificação (socket + FCM) pra quem foi marcado
 - [x] **Live-away**: sair do app durante live de outra pessoa dispara notificação "AO VIVO no rolê" que volta pro chat
@@ -287,6 +287,8 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - **Eventos multi-gênero + categorias** (09/12/2026): fim do filtro
   "só eletrônica" — todas as fontes entram e cada evento ganha
   `category` no banco; chips de filtro no mapa com preferência salva.
+  Depois restringido a **só entretenimento** (`MAP_CATEGORIES` —
+  esportes/religioso/outros não aparecem).
   Tentativa de `party_type` por ocasião (Aniversário, Churrasco,
   Namorados, Recepção) foi **revertida** — tipos de rolê são só os
   espontâneos/de última hora; evento planejado já chega pelo coletor.

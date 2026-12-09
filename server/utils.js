@@ -128,11 +128,13 @@ const catRE = inner => new RegExp(WB.replace('%s', inner), 'iu');
 const EVENT_CATEGORY_RULES = [
   ['comedia', catRE('stand[\\s-]?up|com[eé]dia|improviso|humor|palestrante c[oô]mico|risadas? garantidas?')],
   ['infantil', catRE('infantil|kids|children\'?s|circo|m[aá]gica para crian|personagens?|princesas?|kids club|teatro infantil|festa infantil')],
-  ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel')],
   ['esportes', catRE('futebol|fut[ée]is|society|basquete|v[oô]lei|handebol|futsal|corrida|maratona|meia maratona|ciclismo|bike|pedal|trilha|trilhada|caminhada|surf|skate|gin[aá]stica|yoga|crossfit|corrida de rua|desafio|campeonato|competi[cç][aã]o|exposi[cç][aã]o|treino funcional')],
   ['teatro', catRE('pe[cç]a|teatro|musical|mon[oó]logo|[oó]pera|ballet|dramaturgia|espet[aá]culo teatral|mostra de teatro|encontro de teatro')],
   ['eletronica', catRE('techno|house|psy[-\\s]?trance|psy|rave|open[-\\s]?air|drum\\s*(?:and|n\'?n?)\\s*bass|dnb|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave|hardgroove|bass house|afro ?house|funk carioca|mandelao')],
+  // shows vem ANTES de religioso: "show gospel" é um show (fica no mapa);
+  // "culto/missa" sem keyword de show continua caindo em religioso
   ['shows', catRE('show|turn[eê]|concert|live music|banda|artista|sertanejo|forr[oó]|pagode|samba|ax[eé]|mpb|rock|pop|soul|reggae|hip[- ]?hop|rap|eletr[oô]nica|orquestra|cover|karaok[eê]|festival de m[uú]sica|feira de som|mod[aã]o|country|vanera|ranchera|banda gospel')],
+  ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel')],
 ];
 
 // devolve a chave da categoria dominante do texto (nome+desc+venue+org).
