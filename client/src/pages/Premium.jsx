@@ -140,6 +140,26 @@ export default function Premium() {
   }
 
   async function manage() {
+    // na Play Store o default é gerenciar no Google Play — MAS quem assinou
+    // pelo Stripe (site/APK) tem que cair no portal do Stripe, senão não
+    // acha a assinatura pra cancelar
+    const hasPlaySub = !!user?.google_purchase_token;
+    const hasStripeSub = !!user?.stripe_subscription_id;
+    if (billing === 'play' && hasPlaySub) {
+      try { await PlayBilling.manage(); } catch {}
+      return;
+    }
+    if (billing === 'play' && hasStripeSub && !hasPlaySub) {
+      // assinatura Stripe dentro do app da Play: portal abre no navegador
+      // do sistema (manage/cancel de assinatura existente é permitido —
+      // não é induzir compra nova)
+      const res = await api('/billing/portal', { method: 'POST', body: '{}' });
+      if (res.ok && res.data.url) {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: res.data.url });
+      }
+      return;
+    }
     if (billing === 'play') {
       try { await PlayBilling.manage(); } catch {}
       return;
