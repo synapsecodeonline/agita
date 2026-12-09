@@ -13,7 +13,7 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 - **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
 - **Pagamento**: Stripe Checkout + webhook → Premium (carona, paquera, festa secreta, stats)
 - **Deep links**: `agita://` + App Links verificados (`assetlinks.json` com fingerprints release+debug)
-- **Deploy**: **VPS Hostinger** (Docker + Traefik/Let's Encrypt) → `https://agitaweb.tech` + **Turso** (SQLite cloud); docker-compose local continua funcionando com SQLite em arquivo
+- **Deploy**: **VPS Hostinger** (Docker + Traefik/Let's Encrypt) → `https://agitaweb.tech` + **Turso** (SQLite cloud); docker-compose local continua funcionando com SQLite em arquivo. No VPS, `/opt/agita/docker-compose.override.yml` adiciona as labels do Traefik + rede `apps` (arquivo só existe lá — não commitar; rsync de deploy deve excluí-lo)
 - **URLs**: `/` → site institucional (`/site/`); `/app` → o app; paths legados `/festa/:id` etc. seguem abrindo o app (links já compartilhados não quebram)
 
 ## Rodar com Docker (recomendado)
