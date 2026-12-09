@@ -1320,26 +1320,6 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   padding: 5px 12px; border-radius: 999px; white-space: nowrap;
 }
 
-/* 🎁 indicações (recompensa premium) */
-.ref-modal { max-width: 360px; text-align: center; }
-.ref-modal h2 { font-size: 1.3rem; margin-bottom: 8px; }
-.ref-sub { color: var(--muted); font-size: .92rem; line-height: 1.5; margin-bottom: 16px; }
-.ref-sub b, .ref-hint b { color: var(--text); }
-.ref-progress { margin-bottom: 16px; }
-.ref-bar {
-  height: 10px; border-radius: 999px; overflow: hidden;
-  background: rgba(255,255,255,.08); border: 1px solid var(--border);
-}
-.ref-fill {
-  height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  transition: width .4s ease;
-}
-.ref-count { display: block; margin-top: 8px; font-size: .82rem; color: var(--muted); font-weight: 700; }
-.ref-premium { color: var(--accent-2); font-size: .88rem; font-weight: 700; margin-bottom: 12px; }
-.ref-share { width: 100%; }
-.ref-hint { margin-top: 12px; font-size: .78rem; color: var(--muted); line-height: 1.5; }
-
 /* marcador de evento: emoji de ingresso flutuando sobre o mapa */
 .ev-icon {
   background: transparent; border: none;
