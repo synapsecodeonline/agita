@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES } from './utils.js';
+import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector, mapEventVisible } from './events.js';
 
@@ -1111,10 +1111,14 @@ app.get('/api/events', auth, async (req, res) => {
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at
   `).all();
-  // filtro de novo na leitura — fonte única da regra, nada de evento
-  // fora do contexto farra/festa escapa mesmo que a tabela tenha
-  // linha velha escrita por versão anterior
-  res.json({ events: events.filter(mapEventVisible) });
+  // reclassifica na leitura: a categoria gravada pode estar errada/stale
+  // (o classificador evoluiu, ou a fonte classificou com texto parcial).
+  // Custo irrisório — são ~4-20 linhas por dia.
+  const reclassified = events.map(e => ({
+    ...e,
+    category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`),
+  }));
+  res.json({ events: reclassified.filter(mapEventVisible) });
 });
 
 app.get('/api/parties/:id', auth, async (req, res) => {
