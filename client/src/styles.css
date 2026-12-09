@@ -1421,3 +1421,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   80% { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(-24px); }
 }
+
+/* "G" do Google no chip de login do chat — mesmo tamanho do emoji que substituiu */
+.msg-login-chip { display: inline-flex; align-items: center; gap: 6px; }
+.login-chip-g { width: 14px; height: 14px; flex-shrink: 0; }
