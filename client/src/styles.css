@@ -1357,3 +1357,68 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   70% { box-shadow: 0 0 0 9px rgba(255,255,255,0), 0 1px 4px rgba(0,0,0,.55); }
   100% { box-shadow: 0 0 0 0 rgba(255,255,255,0), 0 1px 4px rgba(0,0,0,.55); }
 }
+
+/* ---------- UX polish (rodada visual) ---------- */
+
+/* mascote nos estados vazios do mapa */
+.empty-mascot { width: 72px; height: 72px; object-fit: contain; display: block; margin: 0 auto 10px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+
+/* contagem nos chips de tipo de rolê */
+.type-chip-count {
+  position: absolute; bottom: 7px; right: 9px;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: var(--chip-c, var(--accent)); color: #1a0e08;
+  font-size: .68rem; font-weight: 900; line-height: 20px; text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,.3);
+}
+.type-chip.sel .type-chip-count { background: #1a0e08; color: #fff; }
+
+/* divisores de dia + "novas mensagens" no chat */
+.day-divider {
+  align-self: center; margin: 10px 0 4px; padding: 4px 14px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; color: var(--muted);
+  font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .8px;
+}
+.day-divider:first-child { margin-top: 0; }
+
+/* bolha com accent na cor do usuário (var --uc setada no .msg-wrap) */
+.msg-wrap .msg { box-shadow: inset 3px 0 0 var(--uc, transparent); }
+.msg-wrap .msg.me { box-shadow: none; }
+
+/* reação com pop ao aparecer */
+@keyframes reactPop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.reaction-chip { animation: reactPop .3s ease-out; }
+
+/* botão "ir pro fim" com contador */
+.jump-bottom {
+  position: fixed; bottom: 150px; right: 18px; z-index: 60;
+  min-width: 46px; height: 46px; padding: 0 16px; border-radius: 999px;
+  border: none; cursor: pointer;
+  background: var(--accent); color: #1a0e08;
+  font-family: 'Nunito', sans-serif; font-size: .85rem; font-weight: 900;
+  box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 0 3px rgba(255,255,255,.15);
+  animation: jumpIn .25s ease-out;
+}
+.jump-bottom:active { transform: scale(.92); }
+@keyframes jumpIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* animação de boas-vindas ao entrar no rolê */
+.join-fx {
+  position: fixed; inset: 0; z-index: 200; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10,6,4,.55); backdrop-filter: blur(3px);
+}
+.join-fx::before {
+  content: '🎉 Você entrou no rolê!';
+  font-family: 'Fredoka', 'Nunito', sans-serif; font-weight: 900; font-size: 1.5rem;
+  color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.6);
+  animation: joinFxIn 2.2s ease-out forwards;
+}
+@keyframes joinFxIn {
+  0% { transform: scale(.6); opacity: 0; }
+  12% { transform: scale(1.05); opacity: 1; }
+  22% { transform: scale(1); }
+  80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-24px); }
+}

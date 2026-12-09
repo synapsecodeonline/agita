@@ -91,6 +91,16 @@ function smartMaxZoom(n) {
   return 9;
 }
 
+// "começa em 2h" / "acontecendo agora" — urgência no popup do evento
+function startsIn(ts) {
+  if (!ts) return null;
+  const d = new Date(ts).getTime() - Date.now();
+  if (d <= 0) return 'acontecendo agora';
+  if (d < 3600e3) return `começa em ${Math.max(1, Math.round(d / 60000))}min`;
+  if (d < 86400e3) return `começa em ${Math.round(d / 3600e3)}h`;
+  return null; // multi-dia: a data absoluta já aparece na linha de cima
+}
+
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
 // aberto — o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
@@ -637,7 +647,9 @@ export default function Home() {
           onScroll={updatePickerEdges}
           onPointerDown={onPickerDown}
           onClickCapture={onPickerClickCapture}>
-          {Object.entries(partyTypes).map(([key, t]) => (
+          {Object.entries(partyTypes).map(([key, t]) => {
+            const cnt = parties.filter(p => p.party_type === key).length;
+            return (
             <button key={key}
               className={`type-chip ${ptype === key ? 'sel' : ''}`}
               style={{ '--chip-c': typeColor(key) }}
@@ -645,9 +657,11 @@ export default function Home() {
               title={t.desc}>
               <span className="type-chip-icon">{t.icon}</span>
               <span className="type-chip-main">{t.label}</span>
+              {cnt > 0 && <b className="type-chip-count">{cnt}</b>}
               <small className="type-chip-desc">{t.desc}</small>
             </button>
-          ))}
+            );
+          })}
         </div>
         {geoErr && (
           <p className="hint">
@@ -711,6 +725,7 @@ export default function Home() {
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
+                  {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
                   {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
@@ -793,8 +808,8 @@ export default function Home() {
 
       <section className="chat-list">
         <h2>🎧 Rolando Agora</h2>
-        {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
-        {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda. Abra o primeiro!</p>}
+        {!pos && <p className="empty geo-lock"><img className="empty-mascot" src="/mascot.png" alt="" /><br />📍 Ativa a localização pra liberar os rolês</p>}
+        {parties.length === 0 && pos && <p className="empty"><img className="empty-mascot" src="/mascot.png" alt="" /><br />Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
         {sortedParties.map(p => {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (

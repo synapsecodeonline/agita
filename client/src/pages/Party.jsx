@@ -135,6 +135,17 @@ const TYPE_TIPS = {
 
 const NAME_COLORS = ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'];
 const nameColor = (id) => NAME_COLORS[[...(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % NAME_COLORS.length];
+// divisor de dia no chat: "Hoje" / "Ontem" / data curta
+function dayLabel(ts) {
+  const d = dbDate(ts), t = new Date();
+  const y = new Date(t); y.setDate(t.getDate() - 1);
+  if (d.toDateString() === t.toDateString()) return 'Hoje';
+  if (d.toDateString() === y.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit' });
+}
+const sameDay = (a, b) => dbDate(a).toDateString() === dbDate(b).toDateString();
+// vibração ao receber mensagem — só faz algo no APK/Android; navegador ignora
+function buzz(ms = 60) { try { navigator.vibrate?.(ms); } catch {} }
 const msgAvatar = (m) => m.photo_url
   ? <img className="msg-avatar" src={m.photo_url} alt="" referrerPolicy="no-referrer" />
   : <>{m.avatar || (m.is_anon ? '🎭 ' : '')}</>;
@@ -392,6 +403,12 @@ export default function Party() {
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
   const [distance, setDistance] = useState(null);
   const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa — visível na tela de loading
+  const [atBottom, setAtBottom] = useState(true); // scroll do chat colado embaixo → esconde o botão ↓
+  const [joinFx, setJoinFx] = useState(false); // animação "você entrou no rolê"
+  const joinFxDone = useRef(false);
+  const chatRef = useRef(null);
+  const atBottomRef = useRef(true); // espelho do state pro effect de scroll sem re-render
+  const unreadFromId = useRef(0); // id da última msg lida — marcador "Novas mensagens" + contador do ↓
   const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
   const autoJoined = useRef(false);
   const lastCheckinTry = useRef(0);
@@ -1165,6 +1182,8 @@ export default function Party() {
         partyReady.current = true;
         setLoadErr('');
         setParty(r.data.party);
+        // momento "uau" do app: festa carregou → animação de entrada (1x por visita)
+        if (!joinFxDone.current) { joinFxDone.current = true; setJoinFx(true); setTimeout(() => setJoinFx(false), 2400); }
         setPeople(r.data.people_here);
         setYouHere(r.data.you_are_here);
         setPeopleList(r.data.people_list || []);
@@ -1384,6 +1403,7 @@ export default function Party() {
       if (r.ok) {
         setMessages(r.data.messages);
         r.data.messages.forEach(m => { seenIds.current.add(m.id); if (m.id > lastMsgId.current) lastMsgId.current = m.id; });
+        unreadFromId.current = lastMsgId.current; // histórico inicial = já lido
       }
     });
     return () => clearInterval(lpRetry);
@@ -1480,6 +1500,7 @@ export default function Party() {
         if (msg.id <= lastMsgId.current) return;
         lastMsgId.current = msg.id;
         seenIds.current.add(msg.id);
+        if (msg.user_id !== user?.id) buzz(40);
         setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
       });
     }).catch(() => {});
@@ -1505,6 +1526,11 @@ export default function Party() {
         if (document.hidden) beep();
       }
       setMessages(m => m.some(x => x.id === msg.id) ? m : [...m, msg]);
+      if (msg.user_id !== user?.id) buzz(); // vibra no APK quando chega msg dos outros
+      // quem chegou no rolê merece um aviso — o sistema já posta no chat,
+      // o toast garante que não passa batido no meio da conversa
+      if (msg.kind === 'system' && /chegou no rolê/.test(msg.body || ''))
+        flash(`🙋 ${msg.display_name || 'Alguém'} chegou no rolê`);
       if (msg.kind === 'flirt') {
         fetchFlirts();
         // cantada recebida → notifica de verdade (premium vê quem+texto, free vê genérico)
@@ -1691,7 +1717,11 @@ export default function Party() {
     if (pos) loadParty(pos.lat, pos.lng);
   }, [pos]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, view]);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // colado no fim → tudo que chegou já é "lido", some o marcador e o contador
+    if (atBottomRef.current) unreadFromId.current = lastMsgId.current;
+  }, [messages, view]);
 
   async function send(e) {
     e.preventDefault();
@@ -1988,6 +2018,18 @@ export default function Party() {
   // evento distante ficava "carregando" até o 1º fix do GPS)
   const canPost = active && !chatLocked && (youHere || tooFar || !(pos && distance !== null));
 
+  function onChatScroll() {
+    const el = chatRef.current; if (!el) return;
+    const b = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    atBottomRef.current = b;
+    setAtBottom(b);
+    if (b) unreadFromId.current = lastMsgId.current;
+  }
+  function jumpToBottom() {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    unreadFromId.current = lastMsgId.current;
+  }
+
   const reactionsByTarget = {};
   messages.filter(m => m.kind === 'reaction').forEach(m => {
     (reactionsByTarget[m.ref_id] ||= []).push(m);
@@ -2000,6 +2042,10 @@ export default function Party() {
   // primeiro "chegou no rolê" do chat — é onde o anônimo vê a sugestão de login
   const firstJoinMsgId = visibleMessages.find(m =>
     m.kind === 'system' && typeof m.body === 'string' && m.body.includes('chegou no rolê'))?.id;
+  // índice da 1ª mensagem não lida — ganha o divisor "Novas mensagens";
+  // some quando o usuário volta pro fim do chat (unreadFromId avança no scroll)
+  const firstNewIdx = visibleMessages.findIndex(m => m.id > unreadFromId.current);
+  const newBelow = atBottom ? 0 : visibleMessages.filter(m => m.id > unreadFromId.current).length;
   // quem tem carona combinada fica travado: não oferta, não pede, não chama
   const hasCombined = rides.some(r => (r.calls || []).some(c =>
     c.status === 'accepted' && (r.user_id === user?.id || c.caller_id === user?.id)));
@@ -2087,6 +2133,7 @@ export default function Party() {
   return (
     <div className="party-page">
       {toast && <div className="toast"><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
+      {joinFx && <div className="join-fx">🎉 Você entrou no rolê!</div>}
       {party.cover && <img className="party-cover" src={party.cover} alt="capa do rolê" />}
       <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickCover} />
       <div className="party-header">
@@ -2173,6 +2220,13 @@ export default function Party() {
           }}>
             {geoState === 'denied' ? '🔓 Liberar' : geoState === 'pending' ? '📍 Tentar de novo' : '📍 Ativar'}
           </button>
+        </div>
+      )}
+
+      {/* modo "longe": fixo no topo do chat — sem isso a pessoa esquece que está fora do rolê */}
+      {tooFar && (
+        <div className="chat-notice geo">
+          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — o chat tá liberado mesmo de longe
         </div>
       )}
 
@@ -2387,17 +2441,25 @@ export default function Party() {
           ))}
         </div>
       ) : (
-      <div className="chat">
+      <div className="chat" ref={chatRef} onScroll={onChatScroll}>
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
+            <img className="empty-mascot" src="/mascot.png" alt="" />
             <p>O chat tá em silêncio...</p>
             <p className="hint">Manda um "cheguei", fala do som, da galera...</p>
           </div>
         )}
-        {visibleMessages.map(m => {
+        {visibleMessages.map((m, i) => {
+          const prevM = i > 0 ? visibleMessages[i - 1] : null;
+          const isFirstNew = i === firstNewIdx;
+          const showDay = !prevM || !sameDay(prevM.created_at, m.created_at);
+          const dayDiv = (isFirstNew || showDay) ? (
+            <div className="day-divider">{isFirstNew ? '🔔 Novas mensagens' : dayLabel(m.created_at)}</div>
+          ) : null;
           if (m.kind === 'system') {
             return (
               <React.Fragment key={m.id}>
+                {dayDiv}
                 <div className="msg-system">{m.body}<span className="msg-system-time">{dbDate(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
                 {m.id === firstJoinMsgId && !!user?.is_anon && (
                   <button className="msg-login-chip" onClick={openAuth}>
@@ -2409,7 +2471,8 @@ export default function Party() {
           }
           if (m.kind === 'poll') {
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2428,7 +2491,8 @@ export default function Party() {
           }
           if (m.kind === 'prompt') {
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className="msg prompt-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2448,7 +2512,8 @@ export default function Party() {
             if (!mp) return null;
             const distKm = pos ? haversineKm(pos.lat, pos.lng, mp.lat, mp.lng) : null;
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className="msg meetup-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2474,7 +2539,8 @@ export default function Party() {
           }
           if (m.kind === 'eta') {
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2493,7 +2559,8 @@ export default function Party() {
             try { f = JSON.parse(m.body); } catch {}
             if (!f) return null;
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2514,7 +2581,8 @@ export default function Party() {
             try { v = JSON.parse(m.body); } catch {}
             const src = v?.a;
             return (
-              <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+              <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
                 <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                     {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2539,7 +2607,8 @@ export default function Party() {
           }
           const isMedia = m.kind === 'photo' || m.kind === 'video';
           return (
-            <div key={m.id} className="msg-wrap" onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+            <div key={m.id} className="msg-wrap" style={{ '--uc': m.color || 'transparent' }} onClick={() => setReactTo(reactTo === m.id ? null : m.id)}>
+                {dayDiv}
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isMedia ? 'photo' : ''}`}>
                 {!isMedia && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
                   {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
@@ -2600,12 +2669,10 @@ export default function Party() {
         <div ref={bottomRef} />
       </div>
       )}
-
-      {tooFar && (
-        <div className="chat-notice geo">
-          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — o chat tá liberado mesmo de longe
-        </div>
+      {!atBottom && newBelow > 0 && (
+        <button className="jump-bottom" onClick={jumpToBottom}>↓ {newBelow > 99 ? '99+' : newBelow} nova{newBelow > 1 ? 's' : ''}</button>
       )}
+
       {chatLocked && (
         <div className="chat-notice">🔒 Chat trancado pelo mediador — só leitura e reações</div>
       )}
