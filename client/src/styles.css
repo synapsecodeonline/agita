@@ -139,9 +139,10 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   width: 9px; height: 9px; border-radius: 50%;
   border: 1.5px solid #fff; display: inline-block; flex-shrink: 0;
 }
-/* chips de filtro de categoria dos eventos — faixa no topo do mapa */
+/* chips de filtro de categoria dos eventos — faixa no topo do mapa.
+   left:48px deixa o controle de zoom (+/−) do Leaflet clicável no canto */
 .evcat-bar {
-  position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500;
+  position: absolute; top: 10px; left: 48px; right: 10px; z-index: 500;
   display: flex; gap: 6px; overflow-x: auto; padding: 2px;
   scrollbar-width: none; pointer-events: auto;
 }
