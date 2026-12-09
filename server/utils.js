@@ -118,14 +118,14 @@ export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PART
 // vence — termos mais específicos (comédia, infantil, religioso) vêm
 // antes dos genéricos (shows, outros).
 export const EVENT_CATEGORIES = {
-  eletronica: { label: 'Eletrônica', icon: '🎧', color: '#ec4899', desc: 'Techno, house, rave, funk, bass' },
-  shows:      { label: 'Shows', icon: '🎤', color: '#f97316', desc: 'Banda, sertanejo, MPB, rock, turnê' },
-  comedia:    { label: 'Stand-up', icon: '🎤', color: '#eab308', desc: 'Comédia, stand-up, improviso' },
-  teatro:     { label: 'Teatro', icon: '🎭', color: '#a78bfa', desc: 'Peça, musical, monólogo, ópera' },
-  esportes:   { label: 'Esportes', icon: '⚽', color: '#22c55e', desc: 'Futebol, corrida, ginástica, treino' },
-  infantil:   { label: 'Infantil', icon: '🧸', color: '#38bdf8', desc: 'Teatro infantil, circo, festa kids' },
+  eletronica: { label: 'Eletrônica', icon: '🎧', color: '#f59e0b', desc: 'Techno, house, rave, funk, bass' },
+  shows:      { label: 'Shows', icon: '🎤', color: '#f59e0b', desc: 'Banda, sertanejo, MPB, rock, turnê' },
+  comedia:    { label: 'Stand-up', icon: '🎤', color: '#f59e0b', desc: 'Comédia, stand-up, improviso' },
+  teatro:     { label: 'Teatro', icon: '🎭', color: '#f59e0b', desc: 'Peça, musical, monólogo, ópera' },
+  esportes:   { label: 'Esportes', icon: '⚽', color: '#f59e0b', desc: 'Futebol, corrida, ginástica, treino' },
+  infantil:   { label: 'Infantil', icon: '🧸', color: '#f59e0b', desc: 'Teatro infantil, circo, festa kids' },
   religioso:  { label: 'Religioso', icon: '⛪', color: '#f59e0b', desc: 'Culto, missa, louvor, gospel' },
-  outros:     { label: 'Outros', icon: '🎪', color: '#94a3b8', desc: 'Feiras, workshops, eventos diversos' },
+  outros:     { label: 'Outros', icon: '🎪', color: '#f59e0b', desc: 'Feiras, workshops, eventos diversos' },
 };
 
 // boundary unicode: \b do JS é ASCII e falha em palavras terminadas em

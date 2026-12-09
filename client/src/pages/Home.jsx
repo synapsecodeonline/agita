@@ -30,19 +30,19 @@ const TYPE_COLORS = {
   estudio: '#3b82f6',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
-// eventos externos = ponto colorido POR CATEGORIA (mesma paleta do
-// /api/config → eventCategories). O filtro de chips no Home decide quais
-// aparecem; a cor identifica o gênero no mapa e na legenda.
-const EVENT_COLOR = '#f59e0b'; // fallback se a categoria não tiver cor
+// eventos externos = ponto LARANJA sempre — categoria aparece só por
+// ícone/label (chips, popup, legenda). Cores por categoria se misturavam
+// com as cores dos tipos de rolê no mapa (eletrônica rosa = rave rosa…).
+const EVENT_COLOR = '#f59e0b';
 const EVENT_CAT_COLORS = {
-  eletronica: '#ec4899', shows: '#f97316', comedia: '#eab308', teatro: '#a78bfa',
-  esportes: '#22c55e', infantil: '#38bdf8', religioso: '#f59e0b', outros: '#94a3b8',
+  eletronica: EVENT_COLOR, shows: EVENT_COLOR, comedia: EVENT_COLOR, teatro: EVENT_COLOR,
+  esportes: EVENT_COLOR, infantil: EVENT_COLOR, religioso: EVENT_COLOR, outros: EVENT_COLOR,
 };
 const eventColor = (cat) => EVENT_CAT_COLORS[cat || 'outros'] || EVENT_COLOR;
 // metadados de fallback caso /api/config não carregue (offline etc.)
 const EVENT_CAT_META = {
-  eletronica: { icon: '🎧', label: 'Eletrônica' }, shows: { icon: '🎤', label: 'Shows' },
-  comedia: { icon: '🎭', label: 'Stand-up' }, teatro: { icon: '🎭', label: 'Teatro' },
+  eletronica: { icon: '🎧', label: 'Eletrônica', color: EVENT_COLOR }, shows: { icon: '🎤', label: 'Shows', color: EVENT_COLOR },
+  comedia: { icon: '🎭', label: 'Stand-up', color: EVENT_COLOR }, teatro: { icon: '🎭', label: 'Teatro', color: EVENT_COLOR },
   esportes: { icon: '⚽', label: 'Esportes' }, infantil: { icon: '🧸', label: 'Infantil' },
   religioso: { icon: '⛪', label: 'Religioso' }, outros: { icon: '🎪', label: 'Outros' },
 };
@@ -168,8 +168,14 @@ export default function Home() {
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
 
   // ---------- filtro de eventos por categoria ----------
-  const evCatInfo = (c) => eventCats[c]
-    || { ...(EVENT_CAT_META[c] || { icon: '🎪', label: c || 'Evento' }), color: eventColor(c), desc: '' };
+  // cor SEMPRE laranja (evento ≠ rolê no mapa); o config só empresta
+  // ícone/label/descrição — a cor por categoria dele é ignorada de propósito
+  const evCatInfo = (c) => {
+    const cfg = eventCats[c];
+    const fb = EVENT_CAT_META[c] || { icon: '🎪', label: c || 'Evento' };
+    return { ...(cfg || fb), icon: (cfg || fb).icon, label: (cfg || fb).label,
+             desc: (cfg || fb).desc || '', color: EVENT_COLOR };
+  };
   const pickEvCat = (c) => {
     setEvCat(c);
     try { localStorage.setItem('agita:evcat', c); } catch {}
@@ -681,6 +687,7 @@ export default function Home() {
         {framed && events.length > 0 && (
           <div className="evcat-bar">
             <button className={`evcat-chip${evCat === 'all' ? ' sel' : ''}`}
+              style={{ '--chip-c': EVENT_COLOR }}
               onClick={() => pickEvCat('all')}>
               🎪 Todos <b>{events.length}</b>
             </button>
