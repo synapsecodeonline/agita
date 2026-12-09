@@ -309,6 +309,29 @@ if (!userCols.includes('color')) await db.exec('ALTER TABLE users ADD COLUMN col
 if (!userCols.includes('avatar')) await db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 if (!userCols.includes('photo_url')) await db.exec('ALTER TABLE users ADD COLUMN photo_url TEXT');
 if (!userCols.includes('migrating_at')) await db.exec('ALTER TABLE users ADD COLUMN migrating_at TEXT');
+if (!userCols.includes('google_purchase_token')) await db.exec('ALTER TABLE users ADD COLUMN google_purchase_token TEXT');
+if (!userCols.includes('google_product_id')) await db.exec('ALTER TABLE users ADD COLUMN google_product_id TEXT');
+if (!userCols.includes('google_expiry_at')) await db.exec('ALTER TABLE users ADD COLUMN google_expiry_at TEXT');
+
+// bloqueio mútuo de chat (moderação UGC — exigência do Google Play)
+await db.exec(`
+CREATE TABLE IF NOT EXISTS blocks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, blocked_id)
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  target_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  message_id INTEGER,
+  party_id TEXT,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'open'
+);
+`);
 
 // um aparelho = um anon: impede contas anônimas duplicadas por corrida de requests
 // duplicatas antigas perdem o device_id (viram órfãs inertes) pra liberar o índice único

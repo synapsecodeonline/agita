@@ -190,10 +190,14 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ### v3 (monetização)
 
-- [x] **Assinatura Premium Stripe** R$9,90/mês: Checkout hospedado + webhook
-  (`invoice.paid` ativa/renova, `subscription.deleted` remove) + Customer
-  Portal self-service (cancelar/trocar cartão). Modo teste ativo — falta
-  migração p/ live keys + conta Stripe ativada
+- [x] **Assinatura Premium R$9,90/mês** em dois canais com a mesma conta
+  (`is_premium`): **Stripe** (site/APK sideload — Checkout + webhook +
+  Customer Portal) e **Google Play Billing** (app da Play Store — plugin
+  nativo + verify via Play Developer API + RTDN). Pendente: chaves Stripe
+  live (`sk_live_`/`whsec_` live) e conta Play Console (produto
+  `premium_mensal`, service account p/ RTDN)
+- [x] **Moderação UGC + exclusão de conta** (requisitos do Google Play):
+  bloqueio/denúncia de usuário no chat e `POST /api/me/delete`
 - [ ] Festas verificadas (selo pro organizador/DJ)
 - [ ] Destaque pago de festa no mapa
 - [ ] Painel pro organizer: métricas de público, check-ins ao vivo

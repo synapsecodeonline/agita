@@ -1442,11 +1442,22 @@ app.post('/api/parties/:id/flag', auth, async (req, res) => {
 
 app.get('/api/parties/:id/messages', auth, async (req, res) => {
   const after = +(req.query.after || 0);
-  const messages = await db.prepare(`
+  // bloqueio vale nos dois sentidos: não vejo mensagens de quem bloqueei
+  // nem de quem me bloqueou
+  const blocked = (await db.prepare('SELECT blocked_id FROM blocks WHERE user_id = ?').all(req.user.id)).map(b => b.blocked_id);
+  const blockers = (await db.prepare('SELECT user_id FROM blocks WHERE blocked_id = ?').all(req.user.id)).map(b => b.user_id);
+  const hidden = [...new Set([...blocked, ...blockers])];
+  let sql = `
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url
     FROM messages m LEFT JOIN users u ON u.id = m.user_id
-    WHERE m.party_id = ? AND m.id > ? ORDER BY m.id ASC LIMIT 200
-  `).all(req.params.id, after);
+    WHERE m.party_id = ? AND m.id > ?`;
+  const args = [req.params.id, after];
+  if (hidden.length) {
+    sql += ` AND (m.user_id IS NULL OR m.user_id NOT IN (${hidden.map(() => '?').join(',')}))`;
+    args.push(...hidden);
+  }
+  sql += ' ORDER BY m.id ASC LIMIT 200';
+  const messages = await db.prepare(sql).all(...args);
   res.json({ messages });
 });
 
@@ -2342,6 +2353,140 @@ app.post('/api/billing/portal', auth, async (req, res) => {
     console.error('[stripe] portal erro:', e.message);
     res.status(500).json({ error: 'não consegui abrir o portal' });
   }
+});
+
+// ---------- billing: Google Play (assinatura via Play Billing) ----------
+// App instalado pela Play Store usa Play Billing; Stripe fica pro site/APK.
+// A conta premium é a mesma (users.is_premium) — canal não importa.
+const PLAY_PACKAGE = process.env.GOOGLE_PLAY_PACKAGE || 'com.agita.app';
+let _playAuth = null;
+function playAuth() {
+  if (_playAuth) return _playAuth;
+  const raw = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
+  if (!raw) return null;
+  try {
+    const sa = typeof raw === 'string' && raw.trim().startsWith('{')
+      ? JSON.parse(raw) : null;
+    if (!sa?.client_email || !sa?.private_key) return null;
+    const { JWT } = require('google-auth-library');
+    _playAuth = new JWT({
+      email: sa.client_email, key: sa.private_key,
+      scopes: ['https://www.googleapis.com/auth/androidpublisher'],
+    });
+    return _playAuth;
+  } catch { return null; }
+}
+async function fetchPlaySubscription(purchaseToken) {
+  const auth = playAuth();
+  if (!auth) throw new Error('play_not_configured');
+  const { token } = await auth.getAccessToken();
+  const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error('play_api_' + r.status);
+  return r.json();
+}
+// subscriptionsv2 → {premium, expiry}: premium enquanto não expirou
+// (CANCELED ainda vale até expiryTime; EXPIRED/PAUSED/etc. não)
+function playSubState(sub) {
+  const expiry = sub?.lineItems?.[0]?.expiryTime || null;
+  const expired = expiry ? new Date(expiry).getTime() <= Date.now() : true;
+  return { premium: !!expiry && !expired, expiry };
+}
+async function applyPlaySubscription(userId, sub) {
+  const { premium, expiry } = playSubState(sub);
+  await db.prepare(`UPDATE users SET is_premium = ?, google_expiry_at = ? WHERE id = ?`)
+    .run(premium ? 1 : 0, expiry, userId);
+  return premium;
+}
+app.post('/api/billing/google/verify', auth, async (req, res) => {
+  if (req.user.is_anon)
+    return res.status(403).json({ error: 'Cria uma conta pra assinar o Premium', premium: true, need_account: true });
+  const token = String(req.body?.purchaseToken || '').slice(0, 500);
+  if (!token) return res.status(400).json({ error: 'token inválido' });
+  try {
+    const sub = await fetchPlaySubscription(token);
+    const productId = sub?.lineItems?.[0]?.productId || null;
+    await db.prepare('UPDATE users SET google_purchase_token = ?, google_product_id = ? WHERE id = ?')
+      .run(token, productId, req.user.id);
+    const premium = await applyPlaySubscription(req.user.id, sub);
+    res.json({ ok: true, premium });
+  } catch (e) {
+    if (e.message === 'play_not_configured')
+      return res.status(503).json({ error: 'pagamento indisponível' });
+    console.error('[gplay] verify erro:', e.message);
+    res.status(400).json({ error: 'compra não reconhecida' });
+  }
+});
+// Real-time Developer Notifications: Pub/Sub push → revalida na Play API
+// (sem confiar no payload — estado real sempre vem da API)
+app.post('/api/billing/google/rtdn', async (req, res) => {
+  try {
+    const data = req.body?.message?.data;
+    if (!data) return res.json({ ok: true });
+    const notif = JSON.parse(Buffer.from(data, 'base64').toString('utf8'));
+    const sn = notif?.subscriptionNotification;
+    if (!sn?.purchaseToken) return res.json({ ok: true });
+    const user = await db.prepare('SELECT id FROM users WHERE google_purchase_token = ?').get(sn.purchaseToken);
+    if (!user) return res.json({ ok: true });
+    const sub = await fetchPlaySubscription(sn.purchaseToken);
+    await applyPlaySubscription(user.id, sub);
+    console.log('[gplay] rtdn', sn.notificationType, 'uid', String(user.id).slice(0, 8));
+  } catch (e) {
+    console.error('[gplay] rtdn erro:', e.message);
+  }
+  res.json({ ok: true });
+});
+
+// ---------- moderação UGC: bloqueio e denúncia ----------
+app.post('/api/block', auth, async (req, res) => {
+  const target = String(req.body?.user_id || '');
+  if (!target || target === req.user.id) return res.status(400).json({ error: 'inválido' });
+  const exists = await db.prepare('SELECT id FROM users WHERE id = ?').get(target);
+  if (!exists) return res.status(404).json({ error: 'usuário não existe' });
+  const cur = await db.prepare('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?').get(req.user.id, target);
+  if (cur) {
+    await db.prepare('DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?').run(req.user.id, target);
+    return res.json({ ok: true, blocked: false });
+  }
+  await db.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_id) VALUES (?, ?)').run(req.user.id, target);
+  res.json({ ok: true, blocked: true });
+});
+app.get('/api/blocks', auth, async (req, res) => {
+  const mine = await db.prepare('SELECT blocked_id FROM blocks WHERE user_id = ?').all(req.user.id);
+  const theirs = await db.prepare('SELECT user_id FROM blocks WHERE blocked_id = ?').all(req.user.id);
+  res.json({
+    blocked: mine.map(r => r.blocked_id),
+    blockers: theirs.map(r => r.user_id),
+  });
+});
+app.post('/api/report', auth, async (req, res) => {
+  const { user_id, message_id, party_id, reason } = req.body || {};
+  const r = String(reason || '').slice(0, 300);
+  const target = user_id ? String(user_id) : null;
+  const mid = message_id ? +message_id : null;
+  const pid = party_id ? String(party_id).slice(0, 60) : null;
+  if (!target && !mid) return res.status(400).json({ error: 'nada pra denunciar' });
+  if (target === req.user.id) return res.status(400).json({ error: 'não dá pra denunciar a si mesmo' });
+  await db.prepare(`INSERT INTO reports (reporter_id, target_user_id, message_id, party_id, reason)
+    VALUES (?, ?, ?, ?, ?)`)
+    .run(req.user.id, target, mid || null, pid, r);
+  res.json({ ok: true });
+});
+
+// ---------- exclusão de conta (LGPD + exigência do Google Play) ----------
+app.post('/api/me/delete', auth, async (req, res) => {
+  const uid = req.user.id;
+  // cancela assinatura Stripe se houver (best effort — não bloqueia a exclusão)
+  if (stripe && req.user.stripe_subscription_id) {
+    try { await stripe.subscriptions.cancel(req.user.stripe_subscription_id); }
+    catch (e) { console.log('[account] stripe cancel falhou:', e.message); }
+  }
+  // rolês criados ficam, mas sem dono (a festa é dos presentes, não da conta)
+  await db.prepare('UPDATE parties SET created_by = NULL WHERE created_by = ?').run(uid);
+  // sessões morrem junto; checkins/messages caem em cascade/set null do schema
+  await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  console.log('[account] excluída:', String(uid).slice(0, 8));
+  res.json({ ok: true });
 });
 
 // ---------- admin (premium manual) ----------

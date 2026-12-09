@@ -102,6 +102,26 @@ export default function AuthModal({ onClose }) {
     }
   }
 
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function deleteAccount() {
+    setDeleting(true); setError('');
+    const res = await api('/me/delete', { method: 'POST' });
+    if (res.ok) {
+      // sessão morre no server — limpa token e vira anônimo novo, igual logout
+      setToken(null);
+      rotateDeviceId();
+      try { sessionStorage.setItem('agita_quiet_join', '1'); } catch {}
+      const anon = await ensureAuth();
+      if (anon) setUser(anon);
+      window.location.reload();
+      return;
+    }
+    setDeleting(false);
+    setError(res.data?.error || 'Não consegui excluir — tenta de novo');
+  }
+
   async function logout() {
     await api('/auth/logout', { method: 'POST' });
     setToken(null);
@@ -186,6 +206,25 @@ export default function AuthModal({ onClose }) {
                 <button type="button" className="btn-secondary big" onClick={logout}>
                   🚪 Sair da conta
                 </button>
+                {confirmDelete ? (
+                  <div style={{ marginTop: 10 }}>
+                    <p className="hint">⚠️ Isso apaga sua conta, perfil e histórico de forma <b>permanente</b>. Tem certeza?</p>
+                    <div className="confirm-actions">
+                      <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(false)} disabled={deleting}>
+                        Cancelar
+                      </button>
+                      <button type="button" className="btn-primary" onClick={deleteAccount} disabled={deleting}
+                        style={{ background: '#dc2626' }}>
+                        {deleting ? 'Excluindo…' : 'Sim, excluir tudo'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className="link-btn" style={{ marginTop: 10, color: '#dc2626' }}
+                    onClick={() => setConfirmDelete(true)}>
+                    🗑️ Excluir minha conta
+                  </button>
+                )}
               </>
             ) : (<>
             {googleId && (

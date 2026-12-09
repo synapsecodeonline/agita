@@ -353,6 +353,9 @@ export default function Party() {
   const [comods, setComods] = useState([]);
   const [bannedText, setBannedText] = useState('');
   const [personMenu, setPersonMenu] = useState(null);
+  const [blockedIds, setBlockedIds] = useState(() => new Set());
+  const [reportFor, setReportFor] = useState(null);
+  const [reportReason, setReportReason] = useState('');
   const [dj, setDj] = useState(null); // {id, display_name, is_anon, avatar, link}
   const djRef = useRef(null);
   useEffect(() => { djRef.current = dj; }, [dj]);
@@ -902,6 +905,41 @@ export default function Party() {
       id: m.user_id, display_name: m.display_name, photo_url: m.photo_url,
       avatar: m.avatar, is_anon: m.is_anon,
     });
+  }
+
+  // bloqueios: esconde mensagens em tempo real (o GET do histórico já filtra no server)
+  useEffect(() => {
+    api('/blocks').then(r => {
+      if (!r.ok) return;
+      setBlockedIds(new Set([...(r.data.blocked || []), ...(r.data.blockers || [])]));
+    }).catch(() => {});
+  }, [user?.id]);
+
+  async function toggleBlock(p) {
+    const res = await api('/block', { method: 'POST', body: JSON.stringify({ user_id: p.id }) });
+    if (!res.ok) { flash(res.data?.error || 'Erro'); return; }
+    setBlockedIds(s => {
+      const n = new Set(s);
+      // bloqueado some das duas listas — não sei se agora eu bloqueio ou ele me bloqueia,
+      // então atualizo pelo retorno do server na próxima carga; aqui só escondo na hora
+      n.add(p.id);
+      return n;
+    });
+    flash(res.data.blocked ? `🚫 ${p.display_name || 'A pessoa'} bloqueada — some do chat` : `✅ ${p.display_name || 'A pessoa'} desbloqueada`);
+    setPersonMenu(null);
+    api('/blocks').then(r => {
+      if (r.ok) setBlockedIds(new Set([...(r.data.blocked || []), ...(r.data.blockers || [])]));
+    }).catch(() => {});
+  }
+
+  async function sendReport() {
+    if (!reportFor) return;
+    const res = await api('/report', {
+      method: 'POST',
+      body: JSON.stringify({ user_id: reportFor.id, party_id: id, reason: reportReason.trim() })
+    });
+    setReportFor(null); setReportReason('');
+    flash(res.ok ? '🚩 Denúncia enviada — a gente analisa rapidinho' : (res.data?.error || 'Erro'));
   }
   function sendMeetup() {
     if (!pos) return flash('📍 Ativa a localização pra marcar o ponto de encontro');
@@ -1945,7 +1983,10 @@ export default function Party() {
     (reactionsByTarget[m.ref_id] ||= []).push(m);
   });
   // paquera não aparece no chat — só conta no "😘 Quem te paquerou"
-  const visibleMessages = messages.filter(m => m.kind !== 'reaction' && m.kind !== 'flirt');
+  // bloqueados/bloqueadores somem do chat (server já filtra o histórico)
+  const visibleMessages = messages.filter(m =>
+    m.kind !== 'reaction' && m.kind !== 'flirt' &&
+    !(m.user_id && blockedIds.has(m.user_id)));
   // primeiro "chegou no rolê" do chat — é onde o anônimo vê a sugestão de login
   const firstJoinMsgId = visibleMessages.find(m =>
     m.kind === 'system' && typeof m.body === 'string' && m.body.includes('chegou no rolê'))?.id;
@@ -2784,6 +2825,33 @@ export default function Party() {
               </div>
             )}
             {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
+            <div className="confirm-actions" style={{ marginTop: 10 }}>
+              <button className="btn-secondary" onClick={() => toggleBlock(personMenu)}>
+                {blockedIds.has(personMenu.id) ? '✅ Desbloquear' : '🚫 Bloquear'}
+              </button>
+              <button className="btn-secondary" onClick={() => { setReportFor(personMenu); setReportReason(''); setPersonMenu(null); }}>
+                🚩 Denunciar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reportFor && (
+        <div className="modal-backdrop" onClick={() => setReportFor(null)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setReportFor(null)}>✕</button>
+            <h2>🚩 Denunciar {reportFor.display_name || 'a pessoa'}</h2>
+            <p className="hint">O que aconteceu? (opcional)</p>
+            <textarea
+              className="text-input" rows={3} maxLength={300}
+              placeholder="Ex: spam, assédio, golpe…"
+              value={reportReason} onChange={e => setReportReason(e.target.value)}
+            />
+            <div className="confirm-actions">
+              <button className="btn-secondary" onClick={() => setReportFor(null)}>Cancelar</button>
+              <button className="btn-primary" onClick={sendReport}>Enviar denúncia</button>
+            </div>
           </div>
         </div>
       )}
