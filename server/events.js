@@ -143,6 +143,15 @@ function dfAreaFallback(text) {
   for (const [re, lat, lng] of AREA_COORDS) if (re.test(text)) return { lat, lng };
   return null;
 }
+// coords de centroide de região NÃO são coordenada boa: linhas gravadas
+// antes do geo_fallback existir têm fb=0 com lat/lng de AREA_COORDS —
+// sem essa guarda a proteção de "não regridir" congelava o centroide
+// como se fosse lugar certo (foi o que derrubou Contexto/Jazz/Modão)
+function isCentroidCoord(lat, lng) {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+  return AREA_COORDS.some(([, la, ln]) =>
+    Math.abs(lat - la) < 0.001 && Math.abs(lng - ln) < 0.001);
+}
 const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|park ?way)\w*\b|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
 
 // fila serial de geocodes: Nominatim exige ~1 req/s e UA identificado —
@@ -211,7 +220,7 @@ const VENUE_COORDS = [
   [/man[eé] mercado/i, -15.8419143, -48.0247833],
 ];
 function venueCoords(text) {
-  for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false };
+  for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false, trusted: true };
   return null;
 }
 
@@ -364,7 +373,7 @@ async function collectSympla() {
       start_at: e.start_date || null, end_at: e.end_date || null,
       lat, lng, radius_m: eventRadius(e.name, description),
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
-      venue: (loc.name || loc.address || '').slice(0, 200)
+      venue: (loc.name || loc.address || '').slice(0, 200), trusted: true
     });
   }
   console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} de hoje`);
@@ -472,7 +481,7 @@ async function collectBilheteria() {
       start_at, end_at: new Date(new Date(start_at).getTime() + 12 * 3600e3).toISOString(),
       lat, lng, radius_m: eventRadius(name, description),
       url: `https://www.bilheteriadigital.com/${slug}`,
-      venue: (venue || 'Brasília - DF').slice(0, 200), source: 'bilheteria'
+      venue: (venue || 'Brasília - DF').slice(0, 200), source: 'bilheteria', trusted: true
     };
   });
   const ok = rows.filter(Boolean);
@@ -520,7 +529,7 @@ async function catalogToday() {
     id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
     category: e.category || (e.electronic ? 'eletronica' : 'outros'),
     start_at: e.start_at, end_at: e.end_at, lat: e.lat, lng: e.lng,
-    radius_m: e.radius_m, url: e.url, venue: e.venue
+    radius_m: e.radius_m, url: e.url, venue: e.venue, trusted: true
   }));
 }
 
@@ -553,7 +562,7 @@ export async function collectEvents() {
       category: eventCategory(text),
       start_at: start?.toISOString() || null, end_at: end?.toISOString() || null,
       lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, ev.description),
-      geo_fallback: geo.fallback ? 1 : 0,
+      geo_fallback: geo.fallback ? 1 : 0, trusted: !!geo.trusted,
       url: ev.url || url, venue: (loc || '').slice(0, 200)
     };
   });
@@ -602,7 +611,9 @@ export async function collectEvents() {
   }
   for (const e of uniq) {
     const ex = prevCoords.get(e.id);
-    if (ex && !ex.geo_fallback && typeof ex.lat === 'number') {
+    // trusted = coordenada de fonte exata ou venue curado — sempre vence,
+    // mesmo "pulando" (venue não muda de lugar; geocode comum é que oscila)
+    if (ex && !e.trusted && !ex.geo_fallback && !isCentroidCoord(ex.lat, ex.lng) && typeof ex.lat === 'number') {
       const jumped = haversineM(ex.lat, ex.lng, e.lat, e.lng) > 1500;
       if (e.geo_fallback || jumped) {
         e.lat = ex.lat; e.lng = ex.lng; e.geo_fallback = 0;
