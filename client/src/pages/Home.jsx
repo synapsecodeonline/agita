@@ -190,7 +190,7 @@ export default function Home() {
     festinha: { label: 'Rolêzinho', icon: '🎉' },
     after: { label: 'After / Madrugada', icon: '🌙' },
     openair: { label: 'Open Air', icon: '🌳' },
-    rave: { label: 'Rave / Festival', icon: '🎆' },
+    rave: { label: 'Festival', icon: '🎆' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };

@@ -80,7 +80,7 @@ export const PARTY_TYPES = {
     ],
   },
   rave: {
-    label: 'Rave / Festival', icon: '🎆', radius: 1500,
+    label: 'Festival', icon: '🎆', radius: 1500,
     desc: 'Festival, rave grande, evento com estrutura',
     prompts: [
       '🎆 Festival mode: qual palco é o teu hoje?',
