@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector } from './events.js';
+import { startEventCollector, mapEventVisible } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1177,7 +1177,10 @@ app.get('/api/events', auth, async (req, res) => {
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at
   `).all();
-  res.json({ events });
+  // filtro de novo na leitura — fonte única da regra, nada de evento
+  // fora do contexto farra/festa escapa mesmo que a tabela tenha
+  // linha velha escrita por versão anterior
+  res.json({ events: events.filter(mapEventVisible) });
 });
 
 app.get('/api/parties/:id', auth, async (req, res) => {

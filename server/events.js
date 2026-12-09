@@ -38,6 +38,19 @@ const NON_PARTY_VETO = new RegExp(
   '(?<![\\p{L}\\p{N}])(?:natal\\w*|coroencena|coro|coral|orquestra\\w*|concert\\w*|recital|[óo]pera|ballet|bal[eé]|planet[aá]rio|imersiv\\w*)(?![\\p{L}\\p{N}])',
   'iu');
 
+// O mapa só mostra evento de contexto de farra/festa. Fonte única da
+// regra — usada na coleta E na leitura (/api/events), então nem linha
+// velha/stale escapa.
+export function mapEventVisible(e) {
+  const cat = e.category || 'outros';
+  if (!MAP_CATEGORIES.has(cat)) return false;
+  const txt = `${e.name || ''} ${e.description || ''} ${e.venue || ''}`;
+  if (RELIGIOUS_VETO.test(txt)) return false;
+  // eletrônica é inerentemente rolê — os demais vetos de evento
+  // cultural/temático só se aplicam fora dela
+  return cat === 'eletronica' || !NON_PARTY_VETO.test(txt);
+}
+
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
   const t = `${name} ${desc || ''}`.toLowerCase();
@@ -492,15 +505,7 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => {
-    const cat = e.category || 'outros';
-    if (!MAP_CATEGORIES.has(cat)) return false;
-    const txt = `${e.name || ''} ${e.description || ''} ${e.venue || ''}`;
-    if (RELIGIOUS_VETO.test(txt)) return false;
-    // eletrônica é inerentemente rolê — os demais vetos de evento
-    // cultural/temático só se aplicam fora dela
-    return cat === 'eletronica' || !NON_PARTY_VETO.test(txt);
-  });
+  }).filter(mapEventVisible);
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando
