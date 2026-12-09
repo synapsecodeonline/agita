@@ -120,6 +120,7 @@ export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PART
 export const EVENT_CATEGORIES = {
   eletronica: { label: 'Eletrônica', icon: '🎧', color: '#f59e0b', desc: 'Techno, house, rave, funk, bass' },
   shows:      { label: 'Shows', icon: '🎤', color: '#f59e0b', desc: 'Banda, sertanejo, MPB, rock, turnê' },
+  festa:      { label: 'Festas', icon: '🎉', color: '#f59e0b', desc: 'Balada, festa, confraternização, happy hour' },
   comedia:    { label: 'Stand-up', icon: '🎤', color: '#f59e0b', desc: 'Comédia, stand-up, improviso' },
   teatro:     { label: 'Teatro', icon: '🎭', color: '#f59e0b', desc: 'Peça, musical, monólogo, ópera' },
   esportes:   { label: 'Esportes', icon: '⚽', color: '#f59e0b', desc: 'Futebol, corrida, ginástica, treino' },
@@ -137,11 +138,20 @@ const EVENT_CATEGORY_RULES = [
   ['infantil', catRE('infantil|kids|children\'?s|circo|m[aá]gica para crian|personagens?|princesas?|kids club|teatro infantil|festa infantil')],
   ['esportes', catRE('futebol|fut[ée]is|society|basquete|v[oô]lei|handebol|futsal|corrida|maratona|meia maratona|ciclismo|bike|pedal|trilha|trilhada|caminhada|surf|skate|gin[aá]stica|yoga|crossfit|corrida de rua|desafio|campeonato|competi[cç][aã]o|exposi[cç][aã]o|treino funcional')],
   ['teatro', catRE('pe[cç]a|teatro|musical|mon[oó]logo|[oó]pera|ballet|dramaturgia|espet[aá]culo teatral|mostra de teatro|encontro de teatro')],
-  ['eletronica', catRE('techno|house|psy[-\\s]?trance|psy|rave|open[-\\s]?air|drum\\s*(?:and|n\'?n?)\\s*bass|dnb|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave|hardgroove|bass house|afro ?house|funk carioca|mandelao')],
-  // shows vem ANTES de religioso: "show gospel" classifica como show,
-  // mas o veto religioso do events.js descarta do mapa de qualquer jeito
-  ['shows', catRE('show|turn[eê]|concert|live music|banda|artista|sertanejo|forr[oó]|pagode|samba|ax[eé]|mpb|rock|pop|soul|reggae|hip[- ]?hop|rap|eletr[oô]nica|orquestra|cover|karaok[eê]|festival de m[uú]sica|feira de som|mod[aã]o|country|vanera|ranchera|happy ?hour|boteco|bar de')],
-  ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel')],
+  // sufixo [\p{L}\p{N}]* só em stems inequívocos de gênero; termos curtos
+  // ambíguos (pop, rap, rock, metal, soul, trap, psy, techno, show) ficam
+  // sem sufixo ou com s? — senão "popular", "showroom", "psychology",
+  // "trapiche" e "technology" virariam eletrônica/shows.
+  ['eletronica', catRE('techno|house[\\p{L}\\p{N}]*|psy[-\\s]?trance[\\p{L}\\p{N}]*|psy|rave[\\p{L}\\p{N}]*|open[-\\s]?air[\\p{L}\\p{N}]*|drum\\s*(?:and|n\'?n?)\\s*bass[\\p{L}\\p{N}]*|dnb[\\p{L}\\p{N}]*|dubstep[\\p{L}\\p{N}]*|trance[\\p{L}\\p{N}]*|electro[\\p{L}\\p{N}]*|phonk[\\p{L}\\p{N}]*|baile funk[\\p{L}\\p{N}]*|funk 150[\\p{L}\\p{N}]*|hardstyle[\\p{L}\\p{N}]*|breakbeat[\\p{L}\\p{N}]*|synthwave[\\p{L}\\p{N}]*|future rave[\\p{L}\\p{N}]*|edm[\\p{L}\\p{N}]*|melodic[\\p{L}\\p{N}]*|festival de m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|eletr[oô]nic[ao]s?|bass[\\p{L}\\p{N}]*|trap|grave|hardgroove[\\p{L}\\p{N}]*|bass house[\\p{L}\\p{N}]*|afro ?house[\\p{L}\\p{N}]*|funk carioca[\\p{L}\\p{N}]*|mandelao[\\p{L}\\p{N}]*|tecnobrega[\\p{L}\\p{N}]*|piseiro[\\p{L}\\p{N}]*|arrocha[\\p{L}\\p{N}]*')],
+  // shows = música ao vivo de verdade. Termos de venue/promo (boteco,
+  // bar de, happy hour) NÃO são tipo de evento — moram em 'festa'.
+  ['shows', catRE('shows?|turn[eê]s?[\\p{L}\\p{N}]*|concert[\\p{L}\\p{N}]*|live music[\\p{L}\\p{N}]*|bandas?[\\p{L}\\p{N}]*|artistas?[\\p{L}\\p{N}]*|sertanejo[\\p{L}\\p{N}]*|forr[oó][\\p{L}\\p{N}]*|pagode[\\p{L}\\p{N}]*|samba[\\p{L}\\p{N}]*|ax[eé][\\p{L}\\p{N}]*|mpb|rocks?|pops?|souls?|reggae[\\p{L}\\p{N}]*|hip[- ]?hop[\\p{L}\\p{N}]*|rap|cover band[\\p{L}\\p{N}]*|karaok[eê][\\p{L}\\p{N}]*|festival de m[uú]sica[\\p{L}\\p{N}]*|feira de som[\\p{L}\\p{N}]*|mod[aã]o[\\p{L}\\p{N}]*|country|vanera[\\p{L}\\p{N}]*|ranchera[\\p{L}\\p{N}]*|samba-rock[\\p{L}\\p{N}]*|bossa nova[\\p{L}\\p{N}]*|jazz[\\p{L}\\p{N}]*|blues[\\p{L}\\p{N}]*|flamenco[\\p{L}\\p{N}]*|tango[\\p{L}\\p{N}]*|valsa[\\p{L}\\p{N}]*|chorinho[\\p{L}\\p{N}]*|orquestra de choro[\\p{L}\\p{N}]*|big band[\\p{L}\\p{N}]*|metals?|punk[\\p{L}\\p{N}]*|indie[\\p{L}\\p{N}]*|bailes?')],
+  ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel|par[oó]quia|igreja|templo|liturgia|eucaristia|missa do galo|pastoral|di[aá]cono|bispo|cardeal|vaticano|romaria|peregrina[cç][aã]o|retiro espiritual|encontro de jovens|culto jovem|desperta|show gospel|espet[aá]culo gospel')],
+  // festa = evento de confraternização/pista sem artista nomeado —
+  // última antes do 'outros' pra não roubar show/eletrônica já casados.
+  // SÓ tipo de evento aqui — venue (boteco, clube, bar) NÃO entra,
+  // senão "Clube do Choro" virava festa.
+  ['festa', catRE('festa[\\p{L}\\p{N}]*|balada[\\p{L}\\p{N}]*|boate[\\p{L}\\p{N}]*|danceteria[\\p{L}\\p{N}]*|sextou[\\p{L}\\p{N}]*|confraterniza[\\p{L}\\p{N}]*|happy ?hours?[\\p{L}\\p{N}]*|arrasta|seresta[\\p{L}\\p{N}]*|reveillon[\\p{L}\\p{N}]*|trio el[eé]trico[\\p{L}\\p{N}]*|arrai[aá][\\p{L}\\p{N}]*|quadrilha[\\p{L}\\p{N}]*|s[aã]o jo[aã]o[\\p{L}\\p{N}]*|vaquejada[\\p{L}\\p{N}]*|rodeio[\\p{L}\\p{N}]*|carnaval[\\p{L}\\p{N}]*|bloco de|bloco afro|after party|quermesse[\\p{L}\\p{N}]*|junina[\\p{L}\\p{N}]*|pr[eé][- ]carnaval[\\p{L}\\p{N}]*|samba de enredo[\\p{L}\\p{N}]*|desfile de bloco[\\p{L}\\p{N}]*|botecagem[\\p{L}\\p{N}]*|churrasco[\\p{L}\\p{N}]*|piquenique[\\p{L}\\p{N}]*|degusta[cç][aã]o[\\p{L}\\p{N}]*')],
 ];
 
 // devolve a chave da categoria dominante do texto (nome+desc+venue+org).

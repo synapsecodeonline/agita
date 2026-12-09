@@ -25,23 +25,25 @@ const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 // comédia/stand-up, esportes, religioso, político/jurídico/educação/
 // governo e "outros" — é classificado mas não aparece. O filtro é aqui
 // no servidor: vale pra todo cliente.
-const MAP_CATEGORIES = new Set(['eletronica', 'shows']);
+const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'festa']);
 // veto religioso: gospel/culto/igreja NUNCA aparece no mapa, mesmo que o
 // evento também tenha cara de show ("show gospel", "missaShow")
 const RELIGIOUS_VETO = new RegExp(
   '(?<![\\p{L}\\p{N}])(?:culto|missa|igreja|templo|assembleia de deus|cat[oó]lic[oa]s?|evang[eé]lic[oa]s?|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|louvor|adora[cç][aã]o|prega[cç][aã]o|gospel|biblia|jeov[aá]|santu[aá]rio|paroquia|par[oó]quia)(?![\\p{L}\\p{N}])',
   'iu');
 // veto cultural: evento temático/de plateia (natal, coro, orquestra,
-// concerto, ópera, balé...) não é contexto de farra/festa. Não se
-// aplica a eletrônica — rave/festa eletrônica já é rolê por definição.
+// concerto, ópera, balé, apresentação escolar...) não é contexto de
+// farra/festa — vale pra TODA categoria, inclusive eletrônica (uma
+// "apresentação de alunos" mal etiquetada como eletrônica não é rave).
 const NON_PARTY_VETO = new RegExp(
   '(?<![\\p{L}\\p{N}])(?:natal\\w*|coroencena|coro|coral|orquestra\\w*|concert\\w*|recital|[óo]pera|ballet|bal[eé]|planet[aá]rio|imersiv\\w*|' +
   // político / eleitoral
   'pol[ií]tic\\w*|elei[cç]\\w*|campanha\\w*|debate\\w*|candidat\\w*|vota[cç][aã]o|plebiscito|referendo|' +
   // jurídico / institucional
   'jur[ií]dic\\w*|magistratura|tribunal\\w*|oab\\b|audi[eê]ncia|j[uú]ri\\b|defensoria|' +
-  // educação / corporativo
+  // educação / corporativo / escolar
   'palestra\\w*|semin[aá]rio\\w*|curso\\w*|aula\\w*|oficina\\w*|workshop\\w*|congress\\w*|simp[oó]sio\\w*|f[oó]rum\\w*|summit\\w*|capacita\\w*|treinamento|' +
+  'formatura|apresenta[cç][aã]o\\s+(?:dos?\\s+)?alunos|espet[aá]culo\\s+(?:de|dos)\\s+alunos|alunos\\s+da\\s+escola|escola\\s+(?:municipal|estadual|particular|privada|p[uú]blica|bil[ií]ngue)|ensino\\s+(?:fundamental|m[eé]dio|infantil)|creche|' +
   // governo / oficial
   'prefeitura|prefeit\\w*|governo\\w*|c[aâ]mara\\w*|assembleia legislativa|ministerio|secretaria\\w*|vereador\\w*|deputad\\w*|senador\\w*|inaugura\\w*|posse\\b|' +
   // feira / exposição / formal
@@ -56,9 +58,7 @@ export function mapEventVisible(e) {
   if (!MAP_CATEGORIES.has(cat)) return false;
   const txt = `${e.name || ''} ${e.description || ''} ${e.venue || ''}`;
   if (RELIGIOUS_VETO.test(txt)) return false;
-  // eletrônica é inerentemente rolê — os demais vetos de evento
-  // cultural/temático só se aplicam fora dela
-  return cat === 'eletronica' || !NON_PARTY_VETO.test(txt);
+  return !NON_PARTY_VETO.test(txt);
 }
 
 // ---------- raio por tipo de evento ----------
@@ -452,8 +452,9 @@ async function catalogToday() {
   const { y, m, d } = todaySP();
   const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
   const dayEnd = new Date(dayStart.getTime() + 86400e3);
-  // todas as categorias entram no mapa — o app filtra no cliente.
-  // `electronic` fica só como flag legada; `category` é o que vale.
+  // eventos do catálogo que acontecem HOJE (America/Sao_Paulo) — entram
+  // no mapa junto com os do Rolebom/Sympla. O mapa em si filtra por
+  // MAP_CATEGORIES + vetos em mapEventVisible (na coleta e na leitura).
   const rows = await db.prepare(`SELECT * FROM event_catalog`).all();
   return rows.filter(e => {
     const s = e.start_at ? new Date(e.start_at) : null;
