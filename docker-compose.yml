@@ -3,6 +3,15 @@ services:
     build: .
     ports:
       - "3100:3000"
+    # Traefik (docker provider, host network): sem essas labels o host
+    # agitaweb.tech fica sem rota → 404. Manter SEMPRE aqui — compose
+    # sobrescreve labels manuais do container a cada recreate.
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.agita.rule=Host(`agitaweb.tech`)
+      - traefik.http.routers.agita.entrypoints=websecure
+      - traefik.http.routers.agita.tls.certresolver=letsencrypt
+      - traefik.http.services.agita.loadbalancer.server.port=3000
     environment:
       DB_PATH: /app/server/data/agita.db
       PORT: 3000
