@@ -21,10 +21,11 @@ const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 
 // ---------- classificação ----------
 // O mapa mostra SÓ eventos de entretenimento: shows, festas e similares.
-// Categorias que entram no scheduled_events — esportes, religioso e
-// "outros" (seminários, feiras, workshops) são classificados mas não
-// aparecem. O filtro é aqui no servidor: vale pra todo cliente.
-const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'comedia', 'teatro', 'infantil']);
+// Categorias que entram no scheduled_events — esportes, religioso,
+// comédia/stand-up e "outros" (seminários, feiras, workshops) são
+// classificados mas não aparecem. O filtro é aqui no servidor: vale
+// pra todo cliente.
+const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'teatro', 'infantil']);
 // veto religioso: gospel/culto/igreja NUNCA aparece no mapa, mesmo que o
 // evento também tenha cara de show ("show gospel", "missaShow")
 const RELIGIOUS_VETO = new RegExp(
