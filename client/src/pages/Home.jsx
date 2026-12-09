@@ -123,9 +123,17 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
     const pts = posPt ? [...worldPts, posPt] : worldPts;
     if (!pts.length) { readyRef.current?.(); return; }
     // moveend + timeout de segurança: se a câmera já estiver no lugar
-    // o evento pode não disparar e o preload ficaria preso
+    // o evento pode não disparar e o preload ficaria preso.
+    // reporta o zoom final — o botão "voltar pra mim" usa esse zoom
+    // pra voltar à visão geral de todos os pontos. Só reporta quando
+    // um fly real aconteceu nesta execução — re-runs por GPS não
+    // podem sobrescrever o zoom da abertura com o zoom do pinch
     let finished = false;
-    const done = () => { if (finished) return; finished = true; readyRef.current?.(); };
+    let flew = false;
+    const done = () => {
+      if (finished) return; finished = true;
+      readyRef.current?.(flew ? map.getZoom() : undefined);
+    };
     map.once('moveend', done);
     setTimeout(done, 2000);
     // re-voa SÓ quando os pontos do MUNDO mudam (rolê/evento novo).
@@ -136,9 +144,11 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
     if (pts.length === 1) {
+      flew = true;
       map.flyTo(pts[0], 10, { duration: 0.9 });
       return;
     }
+    flew = true;
     map.flyToBounds(pts, {
       padding: [40, 40],
       maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
@@ -150,6 +160,7 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
 
 export default function Home() {
   const [pos, setPos] = useState(null);
+  const homeZoomRef = useRef(null); // zoom da abertura (todos os pontos) — usado no botão 📍
   const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m) — vai pro servidor na tolerância
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
@@ -715,13 +726,15 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
-          <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
+          <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
+            onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
             onClick={() => {
               const m = mapRef.current;
-              if (m) m.flyTo(pos, m.getZoom(), { duration: 0.8 }); // mesmo zoom, só recentraliza
+              // zoom da abertura (todos os pontos); fallback pro zoom atual
+              if (m) m.flyTo(pos, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
             }}>
             📍
           </button>
