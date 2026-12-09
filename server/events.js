@@ -9,7 +9,7 @@ import db from './db.js';
 import { eventCategory, inBrazil, haversineM } from './utils.js';
 
 const CITY = 'brasilia';
-const UA = { 'User-Agent': 'agita-events/1.0 (+https://agita.onrender.com)' };
+const UA = { 'User-Agent': 'agita-events/1.0 (+https://agitaweb.tech; contato@agitaweb.tech)' };
 // Cloudflare das ticketeiras bloqueia UA de bot — browser UA passa
 const BROWSER_UA = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
@@ -145,13 +145,42 @@ function dfAreaFallback(text) {
 }
 const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|park ?way)\w*\b|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
 
+// fila serial de geocodes: Nominatim exige ~1 req/s e UA identificado —
+// a rajada paralela do mapPool derrubava tudo em HTTP 429/629 e o mapa
+// inteiro caía no centroide da região (pontos a 1-4km do lugar certo)
+let geoChain = Promise.resolve();
+let geoLast = 0;
+function enqueueGeo(fn) {
+  const p = geoChain.then(async () => {
+    const wait = 1100 - (Date.now() - geoLast);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    geoLast = Date.now();
+    return fn();
+  });
+  geoChain = p.catch(() => {});
+  return p;
+}
+
 async function geocodeQuery(q) {
   // Nominatim primeiro (melhor em endereço BR); Photon/komoot como
-  // fallback — o Nominatim estrangula IP de datacenter depois de ~1 req/s
+  // fallback. Retry 1x em 429/5xx — rate-limit de datacenter é
+  // transitório e o evento não pode morrer por isso
   try {
-    const j = JSON.parse(await fetchText(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=br&limit=1&accept-language=pt-BR`,
-      6000));
+    let j = null;
+    for (let attempt = 0; attempt < 2 && !j; attempt++) {
+      try {
+        j = JSON.parse(await fetchText(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=br&limit=1&accept-language=pt-BR`,
+          6000));
+      } catch (e) {
+        if (attempt === 0 && /HTTP (429|5\d\d)/.test(e.message)) {
+          await new Promise(r => setTimeout(r, 2500));
+          continue;
+        }
+        console.error('events geocode nominatim:', e.message);
+        break;
+      }
+    }
     if (j?.[0]) {
       const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
       // geocoder às vezes resolve o nome num lugar de outro estado —
@@ -161,11 +190,28 @@ async function geocodeQuery(q) {
   } catch (e) { console.error('events geocode nominatim:', e.message); }
   try {
     const j = JSON.parse(await fetchText(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=pt`,
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=pt&lat=-15.79&lon=-47.88`,
       6000));
     const c = j?.features?.[0]?.geometry?.coordinates;
     if (c && inBrazil(c[1], c[0])) return { lat: c[1], lng: c[0] };
   } catch (e) { console.error('events geocode photon:', e.message); }
+  return null;
+}
+
+// venues recorrentes do DF com coordenada verificada no OSM — match por
+// regex no texto (nome+localidade). Geocoder erra venue com nome próprio
+// ("Varanda do Contexto" caía no centroide a 3km); aqui é exato e grátis.
+// Beer House tem várias unidades — só mapeia a de Ceilândia/QNM quando o
+// texto confirma a região.
+const VENUE_COORDS = [
+  [/contexto|varanda do contexto/i, -15.8182521, -47.8669701],
+  [/beer house[\s\S]*(?:ceil|qnm|setor m)|(?:ceil|qnm|setor m)[\s\S]*beer house/i, -15.8195768, -48.1080233],
+  [/clube do choro/i, -15.7893120, -47.8991414],
+  [/pra[cç]a das av[oó]s|crs ?506/i, -15.8091775, -47.9014972],
+  [/man[eé] mercado/i, -15.8419143, -48.0247833],
+];
+function venueCoords(text) {
+  for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false };
   return null;
 }
 
@@ -175,28 +221,38 @@ async function geocodeAddress(loc, locality) {
   const key = `${raw}|${locality || ''}`.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
 
+  // venue conhecido → exato, sem geocoder
+  const venueHit = venueCoords(`${raw} ${locality || ''}`);
+  if (venueHit) { geoCache.set(key, venueHit); return venueHit; }
+
   const candidates = [];
   const cep = raw.match(/\b\d{5}-?\d{3}\b/);
   if (cep) candidates.push(`${cep[0]}, Brasil`);
   const area = raw.match(DF_AREAS_RE);
   if (area) candidates.push(`${area[0]}, ${locality || 'Brasília'}, Brasil`);
   if (raw) candidates.push(`${raw}, Brasil`);
+  // 1º segmento costuma ser o nome do lugar ("SCES Trecho 2, Contexto
+  // Bar..." → "SCES Trecho 2") — nome de venue resolve melhor que a
+  // string inteira bagunçada
+  const firstSeg = raw.split(',')[0].trim();
+  if (firstSeg && firstSeg !== raw) candidates.push(`${firstSeg}, ${locality || 'Brasília'}, Brasil`);
   if (locality && raw) candidates.push(`${raw.split(',').pop().trim()}, ${locality}, Brasil`);
 
   // âncora: se o endereço cita uma região do DF, o resultado tem que
   // cair perto dela — geocoder errando de cidade punha o marcador a
   // centenas de km ("de vez em quando no lugar errado")
   const anchor = dfAreaFallback(`${raw} ${locality || ''}`);
-  const nearAnchor = (r) => !anchor || haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= 80000;
+  const nearAnchor = (r) => !anchor || haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= 50000;
 
   let result = null;
   for (const q of candidates) {
-    const r = await geocodeQuery(q);
-    if (r && nearAnchor(r)) { result = r; break; }
+    const r = await enqueueGeo(() => geocodeQuery(q));
+    if (r && nearAnchor(r)) { result = { ...r, fallback: false }; break; }
   }
   // geocoders fora do ar/rate-limit → centroide da região do DF.
-  // Melhor um marcador ~2km do venue que evento nenhum no mapa.
-  if (!result) result = anchor;
+  // Melhor um marcador ~2km do venue que evento nenhum no mapa —
+  // marcado como fallback pro client sinalizar "localização aproximada"
+  if (!result) result = anchor ? { ...anchor, fallback: true } : null;
   geoCache.set(key, result);
   return result;
 }
@@ -497,6 +553,7 @@ export async function collectEvents() {
       category: eventCategory(text),
       start_at: start?.toISOString() || null, end_at: end?.toISOString() || null,
       lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, ev.description),
+      geo_fallback: geo.fallback ? 1 : 0,
       url: ev.url || url, venue: (loc || '').slice(0, 200)
     };
   });
@@ -531,9 +588,9 @@ export async function collectEvents() {
   // e cor trocando na tela)
   for (const e of uniq) {
     await db.prepare(`
-      INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-    `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom');
+      INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source, geo_fallback)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom', e.geo_fallback || 0);
   }
   if (uniq.length) {
     const ph = uniq.map(() => '?').join(',');
