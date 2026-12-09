@@ -1372,7 +1372,11 @@ export default function Party() {
 
   useEffect(() => {
     api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
-    loadParty();
+    // 1ª carga JÁ com coords do cache — sem isso distance/within_radius
+    // vinham null e o chat de evento longe ficava travado esperando o
+    // 1º fix do GPS + um 2º loadParty pra calcular tooFar
+    const c0 = getGeo(86400000);
+    loadParty(c0?.lat, c0?.lng, c0?.acc);
     requestGeo();
     // se a festa não carregar (token ainda processando, rede), tenta de novo rápido até subir
     const lpRetry = setInterval(() => { if (!partyReady.current) loadParty(); }, 3000);
@@ -1488,7 +1492,8 @@ export default function Party() {
       const t = getToken();
       if (t) socket.emit('auth', { token: t }); // re-auth tardio (token anon pode chegar depois do connect)
       socket.emit('join', id);
-      loadParty(pos?.lat, pos?.lng);
+      const g = posRef.current || getGeo(86400000);
+      loadParty(g?.lat, g?.lng, g?.acc);
       pollMessages();
     };
     socket.on('connect', joinRoom);
@@ -1976,7 +1981,12 @@ export default function Party() {
   // 500m) — antes era raio+200 fixo e divergia do within_radius do backend
   const geoAcc = (pos?.acc ?? posRef.current?.acc) || 0;
   const tooFar = pos && distance !== null && distance > (party.radius_m + 200 + Math.min(geoAcc, 500)) && !youHere;
-  const canPost = active && !chatLocked && (youHere || tooFar);
+  // canPost espelha o servidor: texto/reply/eta/prompt/reaction passam
+  // mesmo de longe (FAR_OK). Só trava enquanto dá pra provar que a
+  // pessoa está DENTRO do raio aguardando o auto-check-in — longe ou
+  // sem GPS o chat abre na hora (antes exigia pos+distance e o rolê de
+  // evento distante ficava "carregando" até o 1º fix do GPS)
+  const canPost = active && !chatLocked && (youHere || tooFar || !(pos && distance !== null));
 
   const reactionsByTarget = {};
   messages.filter(m => m.kind === 'reaction').forEach(m => {
