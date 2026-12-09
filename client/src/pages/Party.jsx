@@ -2468,7 +2468,7 @@ export default function Party() {
                       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
                       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
                     </svg>
-                    {' '}Entra com sua conta — responde, reage e aparece com seu nome
+                    {' '}Entra com sua conta e libera o rolê inteiro — chat, reações, fotos e paquera 🔥
                   </button>
                 )}
               </React.Fragment>
