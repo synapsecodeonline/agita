@@ -166,6 +166,7 @@ export default function Home() {
   });
   const { user } = useAuth();
   const navigate = useNavigate();
+  const mapRef = useRef(null);
   const socketRef = useRef(null);
 
   useEffect(() => {
@@ -637,9 +638,9 @@ export default function Home() {
       </div>
 
       <div className="map-wrap">
-        <MapContainer center={[-15.83, -47.88]} zoom={10} className="map"
+        <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
-          attributionControl={false}>
+          zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
@@ -703,6 +704,12 @@ export default function Home() {
           <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
         </MapContainer>
+        {framed && pos && (
+          <button className="map-recenter" title="Voltar pra sua localização"
+            onClick={() => mapRef.current?.flyTo(pos, 16, { duration: 0.8 })}>
+            📍
+          </button>
+        )}
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
