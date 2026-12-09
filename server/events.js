@@ -20,12 +20,12 @@ const REFRESH_MS = 3600 * 1000; // fontes do dia revalidam de hora em hora
 const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 
 // ---------- classificação ----------
-// O mapa mostra SÓ eventos de entretenimento: shows, festas e similares.
-// Categorias que entram no scheduled_events — esportes, religioso,
-// comédia/stand-up e "outros" (seminários, feiras, workshops) são
-// classificados mas não aparecem. O filtro é aqui no servidor: vale
-// pra todo cliente.
-const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'teatro', 'infantil']);
+// O mapa mostra SÓ farra com bebida: eletrônica (raves/festas) e shows
+// de música ao vivo / eventos de bar. Todo o resto — teatro, infantil,
+// comédia/stand-up, esportes, religioso, político/jurídico/educação/
+// governo e "outros" — é classificado mas não aparece. O filtro é aqui
+// no servidor: vale pra todo cliente.
+const MAP_CATEGORIES = new Set(['eletronica', 'shows']);
 // veto religioso: gospel/culto/igreja NUNCA aparece no mapa, mesmo que o
 // evento também tenha cara de show ("show gospel", "missaShow")
 const RELIGIOUS_VETO = new RegExp(
@@ -35,7 +35,17 @@ const RELIGIOUS_VETO = new RegExp(
 // concerto, ópera, balé...) não é contexto de farra/festa. Não se
 // aplica a eletrônica — rave/festa eletrônica já é rolê por definição.
 const NON_PARTY_VETO = new RegExp(
-  '(?<![\\p{L}\\p{N}])(?:natal\\w*|coroencena|coro|coral|orquestra\\w*|concert\\w*|recital|[óo]pera|ballet|bal[eé]|planet[aá]rio|imersiv\\w*)(?![\\p{L}\\p{N}])',
+  '(?<![\\p{L}\\p{N}])(?:natal\\w*|coroencena|coro|coral|orquestra\\w*|concert\\w*|recital|[óo]pera|ballet|bal[eé]|planet[aá]rio|imersiv\\w*|' +
+  // político / eleitoral
+  'pol[ií]tic\\w*|elei[cç]\\w*|campanha\\w*|debate\\w*|candidat\\w*|vota[cç][aã]o|plebiscito|referendo|' +
+  // jurídico / institucional
+  'jur[ií]dic\\w*|magistratura|tribunal\\w*|oab\\b|audi[eê]ncia|j[uú]ri\\b|defensoria|' +
+  // educação / corporativo
+  'palestra\\w*|semin[aá]rio\\w*|curso\\w*|aula\\w*|oficina\\w*|workshop\\w*|congress\\w*|simp[oó]sio\\w*|f[oó]rum\\w*|summit\\w*|capacita\\w*|treinamento|' +
+  // governo / oficial
+  'prefeitura|prefeit\\w*|governo\\w*|c[aâ]mara\\w*|assembleia legislativa|ministerio|secretaria\\w*|vereador\\w*|deputad\\w*|senador\\w*|inaugura\\w*|posse\\b|' +
+  // feira / exposição / formal
+  'mostra\\b|feira\\b|expo\\w*|exposi\\w*|cerim[oó]nia|conclave)(?![\\p{L}\\p{N}])',
   'iu');
 
 // O mapa só mostra evento de contexto de farra/festa. Fonte única da
