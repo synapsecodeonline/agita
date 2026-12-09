@@ -89,6 +89,21 @@ function smartMaxZoom(n) {
   return 9;
 }
 
+// esconde os overlays do mapa (chips/legenda) enquanto um popup está
+// aberto — o popup do Leaflet não consegue ficar acima deles por causa
+// do stacking context do map-pane
+function PopupSync({ onPopup }) {
+  const map = useMap();
+  useEffect(() => {
+    const open = () => onPopup(true);
+    const close = () => onPopup(false);
+    map.on('popupopen', open);
+    map.on('popupclose', close);
+    return () => { map.off('popupopen', open); map.off('popupclose', close); };
+  }, [map, onPopup]);
+  return null;
+}
+
 function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
   const map = useMap();
   const lastKey = useRef('');
@@ -289,6 +304,10 @@ export default function Home() {
 
   const [booted, setBooted] = useState(false);
   const [framed, setFramed] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const overlayStyle = popupOpen
+    ? { opacity: 0, pointerEvents: 'none', transition: 'opacity .15s' }
+    : { opacity: 1, transition: 'opacity .15s' };
   // folga pro GPS: no APK a permissão pode demorar ~60s — sem isso o
   // preload ficava preso esperando pos/geoErr. Passados 5s a câmera
   // enquadra sem o ponto do usuário e o GPS entra depois sem re-voar
@@ -679,17 +698,18 @@ export default function Home() {
             </React.Fragment>
             );
           })}
+          <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
         </MapContainer>
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
         {framed && events.length > 0 && (
-          <div className="evcat-bar">
+          <div className="evcat-bar" style={overlayStyle}>
             <button className={`evcat-chip${evCat === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
               onClick={() => pickEvCat('all')}>
-              🎪 Todos <b>{events.length}</b>
+              Todos <b>{events.length}</b>
             </button>
             {evCatKeys.map(k => {
               const ci = evCatInfo(k);
@@ -698,7 +718,7 @@ export default function Home() {
                   style={{ '--chip-c': ci.color }}
                   onClick={() => pickEvCat(k)}
                   title={ci.desc || ci.label}>
-                  {ci.icon} {ci.label} <b>{evCatCounts[k]}</b>
+                  {ci.label} <b>{evCatCounts[k]}</b>
                 </button>
               );
             })}
@@ -707,11 +727,11 @@ export default function Home() {
         {framed && (() => {
           const items = [];
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
-            items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
+            items.push({ c: typeColor(t), label: typeInfo(t).label }));
           // eventos = UMA entrada só na legenda (todos laranja — categoria
           // é detalhe do popup/chips, não da legenda)
-          if (visibleEvents.length) items.push({ c: EVENT_COLOR, label: '🎪 Eventos' });
-          if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
+          if (visibleEvents.length) items.push({ c: EVENT_COLOR, label: 'Eventos' });
+          if (pos) items.push({ c: '#7c3aed', label: 'Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda
           const seenLg = new Set();
@@ -722,7 +742,7 @@ export default function Home() {
           });
           if (!uniqItems.length) return null;
           return (
-            <div className="map-legend">
+            <div className="map-legend" style={overlayStyle}>
               {uniqItems.map((it, i) => (
                 <span key={i} className="map-legend-item">
                   <i style={{ background: it.c }} />{it.label}
