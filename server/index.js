@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName } from './utils.js';
+import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector } from './events.js';
 
@@ -406,7 +406,8 @@ app.get('/api/config', (req, res) => res.json({
   googleClientId: process.env.GOOGLE_CLIENT_ID || null,
   appleClientId: process.env.APPLE_CLIENT_ID || null,
   rtcIceServers,
-  partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }]))
+  partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }])),
+  eventCategories: Object.fromEntries(Object.entries(EVENT_CATEGORIES).map(([k, v]) => [k, { label: v.label, icon: v.icon, color: v.color, desc: v.desc }]))
 }));
 
 // ---------- waitlist do site (aviso de saída de testes) ----------
@@ -998,9 +999,10 @@ app.post('/api/checkin', auth, async (req, res) => {
   } else if (party_id) {
     party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
     if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-    // rolê de evento agendado aceita gente de longe (modo longe no chat);
-    // rolê orgânico continua exigindo proximidade
-    if (hasCoords && !party.event_id && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
+    // rolê de evento agendado ou festa privada aceita gente de longe
+    // (modo longe no chat) — o link de convite É a autorização da
+    // privada; rolê orgânico continua exigindo proximidade
+    if (hasCoords && !party.event_id && !party.is_private && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
       return res.status(400).json({ error: 'longe demais desse rolê' });
   } else {
     // acha festa próxima ou cria uma nova
@@ -1165,7 +1167,8 @@ app.get('/api/parties', auth, async (req, res) => {
   res.json({ parties });
 });
 
-// eventos eletrônicos de HOJE (Rolebom) — marcadores no mapa, sem chat.
+// eventos agendados de HOJE (Sympla, Rolebom, Ingresse, Bilheteria) —
+// marcadores no mapa por categoria, sem chat.
 // A festa só vira rolê quando alguém faz check-in dentro do raio.
 app.get('/api/events', auth, async (req, res) => {
   const events = await db.prepare(`

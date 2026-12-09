@@ -28,13 +28,28 @@ const TYPE_COLORS = {
   openair: '#06b6d4',
   rave: '#ec4899',
   estudio: '#3b82f6',
+  aniversario: '#f97316',
+  churrasco: '#84cc16',
+  namorados: '#f472b6',
+  recepcao: '#eab308',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
-// eventos externos = UM tipo só no mapa: ponto laranja de ingresso.
-// Antes cada fonte tinha cor própria → legenda repetia "Evento" 4x
-// e duas cores colidiam com tipos de rolê (After/Bilheteria).
-const EVENT_COLOR = '#f59e0b';
-const eventColor = () => EVENT_COLOR;
+// eventos externos = ponto colorido POR CATEGORIA (mesma paleta do
+// /api/config → eventCategories). O filtro de chips no Home decide quais
+// aparecem; a cor identifica o gênero no mapa e na legenda.
+const EVENT_COLOR = '#f59e0b'; // fallback se a categoria não tiver cor
+const EVENT_CAT_COLORS = {
+  eletronica: '#ec4899', shows: '#f97316', comedia: '#eab308', teatro: '#a78bfa',
+  esportes: '#22c55e', infantil: '#38bdf8', religioso: '#f59e0b', outros: '#94a3b8',
+};
+const eventColor = (cat) => EVENT_CAT_COLORS[cat || 'outros'] || EVENT_COLOR;
+// metadados de fallback caso /api/config não carregue (offline etc.)
+const EVENT_CAT_META = {
+  eletronica: { icon: '🎧', label: 'Eletrônica' }, shows: { icon: '🎤', label: 'Shows' },
+  comedia: { icon: '🎭', label: 'Stand-up' }, teatro: { icon: '🎭', label: 'Teatro' },
+  esportes: { icon: '⚽', label: 'Esportes' }, infantil: { icon: '🧸', label: 'Infantil' },
+  religioso: { icon: '⛪', label: 'Religioso' }, outros: { icon: '🎪', label: 'Outros' },
+};
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
 const partyLabel = (p, st) =>
@@ -131,6 +146,11 @@ export default function Home() {
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
+  const [eventCats, setEventCats] = useState({});
+  // filtro de categoria dos eventos do mapa — preferência salva no aparelho
+  const [evCat, setEvCat] = useState(() => {
+    try { return localStorage.getItem('agita:evcat') || 'all'; } catch { return 'all'; }
+  });
   const [refOpen, setRefOpen] = useState(false);
   const [refStats, setRefStats] = useState(null);
   const [refCopied, setRefCopied] = useState(false);
@@ -139,7 +159,11 @@ export default function Home() {
   const socketRef = useRef(null);
 
   useEffect(() => {
-    api('/config').then(r => { if (r.ok && r.data.partyTypes) setPartyTypes(r.data.partyTypes); });
+    api('/config').then(r => {
+      if (!r.ok) return;
+      if (r.data.partyTypes) setPartyTypes(r.data.partyTypes);
+      if (r.data.eventCategories) setEventCats(r.data.eventCategories);
+    });
   }, []);
   const TYPE_FALLBACK = {
     festinha: { label: 'Rolêzinho', icon: '🎉' },
@@ -147,8 +171,29 @@ export default function Home() {
     openair: { label: 'Open Air', icon: '🌳' },
     rave: { label: 'Rave / Festival', icon: '🎆' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
+    aniversario: { label: 'Aniversário', icon: '🎂' },
+    churrasco: { label: 'Churrasco', icon: '🍖' },
+    namorados: { label: 'Dia dos Namorados', icon: '💑' },
+    recepcao: { label: 'Recepção / Casamento', icon: '🥂' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
+
+  // ---------- filtro de eventos por categoria ----------
+  const evCatInfo = (c) => eventCats[c]
+    || { ...(EVENT_CAT_META[c] || { icon: '🎪', label: c || 'Evento' }), color: eventColor(c), desc: '' };
+  const pickEvCat = (c) => {
+    setEvCat(c);
+    try { localStorage.setItem('agita:evcat', c); } catch {}
+  };
+  // contagem por categoria só das categorias presentes hoje — chip some
+  // quando não tem evento daquele tipo (mapa limpo, sem filtro morto)
+  const evCatCounts = {};
+  events.forEach(e => { const c = e.category || 'outros'; evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
+  // união das chaves do config + categorias presentes — se o /config
+  // falhar, os chips ainda aparecem com label/ícone de fallback
+  const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
+    .filter(k => evCatCounts[k]);
+  const visibleEvents = events.filter(e => evCat === 'all' || (e.category || 'outros') === evCat);
 
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
@@ -280,7 +325,8 @@ export default function Home() {
     const p1 = api('/parties' + qs).then(r => {
       if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
     });
-    // eventos eletrônicos de hoje (Rolebom) — só marcadores no mapa
+    // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
+    // Bilheteria) — marcadores por categoria no mapa
     const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
@@ -634,8 +680,9 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && events.map(ev => {
-            const ec = eventColor(ev);
+          {framed && visibleEvents.map(ev => {
+            const ec = eventColor(ev.category);
+            const ci = evCatInfo(ev.category);
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
@@ -644,7 +691,8 @@ export default function Home() {
                 icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
                 <Popup>
                   <b>🎫 {ev.name}</b><br />
-                  📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
+                  {ci.icon} {ci.label}
+                  {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
                   {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
@@ -658,16 +706,38 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <FitAll parties={parties} events={events} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
+          <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace} onReady={() => setFramed(true)} />
         </MapContainer>
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
+        )}
+        {framed && events.length > 0 && (
+          <div className="evcat-bar">
+            <button className={`evcat-chip${evCat === 'all' ? ' sel' : ''}`}
+              onClick={() => pickEvCat('all')}>
+              🎪 Todos <b>{events.length}</b>
+            </button>
+            {evCatKeys.map(k => {
+              const ci = evCatInfo(k);
+              return (
+                <button key={k} className={`evcat-chip${evCat === k ? ' sel' : ''}`}
+                  style={{ '--chip-c': ci.color }}
+                  onClick={() => pickEvCat(k)}
+                  title={ci.desc || ci.label}>
+                  {ci.icon} {ci.label} <b>{evCatCounts[k]}</b>
+                </button>
+              );
+            })}
+          </div>
         )}
         {framed && (() => {
           const items = [];
           [...new Set(parties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: `${typeInfo(t).icon} ${typeInfo(t).label}` }));
-          if (events.length) items.push({ c: EVENT_COLOR, label: '🎫 Evento' });
+          [...new Set(visibleEvents.map(e => e.category || 'outros'))].forEach(c => {
+            const ci = evCatInfo(c);
+            items.push({ c: ci.color || eventColor(c), label: `${ci.icon} ${ci.label}` });
+          });
           if (pos) items.push({ c: '#7c3aed', label: '📍 Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda

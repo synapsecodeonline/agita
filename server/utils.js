@@ -101,9 +101,105 @@ export const PARTY_TYPES = {
       '🤠 E aí, candango: quem aqui é do DF nessa sessão?',
     ],
   },
+  aniversario: {
+    label: 'Aniversário', icon: '🎂', radius: 300,
+    desc: 'Festa de aniversário, bolo, parabéns',
+    prompts: [
+      '🎂 Feliz aniversário! Qual a idade que tá fazendo?',
+      '🕯️ Quantas velas vai soprar esse ano?',
+      '🍾 O presente mais doido que já ganharam pra você',
+      '🎤 A música que não pode faltar no parabéns',
+      '✨ O que você mais curtiu até agora da festa?',
+      '🥳 Aniversário de quem? Manda parabéns no chat',
+      '🎁 Presente da galera: o melhor e o mais esquisito?',
+      '🔥 Melhor aniversário que você já viveu — conta aí',
+    ],
+  },
+  churrasco: {
+    label: 'Churrasco', icon: '🍖', radius: 400,
+    desc: 'Churrasco, churras, derby de carne',
+    prompts: [
+      '🍖 Ponto da carne hoje: mal passada, ao ponto ou bem passada?',
+      '🔥 Quem é o churrasqueiro oficial da resenha?',
+      '🥤 Chope ou refri? O veredito da galera',
+      '🍔 Pão de alho ou mandioca? Não vale fugir',
+      '🎤 O sertanejo que não pode faltar na caixa',
+      '😋 O melhor churrasco que você já foi na vida?',
+      '🥩 Carne de primeira ou a conversa é que é o prato?',
+      '✨ O que não pode faltar na sua mesa de churrasco?',
+    ],
+  },
+  namorados: {
+    label: 'Dia dos Namorados', icon: '💑', radius: 300,
+    desc: 'Encontro romântico, date, dia dos namorados',
+    prompts: [
+      '💑 Como vocês se conheceram? Conta a origem',
+      '✨ O que te conquistou na primeira vez?',
+      '🍷 Jantar à luz de vela ou programa mais roots?',
+      '🎁 Presente trocado ou ainda deve? Sem pressão',
+      '🥰 Melhor date que vocês já viveram juntos?',
+      '💌 Uma mensagem pro crush que tá do lado',
+      '🌙 Plano pro resto da noite — e pro dia seguinte?',
+      '💍 E aí, tem pedido rolando ou tá na fase de curtir?',
+    ],
+  },
+  recepcao: {
+    label: 'Recepção / Casamento', icon: '🥂', radius: 500,
+    desc: 'Casamento, formatura, festa de debutante',
+    prompts: [
+      '🥂 Brinde de abertura — o que tá na taça?',
+      '💃 Primeira dança: quem arrisca primeiro?',
+      '✨ O look mais impecável da festa — descreve',
+      '🎂 O momento mais marcante até agora?',
+      '📸 Foto oficial do grupo — para tudo e sorri',
+      '💌 Manda um recado pra quem não pôde vir',
+      '🎶 O hit que tá tocando e todo mundo cantando junto',
+      '🥰 Pra quem é essa festa — o motivo da celebração?',
+    ],
+  },
 };
 export const DEFAULT_PARTY_TYPE = 'festinha';
 export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PARTY_TYPE]; }
+
+// ---------- categorias de eventos externos ----------
+// o classificador roda sobre nome + descrição + venue + organizador de
+// cada evento raspado. A ordem importa: a primeira categoria que casar
+// vence — termos mais específicos (comédia, infantil, religioso) vêm
+// antes dos genéricos (shows, outros).
+export const EVENT_CATEGORIES = {
+  eletronica: { label: 'Eletrônica', icon: '🎧', color: '#ec4899', desc: 'Techno, house, rave, funk, bass' },
+  shows:      { label: 'Shows', icon: '🎤', color: '#f97316', desc: 'Banda, sertanejo, MPB, rock, turnê' },
+  comedia:    { label: 'Stand-up', icon: '🎤', color: '#eab308', desc: 'Comédia, stand-up, improviso' },
+  teatro:     { label: 'Teatro', icon: '🎭', color: '#a78bfa', desc: 'Peça, musical, monólogo, ópera' },
+  esportes:   { label: 'Esportes', icon: '⚽', color: '#22c55e', desc: 'Futebol, corrida, ginástica, treino' },
+  infantil:   { label: 'Infantil', icon: '🧸', color: '#38bdf8', desc: 'Teatro infantil, circo, festa kids' },
+  religioso:  { label: 'Religioso', icon: '⛪', color: '#f59e0b', desc: 'Culto, missa, louvor, gospel' },
+  outros:     { label: 'Outros', icon: '🎪', color: '#94a3b8', desc: 'Feiras, workshops, eventos diversos' },
+};
+
+// boundary unicode: \b do JS é ASCII e falha em palavras terminadas em
+// acento ("Forró", "axé", "turnê") — (?<!\p{L})/(?!\p{L}) cobre tudo
+const WB = '(?<![\\p{L}\\p{N}])(?:%s)(?![\\p{L}\\p{N}])';
+const catRE = inner => new RegExp(WB.replace('%s', inner), 'iu');
+const EVENT_CATEGORY_RULES = [
+  ['comedia', catRE('stand[\\s-]?up|com[eé]dia|improviso|humor|palestrante c[oô]mico|risadas? garantidas?')],
+  ['infantil', catRE('infantil|kids|children\'?s|circo|m[aá]gica para crian|personagens?|princesas?|kids club|teatro infantil|festa infantil')],
+  ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel')],
+  ['esportes', catRE('futebol|fut[ée]is|society|basquete|v[oô]lei|handebol|futsal|corrida|maratona|meia maratona|ciclismo|bike|pedal|trilha|trilhada|caminhada|surf|skate|gin[aá]stica|yoga|crossfit|corrida de rua|desafio|campeonato|competi[cç][aã]o|exposi[cç][aã]o|treino funcional')],
+  ['teatro', catRE('pe[cç]a|teatro|musical|mon[oó]logo|[oó]pera|ballet|dramaturgia|espet[aá]culo teatral|mostra de teatro|encontro de teatro')],
+  ['eletronica', catRE('techno|house|psy[-\\s]?trance|psy|rave|open[-\\s]?air|drum\\s*(?:and|n\'?n?)\\s*bass|dnb|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave|hardgroove|bass house|afro ?house|funk carioca|mandelao')],
+  ['shows', catRE('show|turn[eê]|concert|live music|banda|artista|sertanejo|forr[oó]|pagode|samba|ax[eé]|mpb|rock|pop|soul|reggae|hip[- ]?hop|rap|eletr[oô]nica|orquestra|cover|karaok[eê]|festival de m[uú]sica|feira de som|mod[aã]o|country|vanera|ranchera|banda gospel')],
+];
+
+// devolve a chave da categoria dominante do texto (nome+desc+venue+org).
+// Sem match → 'outros'. Usado por TODOS os coletores (Sympla, Rolebom,
+// Ingresse, Bilheteria) — texto já vem concatenado pelo chamador.
+export function eventCategory(text) {
+  for (const [cat, re] of EVENT_CATEGORY_RULES) {
+    if (re.test(text || '')) return cat;
+  }
+  return 'outros';
+}
 
 // ---------- saneamento de nome de rolê ----------
 // bloqueia termos duvidosos em nomes auto-gerados (IA ou lugar do mapa)

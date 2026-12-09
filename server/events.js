@@ -2,10 +2,11 @@
 // Estratégia: página de calendário do dia (/pt-br/brasilia/calendar/Y/M/D)
 // lista TODOS os eventos de hoje server-side (~16-50) — nada de varrer o
 // sitemap de 5.700 páginas. Pra cada um, fetch da página do evento extrai
-// o JSON-LD (nome, data, local, descrição) → filtro eletrônica → geocode.
+// o JSON-LD (nome, data, local, descrição) → categoria → geocode.
 // O app só expõe os eventos de HOJE (scheduled_events), reconstruída a
 // cada coleta — evento de ontem some sozinho.
 import db from './db.js';
+import { eventCategory } from './utils.js';
 
 const CITY = 'brasilia';
 const UA = { 'User-Agent': 'agita-events/1.0 (+https://agita.onrender.com)' };
@@ -19,13 +20,11 @@ const REFRESH_MS = 3600 * 1000; // fontes do dia revalidam de hora em hora
 const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 
 // ---------- classificação ----------
-// termos que indicam música eletrônica no nome/descrição do evento.
-// "festival"/"show"/"festa" sozinhos NÃO entram — são genéricos demais;
-// só conta quando junto de termo do gênero.
-const ELECTRONIC_RE = /\b(techno|house|psy[-\s]?trance|\bpsy\b|rave|open[-\s]?air|drum\s*(and|n'?n?)\s*bass|\bdnb\b|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave)\b/i;
-// TEMP de teste: mostra TODOS os eventos de hoje (qualquer gênero) no mapa.
-// Voltar pra false quando o usuário terminar os testes.
-const TEST_ALL_TODAY = false;
+// TODOS os eventos das fontes entram no mapa — cada um recebe uma
+// `category` (eletronica, shows, comedia, teatro, esportes, infantil,
+// religioso, outros) via eventCategory() em utils.js. O app filtra por
+// categoria no cliente (chips no Home), não aqui — o servidor guarda
+// todos pra que a preferência do usuário seja só visual.
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
@@ -250,9 +249,9 @@ async function collectSympla() {
     if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
     if (!isFinite(lat) || !isFinite(lng)) continue;
-    // a listagem não traz descrição — busca a página do evento e filtra
-    // eletrônica em nome + descrição + organizador (bem mais preciso
-    // que só o título). Só eventos de hoje no DF passam por aqui.
+    // a listagem não traz descrição — busca a página do evento pra
+    // classificar em nome + descrição + organizador + performer.
+    // Só eventos de hoje no DF passam por aqui.
     let description = '', pageEv = null;
     try {
       const page = await fetchText(e.url || `https://www.sympla.com.br/evento/x/${e.id}`, 8000);
@@ -260,16 +259,16 @@ async function collectSympla() {
       description = (pageEv?.description || '').slice(0, 500);
     } catch { /* sem página */ }
     const text = `${e.name} ${description} ${e.organizer?.name || ''} ${pageEv?.performer ? JSON.stringify(pageEv.performer) : ''}`;
-    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) continue; // SÓ música eletrônica
     rows.push({
       id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
+      category: eventCategory(text),
       start_at: e.start_date || null, end_at: e.end_date || null,
       lat, lng, radius_m: eventRadius(e.name, description),
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
       venue: (loc.name || loc.address || '').slice(0, 200)
     });
   }
-  console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} eletrônicos de hoje`);
+  console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} de hoje`);
   return rows;
 }
 
@@ -300,9 +299,9 @@ async function collectIngresse() {
       const desc = (s.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
       const cats = (s.categories || []).map(c => c?.name || c || '').join(' ');
       const text = `${s.title || ''} ${desc} ${cats}`;
-      if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) continue;
       rows.push({
         id: `ingresse-${s.id}`, name: (s.title || '').slice(0, 140), description: desc,
+        category: eventCategory(text),
         start_at: start, end_at: end !== start ? end : null,
         lat, lng, radius_m: eventRadius(s.title, desc),
         url: s.slug ? `https://www.ingresse.com/${s.slug}` : 'https://www.ingresse.com',
@@ -312,7 +311,7 @@ async function collectIngresse() {
     }
     if (hits.length < 100) break;
   }
-  console.log(`📅 ingresse: ${rows.length} eventos eletrônicos (todos os dias)`);
+  console.log(`📅 ingresse: ${rows.length} eventos (todos os dias)`);
   return rows;
 }
 
@@ -368,9 +367,9 @@ async function collectBilheteria() {
     const description = descBlock.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
       .replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n').trim().slice(0, 500);
     const text = `${name} ${description} ${venue}`;
-    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) return null;
     return {
       id: `bd-${slug}`, name: name.slice(0, 140), description,
+      category: eventCategory(text),
       start_at, end_at: new Date(new Date(start_at).getTime() + 12 * 3600e3).toISOString(),
       lat, lng, radius_m: eventRadius(name, description),
       url: `https://www.bilheteriadigital.com/${slug}`,
@@ -378,7 +377,7 @@ async function collectBilheteria() {
     };
   });
   const ok = rows.filter(Boolean);
-  console.log(`📅 bilheteria: ${slugs.length} eventos no DF, ${ok.length} eletrônicos`);
+  console.log(`📅 bilheteria: ${slugs.length} eventos no DF, ${ok.length} coletados`);
   return ok;
 }
 
@@ -393,9 +392,10 @@ async function refreshCatalog() {
   try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
   for (const e of all) {
     await db.prepare(`
-      INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, source, fetched_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,datetime('now'))
-    `).run(e.id, e.name, e.description || '', e.start_at, e.end_at, e.lat, e.lng, e.radius_m, e.url, e.venue, e.source);
+      INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, fetched_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+    `).run(e.id, e.name, e.description || '', e.start_at, e.end_at, e.lat, e.lng, e.radius_m, e.url, e.venue,
+      e.category === 'eletronica' ? 1 : 0, e.category || 'outros', e.source);
   }
   // limpa eventos passados do catálogo (mantém os que ainda não começaram
   // ou que estão acontecendo agora)
@@ -409,13 +409,16 @@ async function catalogToday() {
   const { y, m, d } = todaySP();
   const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
   const dayEnd = new Date(dayStart.getTime() + 86400e3);
-  const rows = await db.prepare(`SELECT * FROM event_catalog WHERE electronic = 1`).all();
+  // todas as categorias entram no mapa — o app filtra no cliente.
+  // `electronic` fica só como flag legada; `category` é o que vale.
+  const rows = await db.prepare(`SELECT * FROM event_catalog`).all();
   return rows.filter(e => {
     const s = e.start_at ? new Date(e.start_at) : null;
     const en = e.end_at ? new Date(e.end_at) : s;
     return s && en && s < dayEnd && en > dayStart;
   }).map(e => ({
     id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
+    category: e.category || (e.electronic ? 'eletronica' : 'outros'),
     start_at: e.start_at, end_at: e.end_at, lat: e.lat, lng: e.lng,
     radius_m: e.radius_m, url: e.url, venue: e.venue
   }));
@@ -435,11 +438,10 @@ export async function collectEvents() {
     if (!ev) return null;
     // nome+descrição do JSON-LD + tags de categoria + organizador —
     // descrições do Rolebom são pobres ("confira X em Brasília"), as
-    // tags/org ajudam a não perder festa eletrônica sem keyword no título
+    // tags/org ajudam a classificar certo sem keyword no título
     const org = ev.organizer?.name || '';
     const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
     const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
-    if (!TEST_ALL_TODAY && !ELECTRONIC_RE.test(text)) return null; // só eletrônica
     const { start, end } = eventDates(ev);
     if (!start && !end) return null;
     const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
@@ -448,6 +450,7 @@ export async function collectEvents() {
     if (!geo) return null;
     return {
       slug, name: ev.name.slice(0, 140), description: (ev.description || '').slice(0, 500),
+      category: eventCategory(text),
       start_at: start?.toISOString() || null, end_at: end?.toISOString() || null,
       lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, ev.description),
       url: ev.url || url, venue: (loc || '').slice(0, 200)
@@ -484,9 +487,9 @@ export async function collectEvents() {
   // e cor trocando na tela)
   for (const e of uniq) {
     await db.prepare(`
-      INSERT OR REPLACE INTO scheduled_events (id, name, description, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)
-    `).run(e.id, e.name, e.description || '', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom');
+      INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom');
   }
   if (uniq.length) {
     const ph = uniq.map(() => '?').join(',');
@@ -504,7 +507,7 @@ export async function collectEvents() {
       LIMIT 1
     )
   `);
-  console.log(`📅 events: ${uniq.length} eventos eletrônicos de HOJE na agenda`);
+  console.log(`📅 events: ${uniq.length} eventos de HOJE na agenda`);
   return { scanned: slugs.length, today: uniq.length };
 }
 

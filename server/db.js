@@ -252,7 +252,7 @@ if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD 
 if (!partyCols.includes('event_id')) await db.exec('ALTER TABLE parties ADD COLUMN event_id TEXT');
 
 // ---------- eventos agendados (Rolebom → mapa) ----------
-// event_catalog: TODOS os eventos eletrônicos já raspados (futuro incluso)
+// event_catalog: TODOS os eventos já raspados, todos os gêneros (futuro incluso)
 // scheduled_events: SÓ os de hoje — reconstruída a cada coleta, apaga ontem
 await db.exec(`
 CREATE TABLE IF NOT EXISTS event_catalog (
@@ -287,8 +287,10 @@ const seCols = (await db.prepare('PRAGMA table_info(scheduled_events)').all()).m
 if (!seCols.includes('party_id')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN party_id TEXT');
 if (!seCols.includes('description')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN description TEXT');
 if (!seCols.includes('source')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN source TEXT DEFAULT \'rolebom\'');
+if (!seCols.includes('category')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN category TEXT DEFAULT \'outros\'');
 const ecCols = (await db.prepare('PRAGMA table_info(event_catalog)').all()).map(c => c.name);
 if (!ecCols.includes('source')) await db.exec('ALTER TABLE event_catalog ADD COLUMN source TEXT');
+if (!ecCols.includes('category')) await db.exec('ALTER TABLE event_catalog ADD COLUMN category TEXT');
 
 const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
 if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
