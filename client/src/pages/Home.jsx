@@ -221,6 +221,7 @@ export default function Home() {
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [geoStale, setGeoStale] = useState(false); // GPS sem fix novo há >45s
   const posAtRef = useRef(0);       // ts do último fix — sobrevive a restarts
+  const posAccRef = useRef(null);   // precisão (m) do fix atual — trava fix grosseiro
   const lastGeoRestart = useRef(0); // throttle do auto-restart (máx 1x/30s)
   useEffect(() => {
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
@@ -228,13 +229,23 @@ export default function Home() {
     let retryTimer = null;
     const watchIds = [];
     const effectStart = Date.now();
-    const ok = p => {
+    // accRef espelha a precisão do fix atual — fix de baixa precisão
+    // (rede/Wi-Fi, erro de centenas de metros) NÃO pode sobrescrever
+    // um fix de GPS melhor; só entra se não há fix ou se for mais preciso
+    const accRef = posAccRef;
+    const setFix = (p, lowQuality) => {
+      const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
+      const cur = accRef.current;
+      if (lowQuality && cur != null && (acc == null || acc >= cur)) return;
+      accRef.current = acc;
       posAtRef.current = Date.now();
       setPos([p.coords.latitude, p.coords.longitude]);
-      setPosAcc(typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null);
-      saveGeo(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+      setPosAcc(acc);
+      saveGeo(p.coords.latitude, p.coords.longitude, acc);
       setGeoErr(''); setGeoStale(false);
     };
+    const ok = p => setFix(p, false);      // watch de alta precisão
+    const okLow = p => setFix(p, true);    // watch/getCurrent de baixa precisão
     const startWatch = () => {
       // DOIS watches: alta precisão (GPS) + baixa (rede/Wi-Fi). Indoor o GPS
       // demora ou não fixa nunca — a rede responde em ~1s. Antes era só alta.
@@ -242,11 +253,13 @@ export default function Home() {
         try { watchIds.push(navigator.geolocation.watchPosition(ok, onWatchErr, opts)); } catch {}
       };
       mk({ enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
-      mk({ enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+      // baixa precisão: maximumAge baixo — posição de rede com até 60s
+      // de atraso jogava o ponto no lugar errado por quase 1min
+      mk({ enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
       // fix rápido em paralelo: baixa precisão via rede/Wi-Fi (~1s) — a lista
       // e o mapa já reagem; o watch de alta precisão refina depois
-      navigator.geolocation.getCurrentPosition(ok, () => {},
-        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
+      navigator.geolocation.getCurrentPosition(okLow, () => {},
+        { enableHighAccuracy: false, maximumAge: 10000, timeout: 8000 });
     };
     const onWatchErr = () => {
       setGeoErr('📍 Liga a localização pra entrar no rolê');
@@ -278,8 +291,8 @@ export default function Home() {
           startWatch();              // 3º: GPS
           // reforço: posição via plugin nativo também (o watch do WebView
           // pode falhar no 1º boot — o que vier primeiro destrava o botão)
-          Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }).then(p => {
-            if (alive && p?.coords) { posAtRef.current = Date.now(); setPos([p.coords.latitude, p.coords.longitude]); setPosAcc(typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null); saveGeo(p.coords.latitude, p.coords.longitude, p.coords.accuracy); setGeoErr(''); setGeoStale(false); }
+          Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 10000, timeout: 8000 }).then(p => {
+            if (alive && p?.coords) setFix(p, true);
           }).catch(() => {});
         } catch { if (alive) startWatch(); }
       })();
