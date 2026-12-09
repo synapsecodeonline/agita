@@ -2133,7 +2133,7 @@ export default function Party() {
   return (
     <div className="party-page">
       {toast && <div className="toast"><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
-      {joinFx && <div className="join-fx">🎉 Você entrou no rolê!</div>}
+      {joinFx && <div className="join-fx"><span>🎉 Você entrou no rolê!</span></div>}
       {party.cover && <img className="party-cover" src={party.cover} alt="capa do rolê" />}
       <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickCover} />
       <div className="party-header">
@@ -2444,7 +2444,6 @@ export default function Party() {
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
-            <img className="empty-mascot" src="/mascot.png" alt="" />
             <p>O chat tá em silêncio...</p>
             <p className="hint">Manda um "cheguei", fala do som, da galera...</p>
           </div>

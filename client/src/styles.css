@@ -1409,8 +1409,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   display: flex; align-items: center; justify-content: center;
   background: rgba(10,6,4,.55); backdrop-filter: blur(3px);
 }
-.join-fx::before {
-  content: '🎉 Você entrou no rolê!';
+.join-fx span {
   font-family: 'Fredoka', 'Nunito', sans-serif; font-weight: 900; font-size: 1.5rem;
   color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.6);
   animation: joinFxIn 2.2s ease-out forwards;
