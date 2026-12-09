@@ -108,7 +108,7 @@ function PopupSync({ onPopup }) {
 
 function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
   const map = useMap();
-  const lastKey = useRef('');
+  const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
@@ -128,18 +128,17 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
     const done = () => { if (finished) return; finished = true; readyRef.current?.(); };
     map.once('moveend', done);
     setTimeout(done, 2000);
+    // re-voa SÓ quando os pontos do MUNDO mudam (rolê/evento novo).
+    // GPS andando ou usuário dando pinça/arrasto NUNCA reenquadram —
+    // antes o pos saindo dos bounds (ou o caso de 1 ponto só) disparava
+    // flyTo/flyToBounds e o mapa "voltava pro zoom anterior" após o gesto
+    const wKey = worldPts.map(p => p.join(',')).sort().join('|');
+    if (wKey === lastKey.current) { done(); return; }
+    lastKey.current = wKey;
     if (pts.length === 1) {
       map.flyTo(pts[0], 10, { duration: 0.9 });
       return;
     }
-    // re-voa só quando os pontos do MUNDO mudam (rolê/evento novo) ou
-    // quando o usuário saiu do enquadramento atual. Se a única novidade
-    // é o fix do GPS chegando e ele já está dentro dos bounds (com
-    // folga de 20%), a câmera não pula — era o "zoom in→afasta" na abertura
-    const wKey = worldPts.map(p => p.join(',')).sort().join('|');
-    const posInside = !posPt || map.getBounds().pad(0.2).contains(posPt);
-    if (wKey === lastKey.current && posInside) { done(); return; }
-    lastKey.current = wKey;
     map.flyToBounds(pts, {
       padding: [40, 40],
       maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
