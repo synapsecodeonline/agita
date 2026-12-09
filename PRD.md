@@ -124,7 +124,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
 - [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
 - [x] Check-in por geolocalização automático por GPS (auto-join só a ≤400m do centro, escolhendo o rolê mais próximo — ponto diferente cria festa nova; heartbeat 60s sempre emitido, server preserva última posição se GPS falha; kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
-- [x] **Tipos de rolê**: festa tem tipo (Rolêzinho, After/Madrugada, Open Air, Rave/Festival, Estúdio/Sessão, Aniversário, Churrasco, Dia dos Namorados, Recepção/Casamento) com label/ícone/descrição/prompts via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
+- [x] **Tipos de rolê**: festa tem tipo **espontâneo** (Rolêzinho, After/Madrugada, Open Air, Rave/Festival, Estúdio/Sessão — só o que rola sem planejamento ou de última hora; ocasiões planejadas entram como evento agendado) com label/ícone/descrição/prompts via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
 - [x] **Eventos agendados de todos os gêneros** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF) — sem filtro de gênero; cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve tudo e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
 - [x] **Termômetro do rolê**: Aquecendo → AO VIVO → NO TALO (LIVE + ≥10 pessoas) → Esfriando → Encerrado/Arquivado
 - [x] **@menção** estilo WhatsApp no chat: digita @ → sugere pessoas do rolê → destaque no texto + notificação (socket + FCM) pra quem foi marcado
@@ -287,10 +287,12 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - **Eventos multi-gênero + categorias** (09/12/2026): fim do filtro
   "só eletrônica" — todas as fontes entram e cada evento ganha
   `category` no banco; chips de filtro no mapa com preferência salva.
-  Novos `party_type` (Aniversário, Churrasco, Dia dos Namorados,
-  Recepção) com prompts/tips próprios. **Festa privada via link**
-  passou a aceitar check-in de longe (modo "longe"), como rolê de
-  evento — o link é a autorização (`party_access`)
+  Tentativa de `party_type` por ocasião (Aniversário, Churrasco,
+  Namorados, Recepção) foi **revertida** — tipos de rolê são só os
+  espontâneos/de última hora; evento planejado já chega pelo coletor.
+  **Festa privada via link** passou a aceitar check-in de longe
+  (modo "longe"), como rolê de evento — o link é a autorização
+  (`party_access`)
 
 ## 9.3 Migração pra nuvem (07–08/12/2026)
 

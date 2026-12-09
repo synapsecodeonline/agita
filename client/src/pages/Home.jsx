@@ -28,10 +28,6 @@ const TYPE_COLORS = {
   openair: '#06b6d4',
   rave: '#ec4899',
   estudio: '#3b82f6',
-  aniversario: '#f97316',
-  churrasco: '#84cc16',
-  namorados: '#f472b6',
-  recepcao: '#eab308',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
 // eventos externos = ponto colorido POR CATEGORIA (mesma paleta do
@@ -171,10 +167,6 @@ export default function Home() {
     openair: { label: 'Open Air', icon: '🌳' },
     rave: { label: 'Rave / Festival', icon: '🎆' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
-    aniversario: { label: 'Aniversário', icon: '🎂' },
-    churrasco: { label: 'Churrasco', icon: '🍖' },
-    namorados: { label: 'Dia dos Namorados', icon: '💑' },
-    recepcao: { label: 'Recepção / Casamento', icon: '🥂' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
 

@@ -101,62 +101,6 @@ export const PARTY_TYPES = {
       '🤠 E aí, candango: quem aqui é do DF nessa sessão?',
     ],
   },
-  aniversario: {
-    label: 'Aniversário', icon: '🎂', radius: 300,
-    desc: 'Festa de aniversário, bolo, parabéns',
-    prompts: [
-      '🎂 Feliz aniversário! Qual a idade que tá fazendo?',
-      '🕯️ Quantas velas vai soprar esse ano?',
-      '🍾 O presente mais doido que já ganharam pra você',
-      '🎤 A música que não pode faltar no parabéns',
-      '✨ O que você mais curtiu até agora da festa?',
-      '🥳 Aniversário de quem? Manda parabéns no chat',
-      '🎁 Presente da galera: o melhor e o mais esquisito?',
-      '🔥 Melhor aniversário que você já viveu — conta aí',
-    ],
-  },
-  churrasco: {
-    label: 'Churrasco', icon: '🍖', radius: 400,
-    desc: 'Churrasco, churras, derby de carne',
-    prompts: [
-      '🍖 Ponto da carne hoje: mal passada, ao ponto ou bem passada?',
-      '🔥 Quem é o churrasqueiro oficial da resenha?',
-      '🥤 Chope ou refri? O veredito da galera',
-      '🍔 Pão de alho ou mandioca? Não vale fugir',
-      '🎤 O sertanejo que não pode faltar na caixa',
-      '😋 O melhor churrasco que você já foi na vida?',
-      '🥩 Carne de primeira ou a conversa é que é o prato?',
-      '✨ O que não pode faltar na sua mesa de churrasco?',
-    ],
-  },
-  namorados: {
-    label: 'Dia dos Namorados', icon: '💑', radius: 300,
-    desc: 'Encontro romântico, date, dia dos namorados',
-    prompts: [
-      '💑 Como vocês se conheceram? Conta a origem',
-      '✨ O que te conquistou na primeira vez?',
-      '🍷 Jantar à luz de vela ou programa mais roots?',
-      '🎁 Presente trocado ou ainda deve? Sem pressão',
-      '🥰 Melhor date que vocês já viveram juntos?',
-      '💌 Uma mensagem pro crush que tá do lado',
-      '🌙 Plano pro resto da noite — e pro dia seguinte?',
-      '💍 E aí, tem pedido rolando ou tá na fase de curtir?',
-    ],
-  },
-  recepcao: {
-    label: 'Recepção / Casamento', icon: '🥂', radius: 500,
-    desc: 'Casamento, formatura, festa de debutante',
-    prompts: [
-      '🥂 Brinde de abertura — o que tá na taça?',
-      '💃 Primeira dança: quem arrisca primeiro?',
-      '✨ O look mais impecável da festa — descreve',
-      '🎂 O momento mais marcante até agora?',
-      '📸 Foto oficial do grupo — para tudo e sorri',
-      '💌 Manda um recado pra quem não pôde vir',
-      '🎶 O hit que tá tocando e todo mundo cantando junto',
-      '🥰 Pra quem é essa festa — o motivo da celebração?',
-    ],
-  },
 };
 export const DEFAULT_PARTY_TYPE = 'festinha';
 export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PARTY_TYPE]; }

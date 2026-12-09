@@ -131,10 +131,6 @@ const TYPE_TIPS = {
   openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
   rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎧 playlist do rolê define o clima — respeita o set', '🛡️ em multidão, confirmação de encontro salva'],
   estudio: ['Sessão colaborativa: o set é construído em conjunto', '🎲 prompts falam de sample, BPM e reference track', '🛡️ confirmação de encontro: quem saiu da sessão avisa alguém'],
-  aniversario: ['Todo mundo é bem-vindo — o link secreto é o convite', '🎂 prompts falam de bolo, presente e parabéns', '📍 marca a casa/festa pra galera se achar'],
-  churrasco: ['Churras: a resenha vale mais que o corte da carne', '🍖 prompts falam de ponto da carne, chope e sertanejo', '📍 quintal ou parque — o 📍 é o ponto de encontro'],
-  namorados: ['Encontro romântico: modo longe se um dos dois tá em viagem', '💑 prompts falam de date, presente e pedido', '🔒 use o Rolê Secreto pra não aparecer no mapa'],
-  recepcao: ['Casamento/formatura: muita gente, o 📍 marca portaria e pista', '🥂 prompts falam de brinde, dress code e a festa', '🎲 enquetes organizam a galera entre mesas'],
 };
 
 const NAME_COLORS = ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'];
