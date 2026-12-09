@@ -706,7 +706,10 @@ export default function Home() {
         </MapContainer>
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
-            onClick={() => mapRef.current?.flyTo(pos, 16, { duration: 0.8 })}>
+            onClick={() => {
+              const m = mapRef.current;
+              if (m) m.flyTo(pos, m.getZoom(), { duration: 0.8 }); // mesmo zoom, só recentraliza
+            }}>
             📍
           </button>
         )}
