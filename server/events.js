@@ -25,6 +25,11 @@ const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 // "outros" (seminários, feiras, workshops) são classificados mas não
 // aparecem. O filtro é aqui no servidor: vale pra todo cliente.
 const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'comedia', 'teatro', 'infantil']);
+// veto religioso: gospel/culto/igreja NUNCA aparece no mapa, mesmo que o
+// evento também tenha cara de show ("show gospel", "missaShow")
+const RELIGIOUS_VETO = new RegExp(
+  '(?<![\\p{L}\\p{N}])(?:culto|missa|igreja|templo|assembleia de deus|cat[oó]lic[oa]s?|evang[eé]lic[oa]s?|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|louvor|adora[cç][aã]o|prega[cç][aã]o|gospel|biblia|jeov[aá]|santu[aá]rio|paroquia|par[oó]quia)(?![\\p{L}\\p{N}])',
+  'iu');
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {
@@ -480,7 +485,8 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => MAP_CATEGORIES.has(e.category || 'outros'));
+  }).filter(e => MAP_CATEGORIES.has(e.category || 'outros')
+    && !RELIGIOUS_VETO.test(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`));
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando
