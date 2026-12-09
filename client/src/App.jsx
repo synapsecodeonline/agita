@@ -276,11 +276,16 @@ export default function App() {
         listener = App.addListener('appUrlOpen', ({ url }) => {
           try {
             const u = new URL(url);
-            // App Link https (link do rolê): abre a rota direto no app.
+            // App Link https: abre a rota direto no app.
             // /billing/return não é rota React — o Stripe cai nela e o
-            // Android abre aqui; traduz pra /premium senão renderiza vazio
-            if (u.protocol === 'https:' && u.host.includes('onrender.com')) {
-              const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+            // Android abre aqui; traduz pra /premium senão renderiza vazio.
+            // agitaweb.tech é o domínio atual; onrender fica pra links velhos.
+            if (u.protocol === 'https:' && (u.host === 'agitaweb.tech' || u.host === 'www.agitaweb.tech' || u.host.includes('onrender.com'))) {
+              // pathname vem com /app (URL real) — o router já tem basename,
+              // então tira o prefixo senão vira /app/app/...
+              let p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+              if (p === '/app') p = '/';
+              else if (p.startsWith('/app/')) p = p.slice(4);
               navigate(p + u.search, { replace: true });
               return;
             }
@@ -311,8 +316,10 @@ export default function App() {
           if (url) {
             try {
               const u = new URL(url);
-              if (u.protocol === 'https:' && u.host.includes('onrender.com')) {
-                const p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+              if (u.protocol === 'https:' && (u.host === 'agitaweb.tech' || u.host === 'www.agitaweb.tech' || u.host.includes('onrender.com'))) {
+                let p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
+                if (p === '/app') p = '/';
+                else if (p.startsWith('/app/')) p = p.slice(4);
                 navigate(p + u.search, { replace: true });
                 return;
               }

@@ -62,6 +62,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="agita.onrender.com" />
+                <data android:scheme="https" android:host="agitaweb.tech" />
+                <data android:scheme="https" android:host="www.agitaweb.tech" />
             </intent-filter>
 
         </activity>

@@ -2531,16 +2531,20 @@ if (token || err) {
 }
 if (token) document.getElementById('t').textContent = 'Login feito!';
 else { document.getElementById('t').textContent = 'Login falhou'; document.getElementById('s').textContent = err || ''; }
-const isPopup = !!window.opener;
+// window.name='agita_login' identifica o popup mesmo se window.opener vier
+// null (COOP/navegador) — sem isso a telinha navegava pro app dentro do popup
+const isPopup = !!window.opener || window.name === 'agita_login';
 if (isPopup && token) {
-  // janela de login de verdade: tenta fechar sem parar — se o navegador deixar,
-  // some; se não deixar, fica a telinha "pode fechar" em vez de virar app duplicado
+  // janela de login de verdade: espera ~1s pra telinha pintar antes de
+  // tentar fechar (fechar no parse impedia o usuário de ver a confirmação),
+  // depois tenta fechar sem parar — se o navegador deixar, some; se não,
+  // fica a telinha "pode fechar" em vez de virar app duplicado
   const tryClose = () => { try { window.close(); } catch {} };
-  tryClose();
+  setTimeout(tryClose, 1000);
   let n = 0;
   const iv = setInterval(() => {
     tryClose();
-    if (++n === 4) document.getElementById('s').textContent = 'Não consegui fechar sozinho — fecha essa aba, o chat já atualizou.';
+    if (++n === 5) document.getElementById('s').textContent = 'Não consegui fechar sozinho — fecha essa aba, o chat já atualizou.';
     if (n >= 12) clearInterval(iv);
   }, 1000);
 } else {

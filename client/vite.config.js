@@ -16,7 +16,9 @@ export default defineConfig({
         // preso na versão antiga do precache pra sempre
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/site\//, /^\/$/]
+        // /billing/* são páginas do servidor (retorno do Stripe) — se o SW
+        // servir o index.html nelas, o pagamento cai numa tela em branco
+        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/billing\//, /^\/site\//, /^\/$/]
       },
       manifest: {
         name: 'Agita',

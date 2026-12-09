@@ -36,8 +36,13 @@ export default function Premium() {
         // localStorage: sessionStorage zera quando o Android recria o WebView no checkout
         try {
           const back = localStorage.getItem('agita_premium_from') || localStorage.getItem('agita_last_path');
-          if (back) { localStorage.removeItem('agita_premium_from'); setTimeout(() => window.location.assign(back), 1500); }
-          else setTimeout(() => window.location.reload(), 1500);
+          if (back) {
+            localStorage.removeItem('agita_premium_from');
+            // back é path interno do router (sem /app) — assign precisa da
+            // URL real: '/' puro cairia no redirect pro site institucional
+            const dest = back.startsWith('/app') ? back : (back === '/' ? '/app' : '/app' + back);
+            setTimeout(() => window.location.assign(dest), 1500);
+          } else setTimeout(() => window.location.reload(), 1500);
         } catch {}
       } else if (++n > 12) {
         clearInterval(t);
