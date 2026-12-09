@@ -1999,24 +1999,42 @@ app.post('/api/parties/:id/rides/uncombine', auth, async (req, res) => {
 const LIVE_DIR = path.join(__dirname, 'data', 'lives');
 const liveSampleAt = new Map(); // partyId -> ts do último frame salvo
 const LIVE_SAMPLE_MS = 4000;
+// cada live tem sua própria pasta de frames (s_<ts>): antes todas as
+// lives do rolê dividiam LIVE_DIR/partyId e o ffmpeg do recap de uma
+// costurava frames da live seguinte/joint — "recap com imagens de 2 lives"
+const liveSessions = new Map(); // partyId -> { dir, closed }
+function newLiveSession(partyId) {
+  const s = {
+    dir: path.join(LIVE_DIR, partyId, `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+    closed: false,
+  };
+  liveSessions.set(partyId, s);
+  return s;
+}
 
 function sampleLiveFrame(partyId, dataUrl) {
   const now = Date.now();
   if (now - (liveSampleAt.get(partyId) || 0) < LIVE_SAMPLE_MS) return;
   const m = /^data:image\/\w+;base64,(.+)$/s.exec(dataUrl || '');
   if (!m) return;
+  let s = liveSessions.get(partyId);
+  if (!s) s = newLiveSession(partyId); // live iniciada antes do deploy/restart
+  if (s.closed) return; // sessão já encerrada — frame atrasado não entra
   liveSampleAt.set(partyId, now);
   try {
-    const dir = path.join(LIVE_DIR, partyId);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `f_${now}.jpg`), Buffer.from(m[1], 'base64'));
+    fs.mkdirSync(s.dir, { recursive: true });
+    fs.writeFileSync(path.join(s.dir, `f_${now}.jpg`), Buffer.from(m[1], 'base64'));
   } catch (e) { console.warn('[live] sample falhou:', e.message); }
 }
 
 // chamado quando a live morre de qualquer jeito — costura o timelapse e
 // posta como mensagem de vídeo no chat (na posição cronológica do fim)
 async function finalizeLive(partyId, fallbackUid) {
-  const dir = path.join(LIVE_DIR, partyId);
+  const s = liveSessions.get(partyId);
+  liveSessions.delete(partyId);
+  if (!s) return; // sem sessão gravada → nada a costurar
+  s.closed = true; // frames atrasados do ex-transmissor não abrem sessão nova
+  const dir = s.dir;
   liveSampleAt.delete(partyId);
   let frames;
   try { frames = fs.readdirSync(dir).filter(f => /^f_\d+\.jpg$/.test(f)).sort(); }
