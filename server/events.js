@@ -25,7 +25,7 @@ const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
 const ELECTRONIC_RE = /\b(techno|house|psy[-\s]?trance|\bpsy\b|rave|open[-\s]?air|drum\s*(and|n'?n?)\s*bass|\bdnb\b|dubstep|trance|electro|phonk|baile funk|funk 150|hardstyle|breakbeat|synthwave|future rave|edm|melodic|festival de m[uú]sica eletr[oô]nica|m[uú]sica eletr[oô]nica|bass|trap|grave)\b/i;
 // TEMP de teste: mostra TODOS os eventos de hoje (qualquer gênero) no mapa.
 // Voltar pra false quando o usuário terminar os testes.
-const TEST_ALL_TODAY = true;
+const TEST_ALL_TODAY = false;
 
 // ---------- raio por tipo de evento ----------
 function eventRadius(name, desc) {

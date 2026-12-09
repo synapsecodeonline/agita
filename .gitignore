@@ -22,3 +22,7 @@ server/data/push_secret
 # IDE e lixo do Windows
 .idea/
 *:Zone.Identifier
+
+# chaves ssh locais (nao commitar)
+agita
+agita.pub

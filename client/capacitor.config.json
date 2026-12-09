@@ -3,7 +3,7 @@
   "appName": "Agita",
   "webDir": "dist",
   "server": {
-    "url": "https://agita.onrender.com/app",
+    "url": "https://agitaweb.tech/app",
     "cleartext": false
   },
   "android": {
