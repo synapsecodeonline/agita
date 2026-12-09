@@ -1099,7 +1099,14 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   backdrop-filter: blur(6px);
 }
 .live-viewer-btn + .live-viewer-btn { margin-left: 0; }
-.live-viewer-btn.live-viewer-x { background: rgba(239,68,68,.85); font-weight: 900; }
+.live-viewer-x {
+  position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 5;
+  width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(239,68,68,.9); color: #fff; font-size: 1.3rem; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 14px rgba(0,0,0,.5);
+}
+.live-viewer-x:active { transform: scale(.9); }
 .live-viewer-media {
   flex: 1; display: flex; align-items: center; justify-content: center;
   min-height: 0;

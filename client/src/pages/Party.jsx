@@ -2376,8 +2376,8 @@ export default function Party() {
             {live.is_me && (Capacitor.isNativePlatform() || 'ontouchstart' in window) && (
               <button className="live-viewer-btn" onClick={e => { e.stopPropagation(); flipCamera(); }}>🔄</button>
             )}
-            <button className="live-viewer-btn live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }}>✕</button>
           </div>
+          <button className="live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }} aria-label="Fechar live">✕</button>
           <div className="live-viewer-media" onClick={e => e.stopPropagation()}>
             {live.is_me
               // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
