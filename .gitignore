@@ -26,3 +26,6 @@ server/data/push_secret
 # chaves ssh locais (nao commitar)
 agita
 agita.pub
+
+# APK gerado pelo build-apk.sh — necessario pro Dockerfile, mas nao versionar
+client/Agita.apk
