@@ -13,7 +13,7 @@ Rede social que descobre festas de música eletrônica **rolando ao vivo** — s
 - **Push**: FCM nativo no APK (notificações do app "Agita") — navegador não tem push
 - **Pagamento**: Stripe Checkout + webhook → Premium (carona, paquera, festa secreta, stats)
 - **Deep links**: `agita://` + App Links verificados (`assetlinks.json` com fingerprints release+debug)
-- **Deploy**: **Render** (Docker free) → `https://agita.onrender.com` + **Turso** (SQLite cloud free); docker-compose local continua funcionando com SQLite em arquivo
+- **Deploy**: **VPS Hostinger** (Docker + Traefik/Let's Encrypt) → `https://agitaweb.tech` + **Turso** (SQLite cloud); docker-compose local continua funcionando com SQLite em arquivo
 - **URLs**: `/` → site institucional (`/site/`); `/app` → o app; paths legados `/festa/:id` etc. seguem abrindo o app (links já compartilhados não quebram)
 
 ## Rodar com Docker (recomendado)
@@ -23,7 +23,7 @@ cd agita
 docker compose up --build
 ```
 
-Abre em `http://localhost:3100`. No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3100`. Produção: `https://agita.onrender.com`.
+Abre em `http://localhost:3100`. No celular (mesmo Wi-Fi): `http://<ip-do-pc>:3100`. Produção: `https://agitaweb.tech` (`/app` = app, `/` = site institucional).
 
 ## Rodar em dev (sem Docker)
 
@@ -53,7 +53,7 @@ cd client && npm install && npm run dev   # porta 5173 (proxy pra API)
 
 - Mesmo Wi-Fi: `http://IP-DO-PC:3100` (descubra com `ipconfig`)
 - Permita geolocalização + câmera/microfone no navegador
-- Para **push real**: precisa de HTTPS — produção (`agita.onrender.com`) já fornece;
+- Para **push real**: precisa de HTTPS — produção (`agitaweb.tech`) já fornece;
   em HTTP puro o app funciona normal, só as notificações push não disparam
   (o toast in-app continua)
 
@@ -126,8 +126,8 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 3. **Credenciais → Criar credenciais → ID do cliente OAuth** → tipo **App da Web**
 4. Em "URIs de redirecionamento autorizados" adicione:
    - http://localhost:3100/api/auth/google/callback (dev local)
-   - https://agita.onrender.com/api/auth/google/callback (produção)
-   - https://agita.onrender.com/auth-popup-done
+   - https://agitaweb.tech/api/auth/google/callback (produção)
+   - https://agitaweb.tech/auth-popup-done
 5. Copie o **Client ID** pro `.env` como `GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com`
 6. `docker compose up -d` — o botão "Entrar com Google" aparece no modal de login
 
