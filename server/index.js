@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES } from './utils.js';
+import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector, mapEventVisible } from './events.js';
 
@@ -905,6 +905,10 @@ app.post('/api/checkin', auth, async (req, res) => {
   const { lat, lng, acc, party_id, event_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS
+  // GPS bugado/fora do Brasil criava rolê em qualquer lugar do mapa —
+  // coordenada impossível é rejeitada na entrada
+  if (hasCoords && !inBrazil(lat, lng))
+    return res.status(400).json({ error: 'localização inválida' });
   if (!hasCoords && !party_id && !event_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)

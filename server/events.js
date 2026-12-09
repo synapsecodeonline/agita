@@ -6,7 +6,7 @@
 // O app só expõe os eventos de HOJE (scheduled_events), reconstruída a
 // cada coleta — evento de ontem some sozinho.
 import db from './db.js';
-import { eventCategory } from './utils.js';
+import { eventCategory, inBrazil, haversineM } from './utils.js';
 
 const CITY = 'brasilia';
 const UA = { 'User-Agent': 'agita-events/1.0 (+https://agita.onrender.com)' };
@@ -154,7 +154,9 @@ async function geocodeQuery(q) {
       6000));
     if (j?.[0]) {
       const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
-      if (isFinite(lat) && isFinite(lng)) return { lat, lng };
+      // geocoder às vezes resolve o nome num lugar de outro estado —
+      // resultado fora do Brasil é descartado e cai pro próximo fallback
+      if (inBrazil(lat, lng)) return { lat, lng };
     }
   } catch (e) { console.error('events geocode nominatim:', e.message); }
   try {
@@ -162,7 +164,7 @@ async function geocodeQuery(q) {
       `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=pt`,
       6000));
     const c = j?.features?.[0]?.geometry?.coordinates;
-    if (c) return { lat: c[1], lng: c[0] };
+    if (c && inBrazil(c[1], c[0])) return { lat: c[1], lng: c[0] };
   } catch (e) { console.error('events geocode photon:', e.message); }
   return null;
 }
@@ -181,14 +183,20 @@ async function geocodeAddress(loc, locality) {
   if (raw) candidates.push(`${raw}, Brasil`);
   if (locality && raw) candidates.push(`${raw.split(',').pop().trim()}, ${locality}, Brasil`);
 
+  // âncora: se o endereço cita uma região do DF, o resultado tem que
+  // cair perto dela — geocoder errando de cidade punha o marcador a
+  // centenas de km ("de vez em quando no lugar errado")
+  const anchor = dfAreaFallback(`${raw} ${locality || ''}`);
+  const nearAnchor = (r) => !anchor || haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= 80000;
+
   let result = null;
   for (const q of candidates) {
-    result = await geocodeQuery(q);
-    if (result) break;
+    const r = await geocodeQuery(q);
+    if (r && nearAnchor(r)) { result = r; break; }
   }
   // geocoders fora do ar/rate-limit → centroide da região do DF.
   // Melhor um marcador ~2km do venue que evento nenhum no mapa.
-  if (!result) result = dfAreaFallback(`${raw} ${locality || ''}`);
+  if (!result) result = anchor;
   geoCache.set(key, result);
   return result;
 }
@@ -283,7 +291,7 @@ async function collectSympla() {
     if ((loc.state || '').toUpperCase() !== 'DF') continue;
     if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
-    if (!isFinite(lat) || !isFinite(lng)) continue;
+    if (!inBrazil(lat, lng)) continue;
     // a listagem não traz descrição — busca a página do evento pra
     // classificar em nome + descrição + organizador + performer.
     // Só eventos de hoje no DF passam por aqui.
@@ -326,7 +334,7 @@ async function collectIngresse() {
       const place = s.place || {};
       if ((place.state || '').toUpperCase() !== 'DF') continue;
       const lat = parseFloat(place.latitude), lng = parseFloat(place.longitude);
-      if (!isFinite(lat) || !isFinite(lng)) continue;
+      if (!inBrazil(lat, lng)) continue;
       const sessions = (s.sessions || []).filter(x => x?.dateTime);
       if (!sessions.length) continue;
       const start = sessions[0].dateTime;
@@ -376,7 +384,7 @@ async function collectBilheteria() {
     const coords = page.match(/name='coordenadas'[^>]*value='(-?[\d.]+),(-?[\d.]+)'/);
     if (!name || !coords) return null;
     const lat = parseFloat(coords[1]), lng = parseFloat(coords[2]);
-    if (!isFinite(lat) || !isFinite(lng)) return null;
+    if (!inBrazil(lat, lng)) return null;
     // data: <span class="data">09</span><span class="mes">Dez</span>
     const dia = parseInt((page.match(/<span class="data">(\d+)<\/span>/) || [])[1]);
     const mesAb = ((page.match(/<span class="mes">(\w+)<\/span>/) || [])[1] || '').slice(0, 3).toLowerCase();

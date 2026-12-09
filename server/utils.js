@@ -15,6 +15,13 @@ export function haversineM(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+// coordenada plausível pro app (Brasil): GPS bugado ou geocoder
+// devolvendo lugar errado colocava marcador/party em qualquer lugar
+export function inBrazil(lat, lng) {
+  return isFinite(lat) && isFinite(lng) &&
+    lat >= -33.8 && lat <= 5.3 && lng >= -74.0 && lng <= -32.4;
+}
+
 // hora local do servidor (Brasil ~ UTC-3; simplificação aceitável pro MVP)
 export function localHour() {
   return new Date().getHours();
