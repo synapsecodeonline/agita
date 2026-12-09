@@ -1079,7 +1079,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .live-bar-hint + .pin-x { margin-left: 0; }
 @keyframes livebarIn { from { transform: translateY(-8px); opacity: 0; } }
 .live-viewer {
-  position: fixed; inset: 0; z-index: 300; background: #000;
+  position: fixed; inset: 0; z-index: 5000; background: #000;
   display: flex; flex-direction: column;
   animation: liveViewerIn .25s ease-out;
 }
@@ -1107,6 +1107,14 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   box-shadow: 0 4px 14px rgba(0,0,0,.5);
 }
 .live-viewer-x:active { transform: scale(.9); }
+.live-viewer-flip {
+  position: absolute; left: 14px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 5;
+  width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255,255,255,.16); color: #fff; font-size: 1.4rem;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0,0,0,.4);
+}
+.live-viewer-flip:active { transform: scale(.9); }
 .live-viewer-media {
   flex: 1; display: flex; align-items: center; justify-content: center;
   min-height: 0;

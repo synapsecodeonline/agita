@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { api, getToken, getInstallId, requestNativeGeoPermission, liveServiceStart, liveServiceStop } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -2361,9 +2362,9 @@ export default function Party() {
         </button>
       )}
 
-      {/* viewer fullscreen: a live não fica "grudada" no chat — abre por cima
-          da tela inteira e volta pra barra vermelha ao fechar */}
-      {live && liveOpen && (
+      {/* viewer fullscreen via portal: vive no <body>, então nenhum overflow/
+          transform do chat consegue prender ou cortar a modal */}
+      {live && liveOpen && createPortal(
         <div className="live-viewer" onClick={() => setLiveOpen(false)}>
           <div className="live-viewer-top">
             <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
@@ -2373,11 +2374,11 @@ export default function Party() {
                 setRtcMuted(m => { if (rtcVideoRef.current) rtcVideoRef.current.muted = !m; return !m; });
               }}>{rtcMuted ? '🔇' : '🔊'}</button>
             )}
-            {live.is_me && (Capacitor.isNativePlatform() || 'ontouchstart' in window) && (
-              <button className="live-viewer-btn" onClick={e => { e.stopPropagation(); flipCamera(); }}>🔄</button>
-            )}
           </div>
           <button className="live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }} aria-label="Fechar live">✕</button>
+          {live.is_me && (
+            <button className="live-viewer-flip" onClick={e => { e.stopPropagation(); flipCamera(); }} aria-label="Virar câmera">🔄</button>
+          )}
           <div className="live-viewer-media" onClick={e => e.stopPropagation()}>
             {live.is_me
               // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
@@ -2391,7 +2392,8 @@ export default function Party() {
                 ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame-full" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {confirmReqs.length > 0 && !incomingConfirm && !Capacitor.isNativePlatform() && (
