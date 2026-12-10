@@ -1432,18 +1432,24 @@ export default function Party() {
         // live de outra pessoa rolando → notificação "tá ao vivo" pra voltar
         const lv = liveRef.current;
         const liveOther = lv && lv.by && !lv.is_me ? lv.by.display_name || 'Alguém' : null;
-        // EU tô transmitindo e saí do app → avisa que a imagem pode congelar
-        if (Capacitor.isNativePlatform() && lv?.is_me && liveOwnerNotifId.current == null) {
+        // EU tô transmitindo e saí do app → avisa que a live pausa e retoma ao voltar
+        if (lv?.is_me && liveOwnerNotifId.current == null) {
           const nid = (Date.now() + 13) % 2147483647;
           liveOwnerNotifId.current = nid;
-          import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
-            LocalNotifications.schedule({ notifications: [{
-              id: nid,
-              title: '🔴 Sua live continua',
-              body: 'O app em 2º plano pode congelar a imagem — mantém ele aberto',
-              channelId: 'agita', smallIcon: 'ic_notification'
-            }] })
-          ).catch(() => {});
+          const title = '⏸️ Live pausada';
+          const body = 'Sua transmissão pausa em 2º plano e retoma sozinha quando você voltar pro app';
+          if (Capacitor.isNativePlatform()) {
+            import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+              LocalNotifications.schedule({ notifications: [{
+                id: nid,
+                title,
+                body,
+                channelId: 'agita', smallIcon: 'ic_notification'
+              }] })
+            ).catch(() => {});
+          } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try { new Notification(title, { body }); } catch {}
+          }
         }
         if (Capacitor.isNativePlatform()) {
           if (stayNotifId.current == null) {
