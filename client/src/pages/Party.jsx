@@ -2373,7 +2373,7 @@ export default function Party() {
           transform do chat consegue prender ou cortar a modal */}
       {live && liveOpen && createPortal(
         <div className="live-viewer" onClick={() => setLiveOpen(false)}>
-          <div className="live-viewer-top">
+          <div className="live-viewer-top" onClick={e => e.stopPropagation()}>
             <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
             {rtcStream && (
               <button className="live-viewer-btn" onClick={e => {
@@ -2416,7 +2416,7 @@ export default function Party() {
           {/* input flutuante dentro da live — mesmas ações do chat de baixo,
               em barra de vidro compacta pra não tampar o vídeo */}
           {canPost && (
-            <form className="live-input" onSubmit={send}>
+            <form className="live-input" onSubmit={send} onClick={e => e.stopPropagation()}>
               <div className="live-attach">
                 {youHere && (
                   <>
