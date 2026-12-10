@@ -264,7 +264,7 @@ function MeetupBanner({ lm, pos }) {
       <span className="meetup-pin">📍</span>
       <span className="meetup-banner-text">
         <b>{mp.label || 'Ponto de encontro'}</b>
-        <small>{[lm.display_name ? `por ${lm.display_name}` : null, d || null].filter(Boolean).join(' · ')}</small>
+        <small>{[lm.display_name ? `por ${lm.display_name}` : null, lm.from_far ? 'longe do rolê' : null, d || null].filter(Boolean).join(' · ')}</small>
         <span className="meetup-timer"><i style={{ width: pct + '%' }} /></span>
       </span>
       <span className="meetup-go">Ir ›</span>
@@ -2042,6 +2042,10 @@ export default function Party() {
   // sem GPS o chat abre na hora (antes exigia pos+distance e o rolê de
   // evento distante ficava "carregando" até o 1º fix do GPS)
   const canPost = active && !chatLocked && (youHere || tooFar || !(pos && distance !== null));
+  // presença de um participante pelo id — usada nos cards que mostram nome
+  // de gente fora do fluxo de mensagem (carona, confirmação, menu da pessoa)
+  const presOf = uid => peopleList.find(p => p.id === uid)?.presence;
+  const farTag = uid => presOf(uid) === 'far' ? <> <i className="far-tag">longe do rolê</i></> : null;
 
   function onChatScroll() {
     const el = chatRef.current; if (!el) return;
@@ -2327,7 +2331,7 @@ export default function Party() {
         <div className="pin-banner">
           <span className="pin-icon">📌</span>
           <span className="pin-body">
-            <b>{pinnedMsg.display_name || 'Alguém'}:</b>{' '}
+            <b>{pinnedMsg.display_name || 'Alguém'}:</b>{pinnedMsg.from_far ? <> <i className="far-tag">longe do rolê</i></> : null}{' '}
             {pinnedMsg.kind === 'poll' ? '📊 enquete' : (pinnedMsg.body || '').slice(0, 90)}
           </span>
           {isMediator && <button className="pin-x" onClick={unpin}>✕</button>}
@@ -2427,7 +2431,7 @@ export default function Party() {
               .slice(-500)
               .map(m => (
                 <div key={m.id} className="live-chat-msg">
-                  <b style={{ color: m.color || nameColor(m.user_id) }}>{m.display_name || 'Alguém'}:</b>{' '}
+                  <b style={{ color: m.color || nameColor(m.user_id) }}>{m.display_name || 'Alguém'}:</b>{m.from_far ? <> <i className="far-tag">longe do rolê</i></> : null}{' '}
                   {m.body.length > 120 ? m.body.slice(0, 120) + '…' : m.body}
                 </div>
               ))}
@@ -2479,7 +2483,7 @@ export default function Party() {
             request_id: confirmReqs[0].id,
             from: { id: confirmReqs[0].requester_id, display_name: confirmReqs[0].display_name, avatar: confirmReqs[0].avatar }
           })}>
-          🛡️ {confirmReqs[0].display_name} pediu confirmação de encontro — tocar pra responder
+          🛡️ {confirmReqs[0].display_name}{farTag(confirmReqs[0].requester_id)} pediu confirmação de encontro — tocar pra responder
         </button>
       )}
 
@@ -2565,7 +2569,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   {renderPoll(m)}
                   <span className="msg-time">
@@ -2585,7 +2589,7 @@ export default function Party() {
                 {dayDiv}
                 <div className="msg prompt-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   <span className="msg-body">{m.body}</span>
                   <span className="msg-time">
@@ -2606,7 +2610,7 @@ export default function Party() {
                 {dayDiv}
                 <div className="msg meetup-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   <a className="meetup-card" href={`https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`} target="_blank" rel="noreferrer"
                     onClick={ev => { ev.stopPropagation(); ev.preventDefault(); openExternal(ev.currentTarget.href); }}>
@@ -2633,7 +2637,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   <span className="msg-body">🚗 {m.body}</span>
                   <span className="msg-time">
@@ -2653,7 +2657,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   <span className="flirt-body">
                     😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
@@ -2675,7 +2679,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                   </span>
                   {src ? (
                     <span className="voice-body">
@@ -2701,7 +2705,7 @@ export default function Party() {
                 {dayDiv}
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isMedia ? 'photo' : ''}`}>
                 {!isMedia && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                  {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">fora</i> : null}
+                  {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}
                 </span>}
                 {isMedia
                   ? <>
@@ -2718,7 +2722,7 @@ export default function Party() {
                         const target = messages.find(x => x.id === m.ref_id);
                         return target ? (
                           <div className="reply-quote">
-                            <b>{target.display_name || 'Alguém'}:</b>{' '}
+                            <b>{target.display_name || 'Alguém'}:</b>{target.from_far ? <> <i className="far-tag">longe do rolê</i></> : null}{' '}
                             {target.kind === 'poll' ? '📊 enquete' : (target.body || '').slice(0, 80)}
                           </div>
                         ) : null;
@@ -2967,7 +2971,7 @@ export default function Party() {
               {personMenu.photo_url
                 ? <img className="person-photo" src={personMenu.photo_url} alt="" referrerPolicy="no-referrer" />
                 : <span className="person-emoji">{personMenu.avatar || (personMenu.is_anon ? '🎭' : '😎')}</span>}
-              <h2>{personMenu.display_name || 'Alguém'}</h2>
+              <h2>{personMenu.display_name || 'Alguém'}{farTag(personMenu.id)}</h2>
             </div>
             <p className="hint">No rolê</p>
             {youHere && (
@@ -3082,7 +3086,7 @@ export default function Party() {
                 <div className="ride-head">
                   <span className="ride-emoji">{r.direction === 'offer' ? '🚗' : '🙋'}</span>
                   <div className="ride-main">
-                    <b>{r.display_name || 'Alguém'}</b>
+                    <b>{r.display_name || 'Alguém'}</b>{farTag(r.user_id)}
                     <span className="ride-sub">
                       {isMine
                         ? (r.direction === 'offer' ? 'Ofertado por você' : 'Pedido seu')

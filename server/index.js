@@ -1179,7 +1179,10 @@ app.get('/api/parties/:id', auth, async (req, res) => {
       const d = (p.lat != null && p.lng != null)
         ? Math.round(haversineM(p.lat, p.lng, party.lat, party.lng)) : null;
       const hereLimit = party.radius_m + 200 + Math.min(p.accuracy || 0, 500);
-      const presence = d === null ? null
+      // sem coordenada nenhuma = mesma regra do isHere: não dá pra provar
+      // presença → "longe" (antes voltava null e o participante sem GPS
+      // ficava sem nenhum selo de distância)
+      const presence = d === null ? 'far'
         : d <= hereLimit ? 'here'
         : d <= hereLimit * 3 ? 'near' : 'far';
       return {
@@ -1488,7 +1491,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // chat liberado pra quem tá longe: TODA mensagem vale (foto, voz,
   // enquete, encontro, paquera...) — a única restrição presencial é a
   // live (/live/start exige isHere). from_far marca a mensagem pra UI
-  // mostrar o selo "fora".
+  // mostrar o selo "longe do rolê".
   const msgCoords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
   const present = await isHere(req.user.id, party, msgCoords);
   // anônimo tem tudo do free liberado — só os 3 premium exigem conta paga
