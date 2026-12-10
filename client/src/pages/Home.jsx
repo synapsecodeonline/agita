@@ -684,7 +684,7 @@ export default function Home() {
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
         </div>
-        <h2 className="chat-section picker-title">O que você quer fazer?</h2>
+        <h2 className="chat-section picker-title">Que tipo de rolê você quer abrir?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
           onScroll={updatePickerEdges}
           onPointerDown={onPickerDown}
@@ -716,6 +716,7 @@ export default function Home() {
         )}
       </div>
 
+      <h2 className="chat-section map-title">🗺️ Acha o rolê no mapa — toca num ponto pra ver e entrar na conversa</h2>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
@@ -863,6 +864,7 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
+        <p className="chat-hint">💬 Conversas rolando — as que você participa e as iniciadas por outros. Toca pra entrar, ver a live e chegar junto.</p>
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
         {myParties.length > 0 && (
