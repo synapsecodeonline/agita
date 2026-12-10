@@ -2382,7 +2382,7 @@ export default function Party() {
               }}>{rtcMuted ? '🔇' : '🔊'}</button>
             )}
             {live.is_me && (
-              <button className="live-viewer-btn" onClick={e => { e.stopPropagation(); flipCamera(); }} aria-label="Virar câmera">🔄</button>
+              <button className="live-viewer-btn live-viewer-cam" onClick={e => { e.stopPropagation(); flipCamera(); }} aria-label="Virar câmera">🔄</button>
             )}
           </div>
           <button className="live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }} aria-label="Fechar live">✕</button>
@@ -2404,7 +2404,7 @@ export default function Party() {
           <div className={`live-chat${canPost ? ' has-input' : ''}`} ref={liveChatRef}>
             {visibleMessages
               .filter(m => (m.kind === 'text' || m.kind === 'reply') && m.body)
-              .slice(-150)
+              .slice(-500)
               .map(m => (
                 <div key={m.id} className="live-chat-msg">
                   <b style={{ color: m.color || nameColor(m.user_id) }}>{m.display_name || 'Alguém'}:</b>{' '}
