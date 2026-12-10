@@ -696,7 +696,7 @@ export default function Home() {
         </button>
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => setTab('explore')}>
-          🧭 Explorar
+          🧭 Encontrar rolês
         </button>
       </div>
 
@@ -707,7 +707,7 @@ export default function Home() {
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
-            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
+            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê secreto</button>
         </div>
         <h2 className="picker-title">Que tipo de rolê?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
