@@ -50,7 +50,7 @@ export default function IntroGate() {
       />
       <div className="intro-shade" />
       <div className="intro-content">
-        <img className="intro-mascot" src="/mascot.png" alt="" />
+        <img className="intro-mascot" src="/logo-agita.jpeg" alt="" />
         <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
         <p className="intro-sub">
           Os rolês rolando perto de você — mapa ao vivo, chat, fotos e paquera.

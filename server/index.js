@@ -2048,8 +2048,8 @@ async function finalizeLive(partyId, fallbackUid) {
   // cartão de abertura: o 1º frame do recap nunca é o frame congelado do
   // WebView — é um card com mascote + nome do rolê (~2.5s a 4fps)
   try {
-    const mascot = [path.join(__dirname, '..', 'client', 'dist', 'mascot.png'),
-                    path.join(__dirname, '..', 'site', 'assets', 'mascot.png')]
+    const mascot = [path.join(__dirname, '..', 'client', 'dist', 'logo-agita.jpeg'),
+                    path.join(__dirname, '..', 'site', 'assets', 'logo-agita.jpeg')]
       .find(p => fs.existsSync(p));
     const card = path.join(dir, 'intro.jpg');
     // 3 drawtext separados — textfile evita escape de ', :, % nos nomes;

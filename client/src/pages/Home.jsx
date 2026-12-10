@@ -808,8 +808,8 @@ export default function Home() {
 
       <section className="chat-list">
         <h2>🎧 Rolando Agora</h2>
-        {!pos && <p className="empty geo-lock"><img className="empty-mascot" src="/mascot.png" alt="" /><br />📍 Ativa a localização pra liberar os rolês</p>}
-        {parties.length === 0 && pos && <p className="empty"><img className="empty-mascot" src="/mascot.png" alt="" /><br />Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
+        {!pos && <p className="empty geo-lock"><img className="empty-mascot" src="/logo-agita.jpeg" alt="" /><br />📍 Ativa a localização pra liberar os rolês</p>}
+        {parties.length === 0 && pos && <p className="empty"><img className="empty-mascot" src="/logo-agita.jpeg" alt="" /><br />Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
         {sortedParties.map(p => {
           const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
           return (
