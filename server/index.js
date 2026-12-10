@@ -2842,10 +2842,12 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
       namespace: 'android_app',
       package_name: 'com.agita.app',
       // release (upload keystore) + debug — sem a debug os APKs de teste
-      // nunca verificavam o domínio e o Android exigia ativar manualmente
+      // nunca verificavam o domínio e o Android exigia ativar manualmente.
+      // D1:30 = debug.keystore desta máquina (build-apk.sh = assembleDebug)
       sha256_cert_fingerprints: [
         '46:BF:C9:D7:41:6B:56:E9:53:89:4B:5F:3C:BF:2A:7E:33:33:A9:EA:73:94:0E:FF:D4:56:F1:DA:8E:BE:23:0B',
-        '33:16:32:22:5F:E7:46:6A:FE:87:3B:6A:5A:BA:D0:0C:A2:2C:B0:D6:BA:7E:59:3E:24:9F:07:1D:E9:14:11:4C'
+        '33:16:32:22:5F:E7:46:6A:FE:87:3B:6A:5A:BA:D0:0C:A2:2C:B0:D6:BA:7E:59:3E:24:9F:07:1D:E9:14:11:4C',
+        'D1:30:9E:EE:AB:5A:46:2B:C7:2E:DD:35:FF:CD:FB:2B:9A:2B:50:D6:20:29:52:72:FC:85:6C:20:AD:3A:6C:3D'
       ]
     }
   }]);
