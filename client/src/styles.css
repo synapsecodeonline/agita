@@ -81,27 +81,23 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 
 /* ---------- home ---------- */
 .home { padding-bottom: 24px; }
+/* abas principais: Crie seu rolê × Encontre seu rolê */
+.home-tabs {
+  display: flex; gap: 8px; padding: 12px 16px 0;
+}
+.home-tab {
+  flex: 1; border: 1px solid var(--border); background: var(--surface);
+  color: var(--muted); font-family: 'Fredoka', sans-serif; font-weight: 700;
+  font-size: .92rem; padding: 11px 10px; border-radius: 14px; cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.home-tab.sel {
+  background: var(--accent); border-color: var(--accent); color: #1a0e08;
+}
+.home-tab:not(.sel):hover { color: var(--text); border-color: rgba(255,255,255,.2); }
 .hero { text-align: center; padding: 22px 16px 14px; }
 .hero h1 { font-size: 1.55rem; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 6px; }
 .hero p { color: var(--muted); margin-bottom: 14px; font-size: .95rem; line-height: 1.4; }
-
-/* stepper: a proposta do app em 3 passos — criar → achar → conversar */
-.home-steps {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  margin: 4px 0 16px; flex-wrap: wrap;
-}
-.home-step {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: .8rem; font-weight: 700; color: var(--muted);
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 999px; padding: 6px 12px 6px 7px; white-space: nowrap;
-}
-.home-step i {
-  font-style: normal; display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%;
-  background: var(--accent); color: #1a0e08; font-size: .72rem; font-weight: 800;
-}
-.home-step-sep { color: var(--border); font-weight: 700; }
 
 .btn-primary {
   background: var(--accent);

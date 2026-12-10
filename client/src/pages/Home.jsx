@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker, Tooltip } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
@@ -174,6 +174,7 @@ export default function Home() {
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
+  const [tab, setTab] = useState('mine'); // 'mine' = Crie seu rolê · 'explore' = Encontre seu rolê
   const [events, setEvents] = useState([]);
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
@@ -226,7 +227,7 @@ export default function Home() {
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
     .filter(k => evCatCounts[k]);
-  const visibleEvents = events.filter(e => evCat === 'all' || (e.category || 'outros') === evCat);
+  const visibleEvents = useMemo(() => events.filter(e => evCat === 'all' || (e.category || 'outros') === evCat), [events, evCat]);
 
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
@@ -596,9 +597,18 @@ export default function Home() {
   //    (chat liberado, live só presencial)
   // 3) "Outros rolês" — não participo ainda, é descoberta (mapa/lista)
   const isMine = p => p.created_by === user?.id || !!p.you_in;
+  const createdByMe = p => p.created_by === user?.id;
   const hereParties = sortedParties.filter(p => isMine(p) && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && partyFar(p));
   const otherParties = sortedParties.filter(p => !isMine(p));
+  // aba "Crie seu rolê": mapa e conversas do MEU espaço (criei ou tô dentro)
+  // aba "Encontre seu rolê": mapa de eventos + rolês criados por outros,
+  // e todas as conversas (as minhas e as iniciadas por outros)
+  // memo: arrays novos a cada render re-disparariam o FitAll (re-enquadraria
+  // o mapa sem motivo)
+  const mapParties = useMemo(() => parties.filter(p => !p.event_id && (tab === 'mine' ? isMine(p) : !createdByMe(p))),
+    [parties, tab, user?.id]);
+  const mapEvents = useMemo(() => tab === 'explore' ? visibleEvents : [], [tab, visibleEvents]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -679,19 +689,22 @@ export default function Home() {
     <div className="home">
       {toast && <div className="toast" onClick={() => navigate('/festa/' + (parties.find(p => p.status === 'LIVE')?.id || ''))}><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
 
+      <div className="home-tabs">
+        <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
+          onClick={() => setTab('mine')}>
+          🎉 Crie seu rolê
+        </button>
+        <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
+          onClick={() => setTab('explore')}>
+          🧭 Encontre seu rolê
+        </button>
+      </div>
+
+      {tab === 'mine' ? (
       <div className="hero">
         <div className="hero-top">
-          <h1>O rolê é agora.</h1>
-          {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
-            ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-            : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`}</p>}
-        </div>
-        <div className="home-steps" aria-hidden="true">
-          <span className="home-step"><i>1</i>Crie seu rolê</span>
-          <span className="home-step-sep">→</span>
-          <span className="home-step"><i>2</i>Ache no mapa</span>
-          <span className="home-step-sep">→</span>
-          <span className="home-step"><i>3</i>Entre na conversa</span>
+          <h1>Seu rolê.</h1>
+          <p>Abre um rolê onde você tá — e cuida das conversas que já são suas.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
@@ -731,8 +744,21 @@ export default function Home() {
           <p className="hint">📍 Atualizando localização… já já volta</p>
         )}
       </div>
+      ) : (
+      <div className="hero">
+        <div className="hero-top">
+          <h1>Encontre seu rolê.</h1>
+          <p>Eventos e rolês rolando por aí — toca num ponto do mapa ou numa conversa pra entrar.</p>
+        </div>
+        {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
+          ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
+          : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`}</p>}
+      </div>
+      )}
 
-      <h2 className="chat-section map-title">🗺️ Acha o rolê no mapa — toca num ponto pra ver e entrar na conversa</h2>
+      <h2 className="chat-section map-title">{tab === 'mine'
+        ? '🗺️ Seu rolê no mapa'
+        : '🗺️ Acha o rolê no mapa — toca num ponto pra ver e entrar na conversa'}</h2>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
@@ -740,7 +766,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && !mapFlying && parties.filter(p => !p.event_id).map(p => {
+          {framed && !mapFlying && mapParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -771,7 +797,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && !mapFlying && visibleEvents.map(ev => {
+          {framed && !mapFlying && mapEvents.map(ev => {
             const ec = eventColor(ev.category);
             const ci = evCatInfo(ev.category);
             return (
@@ -804,7 +830,7 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
-          <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
+          <FitAll parties={mapParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef}
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
@@ -831,7 +857,7 @@ export default function Home() {
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
-        {framed && events.length > 0 && (
+        {framed && tab === 'explore' && events.length > 0 && (
           <div className="evcat-bar" style={overlayStyle}>
             <button className={`evcat-chip${evCat === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
@@ -853,11 +879,11 @@ export default function Home() {
         )}
         {framed && (() => {
           const items = [];
-          [...new Set(parties.map(p => p.party_type))].forEach(t =>
+          [...new Set(mapParties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: typeInfo(t).label }));
           // eventos = UMA entrada só na legenda (todos laranja — categoria
           // é detalhe do popup/chips, não da legenda)
-          if (visibleEvents.length) items.push({ c: EVENT_COLOR, label: 'Eventos' });
+          if (mapEvents.length) items.push({ c: EVENT_COLOR, label: 'Eventos' });
           if (pos) items.push({ c: '#7c3aed', label: 'Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda
@@ -881,9 +907,16 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
-        <p className="chat-hint">💬 Conversas rolando — as que você participa e as iniciadas por outros. Toca pra entrar, ver a live e chegar junto.</p>
+        <p className="chat-hint">{tab === 'mine'
+          ? '💬 Suas conversas — os rolês que você criou ou entrou. Toca pra ver a live e o chat.'
+          : '💬 Conversas rolando — as que você participa e as iniciadas por outros. Toca pra entrar, ver a live e chegar junto.'}</p>
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
-        {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
+        {tab === 'mine' && pos && !parties.some(isMine) && (
+          <p className="empty">Você ainda não tem rolê nenhum.<br /><b>Cria um aqui em cima — ou explora os rolês dos outros na outra aba!</b></p>
+        )}
+        {tab === 'explore' && pos && parties.length === 0 && visibleEvents.length === 0 && (
+          <p className="empty">Nenhum rolê por perto ainda.<br /><b>Volta mais tarde ou cria o primeiro!</b></p>
+        )}
         {hereParties.length > 0 && (
           <>
             <h2 className="chat-section">🔥 Você tá no rolê</h2>
@@ -898,7 +931,7 @@ export default function Home() {
             {farParties.map(p => partyRow(p, true))}
           </>
         )}
-        {otherParties.length > 0 && (
+        {tab === 'explore' && otherParties.length > 0 && (
           <>
             <h2 className="chat-section">🧭 Outros rolês por perto</h2>
             <p className="chat-group-hint">Conversas iniciadas por outros — entra pra participar e ver a live.</p>
