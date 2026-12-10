@@ -606,6 +606,7 @@ export default function Home() {
   const createdByMe = p => p.created_by === user?.id;
   const hereParties = sortedParties.filter(p => isMine(p) && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && partyFar(p));
+  const myParties = [...hereParties, ...farParties];
   const otherParties = sortedParties.filter(p => !isMine(p));
   // aba "Crie seu rolê": mapa e conversas do MEU espaço (criei ou tô dentro)
   // aba "Encontre seu rolê": mapa de eventos + rolês criados por outros,
@@ -632,6 +633,7 @@ export default function Home() {
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
             {' '}· {p.people || 0} no rolê
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
+            {partyFar(p) ? ' · longe' : ''}
           </span>
         </span>
       </button>
@@ -914,18 +916,11 @@ export default function Home() {
         {tab === 'explore' && pos && parties.length === 0 && visibleEvents.length === 0 && (
           <p className="empty">Nenhum rolê por perto ainda.<br /><b>Volta mais tarde ou cria o primeiro!</b></p>
         )}
-        {hereParties.length > 0 && (
+        {myParties.length > 0 && (
           <>
-            <h2 className="chat-section">🔥 Você tá no rolê</h2>
-            <p className="chat-group-hint">Você entrou e tá por perto — live liberada.</p>
-            {hereParties.map(p => partyRow(p, true))}
-          </>
-        )}
-        {farParties.length > 0 && (
-          <>
-            <h2 className="chat-section">🌍 Participando de longe</h2>
-            <p className="chat-group-hint">Você entrou, mas tá fora do rolê — chat liberado, live só presencial.</p>
-            {farParties.map(p => partyRow(p, true))}
+            <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
+            <p className="chat-group-hint">Use para compartilhar momentos dentro ou longe.</p>
+            {myParties.map(p => partyRow(p, true))}
           </>
         )}
         {tab === 'explore' && otherParties.length > 0 && (
