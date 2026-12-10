@@ -232,6 +232,7 @@ if (!refCols.includes('qualified_at')) {
 const msgCols = (await db.prepare('PRAGMA table_info(messages)').all()).map(c => c.name);
 if (!msgCols.includes('ref_id')) await db.exec('ALTER TABLE messages ADD COLUMN ref_id INTEGER');
 if (!msgCols.includes('from_far')) await db.exec('ALTER TABLE messages ADD COLUMN from_far INTEGER NOT NULL DEFAULT 0');
+if (!msgCols.includes('in_live')) await db.exec('ALTER TABLE messages ADD COLUMN in_live INTEGER NOT NULL DEFAULT 0');
 
 const partyCols = (await db.prepare('PRAGMA table_info(parties)').all()).map(c => c.name);
 if (!partyCols.includes('flag_count')) await db.exec('ALTER TABLE parties ADD COLUMN flag_count INTEGER NOT NULL DEFAULT 0');

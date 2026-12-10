@@ -533,6 +533,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .person-name { cursor: pointer; }
 .person-name:hover { text-decoration: underline; }
 .far-tag { font-style: normal; font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: #f43f5e; background: rgba(244,63,94,.14); border: 1px solid rgba(244,63,94,.4); border-radius: 6px; padding: 0 4px; margin-left: 5px; vertical-align: 1px; white-space: nowrap; }
+.live-tag { font-style: normal; font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; margin-left: 5px; vertical-align: 1px; white-space: nowrap; }
 .person-card-head { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
 .person-card-head h2 { font-size: 1.1rem; margin: 0; }
 .person-emoji { font-size: 2rem; }

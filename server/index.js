@@ -1498,7 +1498,7 @@ app.get('/api/parties/:id/messages', auth, async (req, res) => {
 });
 
 app.post('/api/parties/:id/messages', auth, async (req, res) => {
-  const { body, kind = 'text', ref_id, lat, lng } = req.body || {};
+  const { body, kind = 'text', ref_id, lat, lng, in_live } = req.body || {};
   const allowed = ['text', 'reaction', 'photo', 'video', 'system', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'];
   if (!allowed.includes(kind)) return res.status(400).json({ error: 'tipo inválido' });
   const maxLen = kind === 'photo' ? 4_000_000 : kind === 'video' ? 14_000_000 : kind === 'voice' ? 1_500_000 : kind === 'poll' ? 2000 : 500;
@@ -1590,8 +1590,11 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (rateLimited && recent >= limit) return res.status(429).json({ error: 'calma aí, muitas mensagens seguidas' });
 
   const finalKind = kind;
-  const r = await db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far) VALUES (?,?,?,?,?,?)')
-    .run(party.id, req.user.id, finalBody, finalKind, ref_id || null, present ? 0 : 1);
+  // comentário feito dentro da live leva a marca "ao vivo" no chat —
+  // só vale pra texto/reply (o input da live só manda esses tipos)
+  const inLive = in_live && (kind === 'text' || kind === 'reply') ? 1 : 0;
+  const r = await db.prepare('INSERT INTO messages (party_id, user_id, body, kind, ref_id, from_far, in_live) VALUES (?,?,?,?,?,?,?)')
+    .run(party.id, req.user.id, finalBody, finalKind, ref_id || null, present ? 0 : 1, inLive);
   const msg = await db.prepare(`
     SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?
