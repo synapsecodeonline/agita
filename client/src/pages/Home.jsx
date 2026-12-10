@@ -597,20 +597,15 @@ export default function Home() {
   const partyFar = p => pos
     ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
     : false;
-  // conversas em 3 grupos auto-explicativos:
-  // 1) "Você tá no rolê" — criei ou fiz check-in E tô perto (dentro do raio)
-  // 2) "Participando de longe" — check-in feito mas tô fora do rolê
-  //    (chat liberado, live só presencial)
-  // 3) "Outros rolês" — não participo ainda, é descoberta (mapa/lista)
+  // aba "Seu rolê": meus bate-papos (criei ou fiz check-in — perto ou longe)
+  // aba "Encontrar rolês": mapa de eventos + só bate-papos de eventos
   const isMine = p => p.created_by === user?.id || !!p.you_in;
   const createdByMe = p => p.created_by === user?.id;
   const hereParties = sortedParties.filter(p => isMine(p) && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && partyFar(p));
   const myParties = [...hereParties, ...farParties];
-  const otherParties = sortedParties.filter(p => !isMine(p));
-  // aba "Crie seu rolê": mapa e conversas do MEU espaço (criei ou tô dentro)
-  // aba "Encontre seu rolê": mapa de eventos + rolês criados por outros,
-  // e todas as conversas (as minhas e as iniciadas por outros)
+  // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id)
+  const eventParties = sortedParties.filter(p => p.event_id);
   // memo: arrays novos a cada render re-disparariam o FitAll (re-enquadraria
   // o mapa sem motivo)
   const mapParties = useMemo(() => parties.filter(p => !p.event_id && (tab === 'mine' ? isMine(p) : !createdByMe(p))),
@@ -911,23 +906,23 @@ export default function Home() {
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && !parties.some(isMine) && (
-          <p className="empty">Você ainda não tem rolê nenhum.<br /><b>Cria um aqui em cima — ou explora os rolês dos outros na outra aba!</b></p>
+          <p className="empty">Você ainda não tem rolê nenhum.<br /><b>Cria um aqui em cima — ou entra num bate-papo de evento na outra aba!</b></p>
         )}
-        {tab === 'explore' && pos && parties.length === 0 && visibleEvents.length === 0 && (
+        {tab === 'explore' && pos && eventParties.length === 0 && visibleEvents.length === 0 && (
           <p className="empty">Nenhum rolê por perto ainda.<br /><b>Volta mais tarde ou cria o primeiro!</b></p>
         )}
-        {myParties.length > 0 && (
+        {tab === 'mine' && myParties.length > 0 && (
           <>
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
             <p className="chat-group-hint">Use para compartilhar momentos dentro ou longe.</p>
             {myParties.map(p => partyRow(p, true))}
           </>
         )}
-        {tab === 'explore' && otherParties.length > 0 && (
+        {tab === 'explore' && eventParties.length > 0 && (
           <>
-            <h2 className="chat-section">🧭 Outros rolês por perto</h2>
-            <p className="chat-group-hint">Bate-papos iniciados por outros — entra pra participar.</p>
-            {otherParties.map(p => partyRow(p, false))}
+            <h2 className="chat-section">🎫 Bate-Papo dos eventos que estão rolando</h2>
+            <p className="chat-group-hint">Explore e toque nos pontos para entrar num bate-papo e interagir.</p>
+            {eventParties.map(p => partyRow(p, isMine(p)))}
           </>
         )}
       </section>
