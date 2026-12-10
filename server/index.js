@@ -1046,17 +1046,25 @@ app.post('/api/checkin', auth, async (req, res) => {
   const effLat = hasCoords ? lat : null;
   const effLng = hasCoords ? lng : null;
   const effAcc = hasCoords ? accM : null;
+  // check-in sem coords não pode apagar posição conhecida (mesma regra
+  // do heartbeat COALESCE) — senão um re-check-in "de longe" zerava a
+  // posição e a pessoa perdia a presença que tinha
   const existed = await db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
   await db.prepare(`
     INSERT INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
     VALUES (?,?,?,?,?,datetime('now'),?)
-    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'), lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, install_id=excluded.install_id
+    ON CONFLICT(user_id, party_id) DO UPDATE SET last_seen=datetime('now'),
+      lat=COALESCE(excluded.lat, checkins.lat), lng=COALESCE(excluded.lng, checkins.lng),
+      accuracy=COALESCE(excluded.accuracy, checkins.accuracy), install_id=COALESCE(excluded.install_id, checkins.install_id)
   `).run(req.user.id, party.id, effLat, effLng, effAcc, install_id || null);
   // entrou num rolê secreto (criador ou convidado via link) → libera ele
   // na lista de chats/mapa dessa pessoa
   if (party.is_private)
     await db.prepare('INSERT OR IGNORE INTO party_access (user_id, party_id) VALUES (?,?)').run(req.user.id, party.id);
-  if (!existed && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou no rolê`);
+  // "chegou no rolê" só anuncia quem dá pra provar que tá NO rolê —
+  // entrar na conversa de longe não é chegada
+  const present = await isHere(req.user.id, party, hasCoords ? { lat, lng, acc: accM } : null);
+  if (!existed && present && !isQuietJoin(req.user.id)) postSystem(party.id, req.user.id, `🙋 ${req.user.display_name} chegou no rolê`);
 
   const count = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id)).n;
   refreshMediator(party.id, io).catch(() => {});
@@ -2955,20 +2963,28 @@ io.on('connection', async (socket) => {
       return;
     }
     const accM = Math.min(Math.max(+acc || 0, 0), 500);
-    // se afastou demais da festa, o check-in cai (kick geo) — com a margem
-    // de erro do GPS pra não derrubar quem tá no rolê com fix de rede
+    // presença antes vs agora — a transição "longe → aqui" é o que autoriza
+    // o aviso "chegou no rolê" (join de longe na conversa não anuncia)
+    let wasHere = false, nowHere = false;
     if (typeof lat === 'number' && typeof lng === 'number') {
       const p = await db.prepare('SELECT lat, lng, radius_m, event_id, is_private FROM parties WHERE id = ?').get(party_id);
-      // geo-kick só vale pra rolê orgânico: evento agendado e festa
-      // privada aceitam participante de longe de propósito (modo longe) —
-      // sem essa isenção o heartbeat chutava quem entrou pelo evento ~60s
-      // depois ("participante sumiu do nada")
-      if (p && !p.event_id && !p.is_private && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
-        await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
-        refreshMediator(party_id, io).catch(() => {});
-        io.to('party:' + party_id).emit('party:people_changed', { party_id });
-        emitPresence(party_id, io);
-        return;
+      if (p) {
+        const prev = await db.prepare('SELECT lat, lng, accuracy FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
+        const lim = p.radius_m + 200;
+        wasHere = !!(prev && prev.lat != null && prev.lng != null &&
+          haversineM(prev.lat, prev.lng, p.lat, p.lng) <= lim + Math.min(prev.accuracy || 0, 500));
+        nowHere = haversineM(lat, lng, p.lat, p.lng) <= lim + accM;
+        // geo-kick só vale pra rolê orgânico: evento agendado e festa
+        // privada aceitam participante de longe de propósito (modo longe) —
+        // sem essa isenção o heartbeat chutava quem entrou pelo evento ~60s
+        // depois ("participante sumiu do nada")
+        if (!p.event_id && !p.is_private && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
+          await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
+          refreshMediator(party_id, io).catch(() => {});
+          io.to('party:' + party_id).emit('party:people_changed', { party_id });
+          emitPresence(party_id, io);
+          return;
+        }
       }
     }
     // heartbeat pode vir sem coords (GPS falhou no client) — COALESCE
@@ -2980,14 +2996,15 @@ io.on('connection', async (socket) => {
       WHERE user_id=? AND party_id=?
     `).run(typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
       typeof lat === 'number' ? accM : null, install_id || null, socket.data.user.id, party_id);
-    // se não tinha checkin, cria — e avisa que chegou
-    const had = await db.prepare('SELECT 1 FROM checkins WHERE user_id=? AND party_id=?').get(socket.data.user.id, party_id);
     await db.prepare(`
       INSERT OR IGNORE INTO checkins (user_id, party_id, lat, lng, accuracy, last_seen, install_id)
       VALUES (?,?,?,?,?,datetime('now'),?)
     `).run(socket.data.user.id, party_id, typeof lat === 'number' ? lat : null, typeof lng === 'number' ? lng : null,
       typeof lat === 'number' ? accM : null, install_id || null);
-    if (!had && !isQuietJoin(socket.data.user.id)) {
+    // "chegou no rolê" SÓ com prova de presença: entrou já dentro do raio
+    // (primeiro check-in aqui) ou era longe e acabou de entrar no raio.
+    // Join de longe na conversa não é chegada — não anuncia nada.
+    if (nowHere && !wasHere && !isQuietJoin(socket.data.user.id)) {
       const u = await db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);
     }
