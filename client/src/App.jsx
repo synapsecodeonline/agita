@@ -278,6 +278,14 @@ export default function App() {
     // app nativo: agita://auth?token=...
     if (window.Capacitor?.isNativePlatform?.()) {
       let listener;
+      // APKs velhos tinham App Link do domínio INTEIRO — link do site
+      // (/, /site, /Agita.apk…) abria o app com tela de login. Como o JS é
+      // remoto, este guarda já vale pros APKs antigos: path que não é do
+      // app vai pro navegador externo em vez de navegar pra dentro.
+      const APP_PATH = /^\/(app|festa|arquivo|premium|billing)(\/|$)/;
+      const openExternal = (href) => {
+        import('@capacitor/browser').then(({ Browser }) => Browser.open({ url: href })).catch(() => {});
+      };
       import('@capacitor/app').then(({ App }) => {
         listener = App.addListener('appUrlOpen', ({ url }) => {
           try {
@@ -287,6 +295,7 @@ export default function App() {
             // Android abre aqui; traduz pra /premium senão renderiza vazio.
             // agitaweb.tech é o domínio atual; onrender fica pra links velhos.
             if (u.protocol === 'https:' && (u.host === 'agitaweb.tech' || u.host === 'www.agitaweb.tech' || u.host.includes('onrender.com'))) {
+              if (!APP_PATH.test(u.pathname)) { openExternal(u.href); return; }
               // pathname vem com /app (URL real) — o router já tem basename,
               // então tira o prefixo senão vira /app/app/...
               let p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
@@ -333,6 +342,7 @@ export default function App() {
             try {
               const u = new URL(url);
               if (u.protocol === 'https:' && (u.host === 'agitaweb.tech' || u.host === 'www.agitaweb.tech' || u.host.includes('onrender.com'))) {
+                if (!APP_PATH.test(u.pathname)) { openExternal(u.href); return; }
                 let p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
                 if (p === '/app') p = '/';
                 else if (p.startsWith('/app/')) p = p.slice(4);
