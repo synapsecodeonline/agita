@@ -481,18 +481,21 @@ export default function Home() {
   // (check-in por event_id não exige GPS — quem tá longe entra no modo
   // "longe" do chat e vai conversando)
   async function openEvent(ev) {
-    if (ev.linked_party_id) { navigate('/festa/' + ev.linked_party_id); return; }
+    // sempre garante o check-in: sem ele o usuário via o chat mas não
+    // virava participante (só o heartbeat de 60s criava, quando rodava)
     const res = await api('/checkin', {
       method: 'POST',
       body: JSON.stringify({
-        event_id: ev.id, install_id: getInstallId(),
+        ...(ev.linked_party_id ? { party_id: ev.linked_party_id } : { event_id: ev.id }),
+        install_id: getInstallId(),
         // GPS disponível → presença real (live liberada se estiver no raio);
         // sem GPS → check-in "de longe" (chat normal, sem live)
         ...(pos ? { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined } : {})
       })
     });
-    if (res.ok) navigate('/festa/' + res.data.party.id);
-    else notify(res.data?.error || 'Não rolou criar o rolê');
+    const pid = ev.linked_party_id || res.data?.party?.id;
+    if (pid) navigate('/festa/' + pid);
+    else notify(res.data?.error || 'Não rolou entrar na conversa');
   }
 
   // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x

@@ -414,6 +414,7 @@ export default function Party() {
   const unreadFromId = useRef(0); // id da última msg lida — marcador "Novas mensagens" + contador do ↓
   const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
   const autoJoined = useRef(false);
+  const autoJoinedFar = useRef(false); // join "de longe" (evento/privado) já tentado
   const lastCheckinTry = useRef(0);
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
@@ -1225,6 +1226,26 @@ export default function Party() {
             if (cr.ok) { setYouHere(true); setYouParticipant(true); setPeople(cr.data.people_here); }
             else autoJoined.current = false; // libera nova tentativa no próximo load
           }).catch(() => { autoJoined.current = false; });
+        }
+        // join "de longe": rolê de evento ou festa privada aceita participante
+        // sem prova de presença — entrar na conversa = virar participante na
+        // hora, sem esperar o heartbeat de 60s (antes quem abria pelo link da
+        // lista ficava só "visitante" e nunca aparecia nos chips)
+        else if (active && !r.data.you_participant && !autoJoinedFar.current
+            && (r.data.party.event_id || r.data.party.is_private)
+            && Date.now() - lastCheckinTry.current > 15000) {
+          autoJoinedFar.current = true;
+          lastCheckinTry.current = Date.now();
+          api('/checkin', {
+            method: 'POST',
+            body: JSON.stringify({
+              party_id: id, install_id: getInstallId(),
+              ...(lat && lng ? { lat, lng, acc: typeof a === 'number' ? a : undefined } : {})
+            })
+          }).then(cr => {
+            if (cr.ok) { setYouParticipant(true); setPeople(cr.data.people_here); }
+            else autoJoinedFar.current = false;
+          }).catch(() => { autoJoinedFar.current = false; });
         }
       } else if (r.status === 404) navigate('/'); // festa não existe mais → volta pra tela de criação
       else {
