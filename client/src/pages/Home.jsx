@@ -583,13 +583,15 @@ export default function Home() {
   const partyFar = p => pos
     ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
     : false;
-  // duas seções estilo lista de conversas: rolês que eu criei OU em que
-  // estou participando (check-in fresco) E que estão perto ficam em
-  // "Suas conversas" — entrei no rolê, a conversa é minha. Rolê longe —
-  // mesmo meu ou em que participo de longe — desce pra "outros rolês".
-  const inMyRolê = p => !partyFar(p) && (p.created_by === user?.id || !!p.you_in);
-  const myParties = sortedParties.filter(inMyRolê);
-  const otherParties = sortedParties.filter(p => !inMyRolê(p));
+  // conversas em 3 grupos auto-explicativos:
+  // 1) "Você tá no rolê" — criei ou fiz check-in E tô perto (dentro do raio)
+  // 2) "Participando de longe" — check-in feito mas tô fora do rolê
+  //    (chat liberado, live só presencial)
+  // 3) "Outros rolês" — não participo ainda, é descoberta (mapa/lista)
+  const isMine = p => p.created_by === user?.id || !!p.you_in;
+  const hereParties = sortedParties.filter(p => isMine(p) && !partyFar(p));
+  const farParties = sortedParties.filter(p => isMine(p) && partyFar(p));
+  const otherParties = sortedParties.filter(p => !isMine(p));
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -867,18 +869,25 @@ export default function Home() {
         <p className="chat-hint">💬 Conversas rolando — as que você participa e as iniciadas por outros. Toca pra entrar, ver a live e chegar junto.</p>
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
-        {myParties.length > 0 && (
+        {hereParties.length > 0 && (
           <>
-            <h2 className="chat-section">💬 Conversas do seu rolê</h2>
-            {myParties.map(p => partyRow(p, true))}
+            <h2 className="chat-section">🔥 Você tá no rolê</h2>
+            <p className="chat-group-hint">Conversas dos rolês que você participa de verdade — entrou e tá por perto. Live liberada.</p>
+            {hereParties.map(p => partyRow(p, true))}
           </>
         )}
-        {(myParties.length > 0 || otherParties.length > 0) && (
+        {farParties.length > 0 && (
           <>
-            <h2 className="chat-section">💬 Conversas de outros rolês</h2>
-            {otherParties.length === 0
-              ? <p className="empty-sm">Nenhum outro rolê por perto</p>
-              : otherParties.map(p => partyRow(p, false))}
+            <h2 className="chat-section">🌍 Participando de longe</h2>
+            <p className="chat-group-hint">Você entrou nessas conversas, mas tá fora do rolê — chat liberado, live só presencial.</p>
+            {farParties.map(p => partyRow(p, true))}
+          </>
+        )}
+        {otherParties.length > 0 && (
+          <>
+            <h2 className="chat-section">🧭 Outros rolês por perto</h2>
+            <p className="chat-group-hint">Conversas iniciadas por outros — entra pra participar e ver a live.</p>
+            {otherParties.map(p => partyRow(p, false))}
           </>
         )}
       </section>
