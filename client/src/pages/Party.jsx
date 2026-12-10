@@ -2404,7 +2404,7 @@ export default function Party() {
           <div className="live-chat" ref={liveChatRef}>
             {visibleMessages
               .filter(m => (m.kind === 'text' || m.kind === 'reply') && m.body)
-              .slice(-30)
+              .slice(-60)
               .map(m => (
                 <div key={m.id} className="live-chat-msg">
                   <b style={{ color: m.color || nameColor(m.user_id) }}>{m.display_name || 'Alguém'}:</b>{' '}
