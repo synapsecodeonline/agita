@@ -2401,7 +2401,7 @@ export default function Party() {
           </div>
           {/* comentários flutuando sobre o vídeo — estilo live do Instagram:
               texto/reply dos outros, mais recente embaixo, some ao fechar */}
-          <div className="live-chat" ref={liveChatRef}>
+          <div className={`live-chat${canPost ? ' has-input' : ''}`} ref={liveChatRef}>
             {visibleMessages
               .filter(m => (m.kind === 'text' || m.kind === 'reply') && m.body)
               .slice(-150)
@@ -2412,6 +2412,47 @@ export default function Party() {
                 </div>
               ))}
           </div>
+
+          {/* input flutuante dentro da live — mesmas ações do chat de baixo,
+              em barra de vidro compacta pra não tampar o vídeo */}
+          {canPost && (
+            <form className="live-input" onSubmit={send}>
+              <div className="live-attach">
+                {youHere && (
+                  <>
+                    <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
+                    <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
+                    <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
+                    <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
+                    <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
+                  </>
+                )}
+                {!youHere && (
+                  <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
+                )}
+              </div>
+              {voice ? (
+                <div className="voice-bar">
+                  <span className="voice-dot" />
+                  <span className="voice-rec-label">gravando {fmtDur(voice.secs)}</span>
+                  <button type="button" className="btn-mini ghost" onClick={() => stopVoice(false)}>✕</button>
+                  <button type="button" className="btn-send" onClick={() => stopVoice(true)}>➤</button>
+                </div>
+              ) : (
+                <div className="input-row">
+                  <input
+                    className="text-input"
+                    value={text}
+                    onChange={e => { setText(e.target.value); onType(); }}
+                    onFocus={onType}
+                    placeholder="Comenta na live..."
+                    maxLength={500}
+                  />
+                  <button type="submit" className="btn-send" disabled={!text.trim()}>➤</button>
+                </div>
+              )}
+            </form>
+          )}
         </div>,
         document.body
       )}

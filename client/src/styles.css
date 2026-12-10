@@ -1490,3 +1490,32 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .live-chat-msg b { font-weight: 800; }
 @keyframes liveChatIn { from { transform: translateY(8px); opacity: 0; } }
+
+/* input flutuante dentro da live — barra de vidro compacta */
+.live-input {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, rgba(0,0,0,.72) 30%);
+}
+.live-attach {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  padding: 2px 2px 4px;
+}
+.live-attach::-webkit-scrollbar { display: none; }
+.live-input .btn-attach {
+  width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+  background: rgba(255,255,255,.14); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255,255,255,.18); color: #fff;
+}
+.live-input .btn-attach:hover { background: rgba(255,255,255,.24); }
+.live-input .btn-attach.rec { border-color: #f87171; color: #f87171; animation: liveblink 1.2s infinite; }
+.live-input .input-row { display: flex; gap: 8px; align-items: center; }
+.live-input .text-input {
+  flex: 1; background: rgba(255,255,255,.14); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,.2); color: #fff;
+}
+.live-input .text-input::placeholder { color: rgba(255,255,255,.6); }
+.live-input .text-input:focus { border-color: rgba(255,255,255,.45); outline: none; }
+.live-input .btn-send { flex-shrink: 0; }
+.live-chat.has-input { bottom: calc(150px + env(safe-area-inset-bottom)); }
