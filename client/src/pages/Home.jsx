@@ -507,7 +507,7 @@ export default function Home() {
     });
     const pid = ev.linked_party_id || res.data?.party?.id;
     if (pid) navigate('/festa/' + pid);
-    else notify(res.data?.error || 'Não rolou entrar na conversa');
+    else notify(res.data?.error || 'Não rolou entrar no bate-papo');
   }
 
   // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x
@@ -620,7 +620,7 @@ export default function Home() {
             <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
           </span>
           <span className="chat-preview">
-            Conversa do rolê "{p.name}"
+            Bate-papo do rolê "{p.name}"
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
@@ -704,11 +704,11 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Seu rolê.</h1>
-          <p>Cria um rolê onde você tá — ou retoma as conversas que já participas.</p>
+          <p>Cria um rolê onde você tá — ou retoma os bate-papos que já participas.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Põe o rolê no mapa'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
@@ -788,7 +788,7 @@ export default function Home() {
                     <br />
                     <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
                       onClick={() => openParty(p)}>
-                      {partyFar(p) ? '💬 Entrar na conversa' : '⚡ Entrar no rolê'}
+                      {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
                     </button>
                   </Popup>
                 </Marker>
@@ -820,7 +820,7 @@ export default function Home() {
                   <br />
                   <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
                     onClick={() => openEvent(ev)}>
-                    💬 Entrar na conversa
+                    💬 Entrar no bate-papo
                   </button>
                 </Popup>
               </Marker>
@@ -929,7 +929,7 @@ export default function Home() {
         {tab === 'explore' && otherParties.length > 0 && (
           <>
             <h2 className="chat-section">🧭 Outros rolês por perto</h2>
-            <p className="chat-group-hint">Conversas iniciadas por outros — entra pra participar.</p>
+            <p className="chat-group-hint">Bate-papos iniciados por outros — entra pra participar.</p>
             {otherParties.map(p => partyRow(p, false))}
           </>
         )}
