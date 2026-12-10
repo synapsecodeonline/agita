@@ -1465,7 +1465,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* comentários flutuando sobre a live — estilo Instagram */
 .live-chat {
   position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom));
-  top: 6%; bottom: calc(150px + env(safe-area-inset-bottom)); overflow-y: auto; pointer-events: none;
+  bottom: calc(150px + env(safe-area-inset-bottom)); max-height: 58%; overflow-y: auto; pointer-events: none;
   display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   mask-image: linear-gradient(to bottom, transparent, #000 12%);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%);
@@ -1510,6 +1510,6 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .live-input .text-input::placeholder { color: rgba(255,255,255,.6); }
 .live-input .text-input:focus { border-color: rgba(255,255,255,.45); outline: none; }
 .live-input .btn-send { flex-shrink: 0; }
-.live-chat:not(.has-input) { bottom: calc(96px + env(safe-area-inset-bottom)); }
+.live-chat:not(.has-input) { bottom: calc(96px + env(safe-area-inset-bottom)); max-height: 66%; }
 /* câmera do transmissor: mesmo tamanho do X de fechar */
 .live-viewer-cam { width: 46px; height: 46px; border-radius: 50%; font-size: 1.25rem; }
