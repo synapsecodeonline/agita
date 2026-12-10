@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ensureAuth, setToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, closeLoginPopup } from './api.js';
+import { ensureAuth, setToken, getToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, closeLoginPopup } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
@@ -182,6 +182,16 @@ export default function App() {
       await new Promise(r => setTimeout(r, 800));
       me = await api('/me');
     }
+    if (!me.ok) {
+      // token fica salvo — o ensureAuth de 5s tenta de novo; se era transitório
+      // entra sozinho. Loga o motivo pra diagnóstico (login "presa" no IntroGate)
+      try {
+        api('/client-diag', { method: 'POST', body: JSON.stringify({
+          ev: 'me-fail', status: me.status, hasTok: !!getToken(), path: location.pathname
+        }) }).catch(() => {});
+      } catch {}
+      return;
+    }
     if (me.ok) {
       setUser(me.data.user);
       setShowAuth(false);
@@ -217,7 +227,10 @@ export default function App() {
         // acabava de abrir ("abre e já fecha direto")
         closeLoginPopup();
         if (error) { alert('Login Google: ' + error); return; }
-        if (token) handleSocialToken(token, null);
+        if (token) {
+          try { api('/client-diag', { method: 'POST', body: JSON.stringify({ ev: 'token-seen', path: location.pathname }) }).catch(() => {}); } catch {}
+          handleSocialToken(token, null);
+        }
       } catch {}
     };
     const consume = () => {

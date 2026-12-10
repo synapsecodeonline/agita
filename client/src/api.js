@@ -67,7 +67,14 @@ const store = {
 };
 
 export function getToken() { return store.get(TOKEN_KEY); }
-export function setToken(t) { t ? store.set(TOKEN_KEY, t) : store.del(TOKEN_KEY); }
+// quando o token foi gravado — um 401 logo após o login social é quase sempre
+// transitório (sessão replicando, request velho); não pode apagar o token novo
+let tokenSetAt = 0;
+export function setToken(t) {
+  if (t) { store.set(TOKEN_KEY, t); tokenSetAt = Date.now(); }
+  else { store.del(TOKEN_KEY); tokenSetAt = 0; }
+}
+const freshToken = () => tokenSetAt && Date.now() - tokenSetAt < 30000;
 let memDevice = null;
 export function getDeviceId() {
   const d = store.get(DEVICE_KEY);
@@ -107,7 +114,7 @@ export async function api(path, opts = {}) {
     // (token anônimo anterior ao login Google) não pode apagar o token novo.
     // Durante o pending do login social, um 401 é quase sempre transitório —
     // manter o token deixa a próxima tentativa funcionar em vez de esperar anon novo
-    if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING()) setToken(null);
+    if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING() && !freshToken()) setToken(null);
     if (!opts._retried) {
       const user = await ensureAuth();
       if (user) return api(path, { ...opts, _retried: true });

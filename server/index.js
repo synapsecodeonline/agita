@@ -395,6 +395,15 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: req.user }));
 
+// diagnóstico do client (login popup, falhas de auth) — sem auth, só loga
+app.post('/api/client-diag', (req, res) => {
+  try {
+    const d = typeof req.body === 'string' ? req.body.slice(0, 2000) : JSON.stringify(req.body || {}).slice(0, 2000);
+    console.log('🔬 client-diag:', d);
+  } catch {}
+  res.json({ ok: true });
+});
+
 // ICE servers da live (WebRTC) configuráveis por env — RTC_ICE_SERVERS é um
 // JSON array de iceServer (ex: TURN próprio do Metered). Sem env, o client
 // usa os STUN/TURN públicos embutidos.
@@ -2672,6 +2681,19 @@ app.get('/auth-popup-done', (req, res) => {
 const p = new URLSearchParams(location.search);
 const token = p.get('token'), err = p.get('error');
 const next = (p.get('next') || '/').startsWith('/') && !p.get('next').startsWith('//') ? p.get('next') : '/';
+// diagnóstico: estado da janela no fim do OAuth — vai pro log do server
+// pra gente ver se o popup perdeu opener/nome (caso da "imagem com Agita" presa)
+const diag = () => {
+  try {
+    const d = JSON.stringify({
+      op: !!window.opener, nm: window.name || '', tok: !!token, err: err || '',
+      w: outerWidth, h: outerHeight, aw: screen.availWidth, ah: screen.availHeight,
+      ua: (navigator.userAgent || '').slice(0, 120)
+    });
+    fetch('/api/client-diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: d, keepalive: true }).catch(() => {});
+  } catch {}
+};
+diag();
 if (token || err) {
   const payload = JSON.stringify({ token, error: err, ts: Date.now() });
   try { localStorage.setItem('agita_social_token', payload); } catch {}
@@ -2680,21 +2702,23 @@ if (token || err) {
 }
 if (token) document.getElementById('t').textContent = 'Login feito!';
 else { document.getElementById('t').textContent = 'Login falhou'; document.getElementById('s').textContent = err || ''; }
-// window.name='agita_login' identifica o popup mesmo se window.opener vier
-// null (COOP/navegador) — sem isso a telinha navegava pro app dentro do popup
-const isPopup = !!window.opener || window.name === 'agita_login';
+// Popup = janela pequena (~520px do popup=yes) OU opener/nome. Antes só
+// opener/nome contavam: se o navegador cortava os dois (COOP etc.), a telinha
+// navegava pro app DENTRO do popup → ficava a tela "Agita" presa.
+// Janela desktop comum tem >640px de largura — não cai aqui; celular idem.
+const smallWin = outerWidth < 640 && outerWidth < screen.availWidth * 0.75 && outerHeight < screen.availHeight * 0.75;
+const isPopup = !!window.opener || window.name === 'agita_login' || smallWin;
 if (isPopup && token) {
-  // janela de login de verdade: espera ~1s pra telinha pintar antes de
-  // tentar fechar (fechar no parse impedia o usuário de ver a confirmação),
-  // depois tenta fechar sem parar — se o navegador deixar, some; se não,
-  // fica a telinha "pode fechar" em vez de virar app duplicado
+  // janela de login: espera ~1s pra telinha pintar, depois tenta fechar sem
+  // parar — nunca navega pro app aqui: popup com app dentro é a tela presa.
+  // Se o navegador nunca deixar fechar, fica a telinha "pode fechar".
   const tryClose = () => { try { window.close(); } catch {} };
   setTimeout(tryClose, 1000);
   let n = 0;
   const iv = setInterval(() => {
     tryClose();
     if (++n === 5) document.getElementById('s').textContent = 'Não consegui fechar sozinho — fecha essa aba, o chat já atualizou.';
-    if (n >= 12) clearInterval(iv);
+    if (n >= 60) clearInterval(iv);
   }, 1000);
 } else {
   // mesma aba (popup bloqueado) ou falha: volta pro chat na página certa
