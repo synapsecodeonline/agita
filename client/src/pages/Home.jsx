@@ -755,7 +755,7 @@ export default function Home() {
       </div>
       )}
 
-      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ No mapa' : '🗺️ Perto de você'}</h2>
+      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos hoje'}</h2>
       <div className="map-wrap small">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
