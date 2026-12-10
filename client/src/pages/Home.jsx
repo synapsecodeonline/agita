@@ -579,11 +579,13 @@ export default function Home() {
   const partyFar = p => pos
     ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
     : false;
-  // duas seções estilo lista de conversas: rolês que eu criei E que estão
-  // perto ficam em "Suas conversas"; rolê longe — mesmo meu — desce pra
-  // "outros rolês" (a conversa dele não é prioridade agora)
-  const myParties = sortedParties.filter(p => p.created_by === user?.id && !partyFar(p));
-  const otherParties = sortedParties.filter(p => p.created_by !== user?.id || partyFar(p));
+  // duas seções estilo lista de conversas: rolês que eu criei OU em que
+  // estou participando (check-in fresco) E que estão perto ficam em
+  // "Suas conversas" — entrei no rolê, a conversa é minha. Rolê longe —
+  // mesmo meu ou em que participo de longe — desce pra "outros rolês".
+  const inMyRolê = p => !partyFar(p) && (p.created_by === user?.id || !!p.you_in);
+  const myParties = sortedParties.filter(inMyRolê);
+  const otherParties = sortedParties.filter(p => !inMyRolê(p));
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (

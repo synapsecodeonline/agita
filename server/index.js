@@ -1085,6 +1085,8 @@ app.get('/api/parties', auth, async (req, res) => {
     parties = (await db.prepare(`
       SELECT p.*,
         (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        EXISTS(SELECT 1 FROM checkins c3 WHERE c3.party_id = p.id AND c3.user_id = ?
+          AND c3.last_seen > datetime('now','-45 minutes')) you_in,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
@@ -1095,18 +1097,20 @@ app.get('/api/parties', auth, async (req, res) => {
           OR EXISTS (SELECT 1 FROM checkins c2 WHERE c2.party_id = p.id AND c2.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC
       LIMIT 50
-    `).all(+lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id, req.user.id))
+    `).all(req.user.id, +lat - dLat, +lat + dLat, +lng - dLng, +lng + dLng, req.user.id, req.user.id))
       .map(partyWithLastMsg);
   } else {
     parties = (await db.prepare(`
       SELECT p.*, (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        EXISTS(SELECT 1 FROM checkins c3 WHERE c3.party_id = p.id AND c3.user_id = ?
+          AND c3.last_seen > datetime('now','-45 minutes')) you_in,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
       FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED')
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
-    `).all(req.user.id)).map(partyWithLastMsg);
+    `).all(req.user.id, req.user.id)).map(partyWithLastMsg);
   }
   res.json({ parties, state_v: stateV });
 });
