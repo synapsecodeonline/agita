@@ -2752,9 +2752,10 @@ if (fs.existsSync(siteDir)) {
     }
     next();
   }, express.static(siteDir, {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
-      else res.setHeader('Cache-Control', 'public, max-age=86400');
+    setHeaders: (res) => {
+      // site é pequeno e muda direto (logo, textos): no-cache em TUDO —
+      // o browser revalida a cada visita (304 é barato) e deploy aparece na hora
+      res.setHeader('Cache-Control', 'no-cache');
     },
   }));
   app.get('/site/*', (req, res) => res.redirect('/site/'));

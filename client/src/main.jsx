@@ -32,6 +32,12 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>
 );
 
+// o ?_rv= do cache-bust já fez o trabalho — tira da barra de endereço
+try {
+  const u = new URL(location.href);
+  if (u.searchParams.has('_rv')) { u.searchParams.delete('_rv'); history.replaceState({}, '', u); }
+} catch {}
+
 // SW desatualizado servia o app VELHO do precache (deploys não apareciam).
 // Registra sempre e, quando um SW novo assume, recarrega 1x pra pegar a versão certa.
 // NO APP NATIVO (APK) não registra SW nenhum: o WebView servia o precache velho
@@ -41,12 +47,19 @@ const isNativeApp = !!window.Capacitor?.isNativePlatform?.();
 // recarrega 1x. Roda no nativo E no navegador — o SW do navegador pode
 // servir index.html/bundle velhos do precache e sem isso o deploy não aparece
 const checkVersion = () => {
-  fetch('/api/client-version').then(r => r.json()).then(d => {
+  fetch('/api/client-version', { cache: 'no-store' }).then(r => r.json()).then(d => {
     const s = [...document.scripts].map(x => x.src).find(x => x.includes('/assets/index-'));
     const m = s && s.match(/index-([A-Za-z0-9_-]+)\.js/);
-    if (d.v && m && m[1] !== d.v && !sessionStorage.getItem('agita_ver_reload')) {
-      sessionStorage.setItem('agita_ver_reload', '1');
-      location.reload();
+    if (d.v && m && m[1] !== d.v) {
+      // versão nova no ar: reload COM cache-bust (?_rv=) — sem isso o HTTP
+      // cache/WebView podia seguir servindo o index.html velho indefinidamente.
+      // Uma tentativa por versão: se continuar divergindo, não entra em loop.
+      if (sessionStorage.getItem('agita_ver_reload') !== d.v) {
+        sessionStorage.setItem('agita_ver_reload', d.v);
+        const u = new URL(location.href);
+        u.searchParams.set('_rv', d.v);
+        location.replace(u.toString());
+      }
     }
   }).catch(() => {});
 };
