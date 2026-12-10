@@ -704,7 +704,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Seu rolê.</h1>
-          <p>Cria onde você tá — e continua as conversas que já são suas.</p>
+          <p>Cria um rolê onde você tá — ou retoma as conversas que já participas.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
