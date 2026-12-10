@@ -109,7 +109,7 @@ function PopupSync({ onPopup }) {
   return null;
 }
 
-function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
+function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
@@ -146,6 +146,9 @@ function FitAll({ parties, events, pos, booted, gpsDone, onReady }) {
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
+    // usuário acabou de comandar a câmera (botão 📍) — um refly automático
+    // por ponto novo não pode sequestrar o retorno pra posição dele
+    if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
     if (pts.length === 1) {
       flew = true;
       map.flyTo(pts[0], 10, { duration: 0.9 });
@@ -180,6 +183,7 @@ export default function Home() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const mapRef = useRef(null);
+  const navLockRef = useRef(0); // ts do último comando manual de câmera — FitAll não re-voa em cima
   const socketRef = useRef(null);
 
   useEffect(() => {
@@ -784,14 +788,24 @@ export default function Home() {
           })}
           <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
+            navLock={navLockRef}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
             onClick={() => {
               const m = mapRef.current;
+              if (!m || !pos) return;
+              navLockRef.current = Date.now();
               // zoom da abertura (todos os pontos); fallback pro zoom atual
-              if (m) m.flyTo(pos, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
+              const go = p => m.flyTo(p, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
+              go(pos);
+              // re-voa no fix mais fresco que chegar em ~4s — o pos do state
+              // pode ser o cache antigo (localização de ontem) e o primeiro
+              // toque "não fazia nada" porque a câmera já estava nele
+              navigator.geolocation?.getCurrentPosition(
+                p => { if (Date.now() - navLockRef.current < 6000) go([p.coords.latitude, p.coords.longitude]); },
+                () => {}, { enableHighAccuracy: false, maximumAge: 3000, timeout: 4000 });
             }}>
             📍
           </button>

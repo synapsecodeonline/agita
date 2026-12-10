@@ -473,7 +473,12 @@ export default function Party() {
         flash(res.data?.error || 'Não deu pra entrar ao vivo — tenta de novo');
         return;
       }
-      setLive(l => ({ ...(l || {}), is_me: true }));
+      setLive(l => ({
+        ...(l || {}), is_me: true,
+        // já preenche quem tá no palco — o chip não mostra "Alguém" no
+        // intervalo até o socket/loadParty confirmar
+        by: l?.by?.id ? l.by : { id: user?.id, display_name: user?.display_name, avatar: user?.avatar },
+      }));
       // APK: foreground service mantém câmera + WebView acordados em background —
       // sem ela o Android congela o stream e a live "trava" pra todo mundo
       liveServiceStart();
@@ -1646,7 +1651,13 @@ export default function Party() {
     socket.on('party:live_state', d => {
       if (d.party_id !== id) return;
       const wasMine = liveRef.current?.is_me;
-      setLive(prev => d.live_by ? { ...(prev || {}), by: { id: d.live_by }, is_me: d.live_by === user?.id } : null);
+      setLive(prev => d.live_by
+        ? { ...(prev || {}),
+            // preserva nome/avatar se já conhecia a pessoa — senão o chip
+            // mostrava "AO VIVO · Alguém" até o próximo loadParty
+            by: prev?.by?.id === d.live_by ? prev.by : { id: d.live_by },
+            is_me: d.live_by === user?.id }
+        : null);
       if (!d.live_by) { setLiveFrame(null); liveFrameRef.current = null; }
       loadParty(pos?.lat, pos?.lng);
       // live do DJ começou → aviso pra todo mundo; se a minha foi derrubada, desligo a câmera
@@ -2117,6 +2128,15 @@ export default function Party() {
   // de gente fora do fluxo de mensagem (carona, confirmação, menu da pessoa)
   const presOf = uid => peopleList.find(p => p.id === uid)?.presence;
   const farTag = uid => presOf(uid) === 'far' ? <> <i className="far-tag">longe do rolê</i></> : null;
+  // quem tá no palco da live — resolve nome/avatar pelo peopleList quando
+  // o socket só mandou o id, pro chip sair IGUAL pra quem assiste e pra
+  // quem transmite (antes mostrava "AO VIVO · Alguém" pros dois)
+  const liveWho = (() => {
+    const b = live?.by;
+    if (!b?.id) return b;
+    const p = peopleList.find(x => x.id === b.id);
+    return p ? { ...b, display_name: b.display_name || p.display_name, avatar: b.avatar || p.avatar } : b;
+  })();
 
   function onChatScroll() {
     const el = chatRef.current; if (!el) return;
@@ -2457,8 +2477,10 @@ export default function Party() {
 
       {live && (
         <button className="live-bar" onClick={() => setLiveOpen(true)}>
-          <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
-          <span className="live-bar-hint">{rtcStream ? '⚡ toque pra assistir' : '📡 toque pra assistir'}</span>
+          <span className="live-dot" /> AO VIVO · {liveWho?.avatar || ''} {liveWho?.display_name || 'Alguém'}
+          <span className="live-bar-hint">{live.is_me
+            ? '📡 você tá transmitindo'
+            : (rtcStream ? '⚡ toque pra assistir' : '📡 toque pra assistir')}</span>
           {live.is_me && (
             <span className="pin-x" onClick={e => { e.stopPropagation(); stopLive(); }}>✕ sair</span>
           )}
@@ -2470,7 +2492,7 @@ export default function Party() {
       {live && liveOpen && createPortal(
         <div className="live-viewer" onClick={() => setLiveOpen(false)}>
           <div className="live-viewer-top" onClick={e => e.stopPropagation()}>
-            <span className="live-dot" /> AO VIVO · {live.by?.avatar || ''} {live.by?.display_name || 'Alguém'}
+            <span className="live-dot" /> AO VIVO · {liveWho?.avatar || ''} {liveWho?.display_name || 'Alguém'}
             {rtcStream && (
               <button className="live-viewer-btn" onClick={e => {
                 e.stopPropagation();
