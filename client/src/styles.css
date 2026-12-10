@@ -1034,6 +1034,15 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   font-size: 1.05rem; font-weight: 600; margin-bottom: 14px;
   color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px;
 }
+.chat-section { margin-top: 22px; }
+.chat-section:first-of-type { margin-top: 0; }
+.empty-sm { color: var(--muted); font-size: .85rem; text-align: center; padding: 10px 0 4px; }
+/* rolê que eu criei: destaque na seção "Suas conversas" */
+.chat-row.mine {
+  border-color: rgba(124,58,237,.55);
+  background: linear-gradient(90deg, rgba(124,58,237,.14), var(--surface) 55%);
+}
+.chat-row.mine:hover { border-color: var(--accent); }
 .chat-row {
   display: flex; align-items: center; gap: 12px; width: 100%;
   background: var(--surface); border: 1px solid var(--border);

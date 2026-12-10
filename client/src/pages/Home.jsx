@@ -72,13 +72,6 @@ function msgTime(s) {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function lastMsgPreview(m) {
-  if (!m) return 'Ninguém agitou ainda — a primeira batida é sua';
-  const prefix = m.kind === 'system' ? '' : `${m.name}: `;
-  const body = m.kind === 'photo' ? '📷 Foto' : m.body;
-  return prefix + (body.length > 60 ? body.slice(0, 60) + '…' : body);
-}
-
 // enquadra rolês E eventos no mapa; sem nada, centraliza na posição do usuário
 // zoom inteligente: quanto mais pontos no mapa, mais longe a câmera
 // fica — sempre enquadrando rolês + eventos + o próprio usuário.
@@ -573,6 +566,38 @@ export default function Home() {
     ? [...parties].sort((a, b) =>
         (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) || partyDist(a) - partyDist(b))
     : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
+  // duas seções estilo lista de conversas: rolês que eu criei ficam em
+  // "Suas conversas" (destacados, sempre primeiro); o resto embaixo
+  const myParties = sortedParties.filter(p => p.created_by === user?.id);
+  const otherParties = sortedParties.filter(p => p.created_by !== user?.id);
+  const partyRow = (p, mine) => {
+    const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
+    return (
+      <button key={p.id} className={`chat-row${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
+        <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>
+        <span className="chat-main">
+          <span className="chat-top">
+            <b>{p.name}</b>
+            <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
+          </span>
+          <span className="chat-preview">
+            Conversa do rolê "{p.name}"
+          </span>
+          <span className="chat-meta">
+            <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
+            {' '}· {p.people || 0} no rolê
+            {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
+          </span>
+        </span>
+        {p.status === 'LIVE' && (
+          <span className="quick-join" role="button" tabIndex={0}
+            onClick={e => { e.stopPropagation(); quickJoin(p); }}
+            onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); quickJoin(p); } }}
+            title="Confirmar presença agora">⚡</span>
+        )}
+      </button>
+    );
+  };
   const openParty = (p) => {
     if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
     navigate('/festa/' + p.id);
@@ -638,7 +663,7 @@ export default function Home() {
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Toque para começar'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
@@ -807,37 +832,22 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
-        <h2>🎧 Rolando Agora</h2>
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
-        {sortedParties.map(p => {
-          const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
-          return (
-            <button key={p.id} className={`chat-row${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
-              <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>
-              <span className="chat-main">
-                <span className="chat-top">
-                  <b>{p.name}</b>
-                  <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
-                </span>
-                <span className="chat-preview">
-                  {lastMsgPreview(p.last_msg)}
-                </span>
-                <span className="chat-meta">
-                  <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-                  {' '}· {p.people || 0} no rolê
-                  {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
-                </span>
-              </span>
-              {p.status === 'LIVE' && (
-                <span className="quick-join" role="button" tabIndex={0}
-                  onClick={e => { e.stopPropagation(); quickJoin(p); }}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); quickJoin(p); } }}
-                  title="Confirmar presença agora">⚡</span>
-              )}
-            </button>
-          );
-        })}
+        {myParties.length > 0 && (
+          <>
+            <h2 className="chat-section">💬 Suas conversas</h2>
+            {myParties.map(p => partyRow(p, true))}
+          </>
+        )}
+        {(myParties.length > 0 || otherParties.length > 0) && (
+          <>
+            <h2 className="chat-section">💬 Conversas de outros rolês</h2>
+            {otherParties.length === 0
+              ? <p className="empty-sm">Nenhum outro rolê por perto</p>
+              : otherParties.map(p => partyRow(p, false))}
+          </>
+        )}
       </section>
 
       {showNotifPrompt && (
