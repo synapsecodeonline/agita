@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile } from '../api.js';
+import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile, requestNativeGeoPermission, requestNotifPermissionOnly } from '../api.js';
 
 // Tela de entrada obrigatória: vídeo de intro + login Google.
 // Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
@@ -14,6 +14,25 @@ export default function IntroGate() {
     api('/config').then(r => {
       if (r.ok && r.data.googleClientId) setGoogleReady(true);
     }).catch(() => {});
+  }, []);
+
+  // APK: pede os 2 diálogos de permissão ANTES do login — localização e
+  // notificação, um de cada vez (o Android só mostra um por vez). O token
+  // FCM só registra depois do login, no Home, já autenticado.
+  useEffect(() => {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    (async () => {
+      try {
+        const { Geolocation } = await import('@capacitor/geolocation');
+        requestNativeGeoPermission(); // 1º diálogo: localização
+        let perm = 'prompt';
+        for (let i = 0; i < 30 && (perm === 'prompt' || perm === 'prompt-with-rationale'); i++) {
+          await new Promise(r => setTimeout(r, 2000));
+          perm = (await Geolocation.checkPermissions().catch(() => ({}))).location || 'prompt';
+        }
+        requestNotifPermissionOnly(); // 2º diálogo: notificação
+      } catch {}
+    })();
   }, []);
 
   // mesmo fluxo do AuthModal: APK abre o navegador do sistema e volta por

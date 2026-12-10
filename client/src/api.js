@@ -204,6 +204,19 @@ export function ensurePushSubscription() {
   if (window.Capacitor?.isNativePlatform?.()) initFcmPush();
 }
 
+// só o DIÁLOGO de permissão de notificação, sem registrar o token FCM —
+// usado no IntroGate (antes do login, /push/fcm exige auth). Depois do
+// login o Home chama ensurePushSubscription e o token registra normal.
+export async function requestNotifPermissionOnly() {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  try {
+    const { PushNotifications } = await import('@capacitor/push-notifications');
+    const cp = await PushNotifications.checkPermissions().catch(() => null);
+    if (cp?.receive === 'granted' || cp?.receive === 'denied') return;
+    await PushNotifications.requestPermissions().catch(() => {});
+  } catch {}
+}
+
 // foreground service nativa: sem ela o Android congela a câmera e os timers
 // do WebView quando o app vai pro background → a live "trava" pra todo mundo.
 // start/stop são no-op fora do APK.
