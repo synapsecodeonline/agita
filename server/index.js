@@ -2206,7 +2206,8 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
   }
   // frame renova live_started — sem isso o live morre sozinho após 90s
   const run = liveFrameRun.get(party.id);
-  if (run && run.data === data) {
+  const frozen = run && run.data === data;
+  if (frozen) {
     if (Date.now() - run.since > FROZEN_MS) {
       killFrozenLive(party, req.user.id).catch(()=>{});
       return res.status(403).json({ error: 'imagem congelada — live encerrada', frozen: true });
@@ -2215,7 +2216,10 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
     liveFrameRun.set(party.id, { data, since: Date.now() });
   }
   await db.prepare(`UPDATE parties SET live_frame=?, live_started=datetime('now') WHERE id=?`).run(data, party.id);
-  sampleLiveFrame(party.id, data);
+  // frame idêntico (vídeo congelado, ex.: app em background) não entra no
+  // recap — antes o sampler gravava o mesmo JPEG parado a cada ~4s e o
+  // vídeo final começava/travava nessa imagem
+  if (!frozen) sampleLiveFrame(party.id, data);
   io.to('party:' + party.id).emit('party:live_frame', { party_id: party.id, data });
   res.json({ ok: true });
 });

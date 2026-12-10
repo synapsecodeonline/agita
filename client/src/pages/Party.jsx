@@ -485,8 +485,14 @@ export default function Party() {
       let jpegTick = 0;
       let frameBusy = false; // iOS: POST de ~100KB pode demorar >500ms — sem a
       // trava as requests empilhavam, o server respondia 429 e frames se perdiam
+      let lastJpeg = ''; // frame congelado (app em background) gera JPEG idêntico —
+      // sem o dedup o server grava o mesmo frame parado e o recap herda a imagem
       liveTimer.current = setInterval(() => {
         if (frameBusy || !v.videoWidth) return;
+        // câmera suspensa pelo SO (app em background sem FGS, economia de
+        // bateria) ou track morta → não queima CPU codificando frame parado
+        const vt = stream.getVideoTracks()[0];
+        if (!vt || vt.readyState !== 'live' || vt.muted) return;
         // com WebRTC conectado, JPEG vira fallback p/ quem chegar depois —
         // 1 frame a cada ~2s basta e alivia a CPU do transmissor
         if (rtcPeers.current.size > 0 && ++jpegTick % 4 !== 0) return;
@@ -495,10 +501,13 @@ export default function Party() {
         const scale = Math.max(canvas.width / vw, canvas.height / vh);
         const sw = canvas.width / scale, sh = canvas.height / scale;
         ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', 0.72);
+        if (data === lastJpeg) return; // vídeo congelado — não envia frame repetido
+        lastJpeg = data;
         frameBusy = true;
         api('/parties/' + id + '/live/frame', {
           method: 'POST',
-          body: JSON.stringify({ data: canvas.toDataURL('image/jpeg', 0.72) })
+          body: JSON.stringify({ data })
         }).catch(() => {}).finally(() => { frameBusy = false; });
       }, 400);
     } catch (e) {
@@ -1476,6 +1485,8 @@ export default function Party() {
         // sem esse play() a imagem fica congelada com cara de "play"
         const vv = rtcVideoRef.current;
         if (vv && rtcStreamRef.current) vv.play().catch(() => {});
+        // mesmo pro vídeo oculto que alimenta os frames JPEG da transmissão
+        if (videoRef.current) videoRef.current.play().catch(() => {});
         if (stayNotifId.current != null || liveNotifId.current != null || liveOwnerNotifId.current != null) {
           import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
             LocalNotifications.cancel({ notifications: [
