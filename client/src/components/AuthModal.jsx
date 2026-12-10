@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Browser } from '@capacitor/browser';
-import { api, setToken, ensureAuth, rotateDeviceId, getDeviceId } from '../api.js';
+import { api, setToken, ensureAuth, rotateDeviceId, getDeviceId, loginPopup, isTouchMobile } from '../api.js';
 import { useAuth } from '../App.jsx';
 
 const COLORS = ['#f97316', '#22c55e', '#38bdf8', '#e879f9', '#facc15', '#fb7185', '#a78bfa', '#34d399'];
@@ -52,12 +52,12 @@ export default function AuthModal({ onClose }) {
     // desktop: popup — a telinha de conclusão fecha sozinha e o chat de trás
     // atualiza na hora via BroadcastChannel/localStorage. Mobile: redirect na
     // mesma aba (popup não existe de verdade no Safari/iOS).
-    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isMobile = isTouchMobile();
     if (!isMobile) params.set('popup', '1');
     const url = window.location.origin + '/api/auth/google/start?' + params.toString();
     if (!isMobile) {
       const w = window.open(url, 'agita_login', 'popup=yes,width=520,height=700');
-      if (w) return; // popup abriu — o chat atualiza sozinho quando o login terminar
+      if (w && w !== window) { loginPopup.current = w; return; } // popup abriu — a janela principal fecha quando o login terminar
       // popup bloqueado: cai pro redirect na mesma aba (a telinha de conclusão volta pro chat)
     }
     window.location.href = url;

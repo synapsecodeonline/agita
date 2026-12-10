@@ -10,6 +10,20 @@ const SOCIAL_LOGIN_TS =
     ? Date.now() : 0;
 const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_TS < 8000;
 
+// janela do popup de login social — a principal fecha quando o login
+// termina (pai fechando filho sempre funciona; o window.close() da
+// telinha final falha quando o navegador corta o vínculo de "aberta por
+// script" no meio do redirect do Google)
+export const loginPopup = { current: null };
+
+// iPhone/iPad: o iPadOS em "modo desktop" manda UA de Mac — sem o check de
+// touch points ele caía no fluxo de popup e o Safari não fechava
+export function isTouchMobile() {
+  const ua = navigator.userAgent || '';
+  return /android|iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 // iOS/Safari antigo não tem crypto.randomUUID (<15.4) nem AbortSignal.timeout (<16)
 function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID();

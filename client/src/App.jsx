@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ensureAuth, setToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode } from './api.js';
+import { ensureAuth, setToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, loginPopup } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
@@ -205,6 +205,10 @@ export default function App() {
   // assim a aba do chat E a aba que fez login atualizam juntas — sem corrida.
   useEffect(() => {
     const handlePayload = (d) => {
+      // login terminou (sucesso ou erro): a janela principal fecha o popup
+      // — window.close() na telinha falha quando o navegador corta o vínculo
+      // de "aberta por script" no redirect do Google; pai→filho sempre vale
+      try { loginPopup.current?.close(); loginPopup.current = null; } catch {}
       try {
         const { token, error, ts } = d || {};
         if (!ts || Date.now() - ts >= 120000) return;
