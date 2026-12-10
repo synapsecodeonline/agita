@@ -205,7 +205,16 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 @keyframes mapLoadingPulse { 50% { transform: scale(1.04); opacity: .85; } }
 .leaflet-container { background: #1a1428; font-family: 'Nunito', sans-serif; }
 .leaflet-container { filter: saturate(.85); }
-.leaflet-popup-content-wrapper { border-radius: 14px; font-family: 'Nunito', sans-serif; }
+.leaflet-popup-content-wrapper {
+  border-radius: 14px; font-family: 'Nunito', sans-serif;
+  max-width: min(280px, calc(100vw - 56px));
+  max-height: 210px; overflow: hidden;
+}
+/* mapa ficou compacto — popup rola por dentro em vez de estourar o map-wrap */
+.leaflet-popup-content {
+  margin: 10px 12px; font-size: .82rem; line-height: 1.45;
+  max-height: 186px; overflow-y: auto; overscroll-behavior: contain;
+}
 .leaflet-control-attribution { font-size: 9px !important; }
 
 .party-list { padding: 0 16px; }
