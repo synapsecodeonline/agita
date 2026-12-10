@@ -532,7 +532,7 @@ const oauthStates = new Map(); // state -> expiry
 // (Chrome exige gesto do usuário pra scheme customizado) — o app faz
 // polling aqui pelo device_id e busca o token sozinho. Uso único, expira.
 const pendingLogins = new Map(); // device_id -> {token|error, exp}
-const PENDING_LOGIN_TTL = 3 * 60 * 1000;
+const PENDING_LOGIN_TTL = 10 * 60 * 1000;
 app.get('/api/auth/pending', (req, res) => {
   const id = String(req.query.device_id || '');
   const p = id ? pendingLogins.get(id) : null;
@@ -2707,7 +2707,7 @@ app.get('/auth-app-done', (req, res) => {
   res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px;max-width:340px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px;line-height:1.5}a.btn{display:inline-block;margin-top:18px;padding:14px 26px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px}a.alt{display:inline-block;margin-top:14px;color:#9d8fb8;font-size:13px}</style></head>
 <body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Volta pro app — ele termina o login sozinho.</p>
-<p style="margin-top:22px"><a class="btn" id="openapp" href="#">📲 Abrir no app Agita</a></p>
+<p style="margin-top:22px"><a class="btn" id="openapp" href="#">📲 Voltar pro app</a></p>
 <p><a class="alt" id="web" href="#">Continuar no navegador</a></p></div>
 <script>
 const p = new URLSearchParams(location.search);
@@ -2721,25 +2721,32 @@ const webDest = next + sep + (token ? 'g_token=' + enc(token) : 'g_error=' + enc
 const appUrl = token
   ? 'agita://auth?token=' + enc(token)
   : 'agita://auth?token=__error__&msg=' + enc(err || 'erro');
-document.getElementById('openapp').href = appUrl;
+// botão principal: agita://open só traz o app pra frente (o polling já
+// entregou o token) — sem efeito colateral de re-login
+document.getElementById('openapp').href = 'agita://open';
 document.getElementById('web').href = webDest;
 if (err) {
   document.getElementById('ic').textContent = '⚠️';
   document.getElementById('t').textContent = 'Login falhou';
   document.getElementById('s').textContent = err || '';
 } else {
-  // dispara o deep link por JS: iframe (tentativa silenciosa) + location
-  // (navegação de verdade). Repete algumas vezes — o Android resolve a
-  // intent e traz o app pra frente; se nada acontecer, os botões salvam.
-  const kick = () => {
+  // dispara os deep links por JS: iframe (tentativa silenciosa) + location
+  // (navegação de verdade). agita://open traz o app pra frente; o auth?token
+  // é backup caso o polling não pegue. Repete — se nada acontecer, o botão salva.
+  const kick = (u) => {
     try {
       const f = document.createElement('iframe');
-      f.style.display = 'none'; f.src = appUrl;
+      f.style.display = 'none'; f.src = u;
       document.body.appendChild(f); setTimeout(() => f.remove(), 1500);
     } catch {}
-    try { location.href = appUrl; } catch {}
+    try { location.href = u; } catch {}
   };
-  kick(); setTimeout(kick, 800); setTimeout(kick, 1800); setTimeout(kick, 3200);
+  kick('agita://open'); kick(appUrl);
+  setTimeout(() => kick('agita://open'), 800);
+  setTimeout(() => kick(appUrl), 1200);
+  setTimeout(() => kick('agita://open'), 2200);
+  setTimeout(() => kick(appUrl), 2800);
+  setTimeout(() => kick('agita://open'), 4000);
   setTimeout(() => { document.getElementById('s').textContent = 'Volta pro app Agita — o login entra sozinho lá.'; }, 5000);
 }
 </script></body></html>`);
