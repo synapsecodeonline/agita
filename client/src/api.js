@@ -212,32 +212,16 @@ export function setAppOnlyMode(v) {
   try { v ? localStorage.setItem('agita_app_only', '1') : localStorage.removeItem('agita_app_only'); } catch {}
 }
 
+// Login obrigatório: valida a sessão existente e NUNCA cria anônimo.
+// Sessão anônima antiga também retorna null — o app cai na tela de entrada
+// (IntroGate) e o login Google junta o histórico do device via claimAnonFor.
+// O endpoint /auth/anon segue no server só pra versões antigas do APK.
 export async function ensureAuth() {
   try {
-    if (getToken()) {
-      // _retried: evita recursão — um 401 aqui não deve chamar ensureAuth de novo
-      const me = await api('/me', { _retried: true });
-      if (me.ok) return me.data.user;
-    }
-    // se um login Google/Apple está voltando na URL, não cria anon — o token real chega já já
-    if (SOCIAL_LOGIN_PENDING()) return null;
-    if (claimPending()) {
-      try { window.dispatchEvent(new Event('agita:claimed')); } catch {}
-      return null;
-    }
-    if (appOnlyMode()) return null;
-    // entra como anônimo automaticamente
-    let quiet = false;
-    try { quiet = sessionStorage.getItem('agita_quiet_join') === '1'; } catch {}
-    const res = await api('/auth/anon', {
-      method: 'POST',
-      body: JSON.stringify({ device_id: getDeviceId(), ...(quiet ? { quiet: true } : {}) })
-    });
-    if (res.ok) {
-      setToken(res.data.token);
-      if (quiet) { try { sessionStorage.removeItem('agita_quiet_join'); } catch {} }
-      return res.data.user;
-    }
+    if (!getToken()) return null;
+    // _retried: evita recursão — um 401 aqui não deve chamar ensureAuth de novo
+    const me = await api('/me', { _retried: true });
+    if (me.ok) return me.data.user.is_anon ? null : me.data.user;
   } catch (e) {
     console.error('auth failed', e);
   }

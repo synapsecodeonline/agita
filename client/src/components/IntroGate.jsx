@@ -1,0 +1,86 @@
+import React, { useEffect, useState } from 'react';
+import { api, getDeviceId } from '../api.js';
+
+// Tela de entrada obrigatória: vídeo de intro + login Google.
+// Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
+export default function IntroGate() {
+  const [muted, setMuted] = useState(true);
+  const [googleReady, setGoogleReady] = useState(false);
+
+  useEffect(() => {
+    api('/config').then(r => {
+      if (r.ok && r.data.googleClientId) setGoogleReady(true);
+    }).catch(() => {});
+  }, []);
+
+  // mesmo fluxo do AuthModal: APK abre o navegador do sistema e volta por
+  // deep link (agita://auth?token=); desktop web usa popup; mobile web cai
+  // em redirect na mesma aba — o ?g_token= é processado no App.jsx
+  async function googleLogin() {
+    try { sessionStorage.setItem('agita_login_from', '/'); } catch {}
+    const params = new URLSearchParams({ device_id: getDeviceId(), next: '/' });
+    if (window.Capacitor?.isNativePlatform?.()) {
+      params.set('app', '1');
+      const url = window.location.origin + '/api/auth/google/start?' + params.toString();
+      try {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url });
+        return;
+      } catch {
+        window.open(url, '_blank');
+        return;
+      }
+    }
+    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (!isMobile) params.set('popup', '1');
+    const url = window.location.origin + '/api/auth/google/start?' + params.toString();
+    if (!isMobile) {
+      const w = window.open(url, 'agita_login', 'popup=yes,width=520,height=700');
+      if (w) return; // popup abriu — o BroadcastChannel atualiza esta aba
+    }
+    window.location.href = url;
+  }
+
+  return (
+    <div className="intro-gate">
+      <video
+        className="intro-video"
+        src="/intro.mp4"
+        autoPlay loop muted={muted} playsInline preload="auto"
+      />
+      <div className="intro-shade" />
+      <div className="intro-content">
+        <img className="intro-mascot" src="/mascot.png" alt="" />
+        <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
+        <p className="intro-sub">
+          Os rolês rolando perto de você — mapa ao vivo, chat, fotos e paquera.
+          Entra pra ver quem tá na festa e chamar a galera.
+        </p>
+        {googleReady ? (
+          <button type="button" className="btn-google intro-login" onClick={googleLogin}>
+            <svg className="google-g" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+              <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+              <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+              <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+            </svg>
+            Entrar com Google
+          </button>
+        ) : (
+          <p className="intro-sub">Login indisponível no momento — tenta de novo já já.</p>
+        )}
+        <p className="intro-legal">
+          Ao continuar você aceita os <a href="/site/termos.html" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/site/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
+        </p>
+      </div>
+      <button
+        type="button"
+        className={`intro-sound${muted ? '' : ' on'}`}
+        onClick={() => setMuted(m => !m)}
+        aria-label={muted ? 'Ativar som' : 'Silenciar'}
+      >
+        {muted ? '🔇' : '🔊'}
+      </button>
+    </div>
+  );
+}

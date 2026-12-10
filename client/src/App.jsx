@@ -6,6 +6,7 @@ import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
 import Premium from './pages/Premium.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import IntroGate from './components/IntroGate.jsx';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -340,6 +341,10 @@ export default function App() {
   }, [loading]);
 
   if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando o rolê...</p></div>;
+
+  // login obrigatório: sem conta (ou sessão anônima antiga) só existe a
+  // tela de entrada — vídeo + Google. Nada de mapa, check-in ou chat.
+  if (!user) return <IntroGate />;
 
   return (
     <AuthCtx.Provider value={{ user, setUser, openAuth }}>
