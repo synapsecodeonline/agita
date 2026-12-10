@@ -298,6 +298,16 @@ export default function App() {
               navigate('/premium' + u.search, { replace: true });
               return;
             }
+            // agita://auth?token= — login Google voltando do navegador.
+            // beacon confirma no log do server que o deep link chegou no app
+            if (u.protocol === 'agita:' && u.host === 'auth') {
+              try {
+                api('/client-diag', { method: 'POST', body: JSON.stringify({
+                  ev: 'deeplink-auth', hasTok: !!u.searchParams.get('token'),
+                  isErr: u.searchParams.get('token') === '__error__'
+                }) }).catch(() => {});
+              } catch {}
+            }
             handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
           } catch {}
         });
@@ -328,6 +338,13 @@ export default function App() {
                 return;
               }
               if (url?.startsWith('agita://')) {
+                if (u.host === 'auth') {
+                  try {
+                    api('/client-diag', { method: 'POST', body: JSON.stringify({
+                      ev: 'deeplink-auth-cold', hasTok: !!u.searchParams.get('token')
+                    }) }).catch(() => {});
+                  } catch {}
+                }
                 handleToken(u.searchParams.get('token'), u.searchParams.get('msg'));
               }
             } catch {}

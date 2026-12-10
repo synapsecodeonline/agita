@@ -591,14 +591,17 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }).toString();
   const done = (token) => {
     if (isPopup) return res.redirect(popupDone({ token }));
+    // app: cai na telinha /auth-app-done que dispara o deep link via JS —
+    // 302 seco pra agita:// era bloqueado pelo Chrome no redirect do OAuth
+    // (sessão era criada mas o app nunca recebia o token = "tela de abertura")
     return isApp
-      ? res.redirect('agita://auth?token=' + encodeURIComponent(token))
+      ? res.redirect('/auth-app-done?' + new URLSearchParams({ token, next: st?.next || '/' }))
       : res.redirect((st.next || '/') + (st.next?.includes('?') ? '&' : '?') + 'g_token=' + encodeURIComponent(token));
   };
   const fail = (msg) => {
     if (isPopup) return res.redirect(popupDone({ error: msg }));
     return isApp
-      ? res.redirect('agita://auth?token=__error__&msg=' + encodeURIComponent(msg))
+      ? res.redirect('/auth-app-done?' + new URLSearchParams({ error: msg, next: st?.next || '/' }))
       : res.redirect((st?.next || '/') + (st?.next?.includes('?') ? '&' : '?') + 'g_error=' + encodeURIComponent(msg));
   };
   if (error) return fail('login cancelado');
@@ -2670,6 +2673,53 @@ app.post('/api/push/fcm', auth, async (req, res) => {
     ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, platform=excluded.platform, updated_at=datetime('now')
   `).run(token, req.user.id, platform || null);
   res.json({ ok: true });
+});
+
+// telinha do login no APP Android: o callback do Google cai aqui (https,
+// mesma origem) e a página dispara o deep link agita://auth?token= via JS.
+// O 302 direto pro scheme customizado era bloqueado pelo Chrome no meio do
+// redirect OAuth — a sessão era criada mas o app nunca via o token.
+// Fallbacks: botão "Abrir no app" + "continuar no navegador" (?g_token=).
+app.get('/auth-app-done', (req, res) => {
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px;max-width:340px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px;line-height:1.5}a.btn{display:inline-block;margin-top:18px;padding:14px 26px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px}a.alt{display:inline-block;margin-top:14px;color:#9d8fb8;font-size:13px}</style></head>
+<body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Abrindo o app…</p>
+<p style="margin-top:22px"><a class="btn" id="openapp" href="#">📲 Abrir no app Agita</a></p>
+<p><a class="alt" id="web" href="#">Continuar no navegador</a></p></div>
+<script>
+const p = new URLSearchParams(location.search);
+const token = p.get('token'), err = p.get('error');
+const rawNext = p.get('next') || '/app';
+const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/app';
+const enc = encodeURIComponent;
+// destino web: o fluxo ?g_token= do App.jsx loga no navegador também
+const sep = next.includes('?') ? '&' : '?';
+const webDest = next + sep + (token ? 'g_token=' + enc(token) : 'g_error=' + enc(err || 'erro'));
+const appUrl = token
+  ? 'agita://auth?token=' + enc(token)
+  : 'agita://auth?token=__error__&msg=' + enc(err || 'erro');
+document.getElementById('openapp').href = appUrl;
+document.getElementById('web').href = webDest;
+if (err) {
+  document.getElementById('ic').textContent = '⚠️';
+  document.getElementById('t').textContent = 'Login falhou';
+  document.getElementById('s').textContent = err || '';
+} else {
+  // dispara o deep link por JS: iframe (tentativa silenciosa) + location
+  // (navegação de verdade). Repete algumas vezes — o Android resolve a
+  // intent e traz o app pra frente; se nada acontecer, os botões salvam.
+  const kick = () => {
+    try {
+      const f = document.createElement('iframe');
+      f.style.display = 'none'; f.src = appUrl;
+      document.body.appendChild(f); setTimeout(() => f.remove(), 1500);
+    } catch {}
+    try { location.href = appUrl; } catch {}
+  };
+  kick(); setTimeout(kick, 800); setTimeout(kick, 1800); setTimeout(kick, 3200);
+  setTimeout(() => { document.getElementById('s').textContent = 'Não abriu sozinho? Toca no botão abaixo.'; }, 5000);
+}
+</script></body></html>`);
 });
 
 // telinha que a aba de login abre no fim do OAuth popup: passa o token via localStorage e se fecha
