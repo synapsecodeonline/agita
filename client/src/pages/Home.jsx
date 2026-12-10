@@ -708,7 +708,7 @@ export default function Home() {
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Criar rolê aqui'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Põe o rolê no mapa'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
