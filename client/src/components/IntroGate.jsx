@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, getDeviceId, loginPopup, isTouchMobile } from '../api.js';
+import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile } from '../api.js';
 
 // Tela de entrada obrigatória: vídeo de intro + login Google.
 // Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
@@ -42,7 +42,11 @@ export default function IntroGate() {
     const url = window.location.origin + '/api/auth/google/start?' + params.toString();
     if (!isTouchMobile()) {
       const w = window.open(url, 'agita_login', 'popup=yes,width=520,height=700');
-      if (w && w !== window) { loginPopup.current = w; return; } // popup abriu — fecha sozinho quando o login terminar
+      if (w && w !== window) {
+        loginPopup.current = w;
+        try { sessionStorage.setItem('agita_login_popup', '1'); } catch {}
+        return; // popup abriu — a janela principal fecha quando o login terminar
+      }
     }
     window.location.href = url;
   }

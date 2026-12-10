@@ -16,6 +16,26 @@ const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_
 // script" no meio do redirect do Google)
 export const loginPopup = { current: null };
 
+// fecha o popup de login por qualquer caminho: referência viva, ou
+// re-aquisição pela janela nomeada 'agita_login' quando a aba principal
+// recarregou no meio do OAuth (SW update / F5) e a ref se perdeu —
+// window.open com URL vazia devolve a janela existente sem navegar nela.
+// A flag em sessionStorage evita abrir uma janela em branco à toa.
+export function closeLoginPopup() {
+  try {
+    let w = loginPopup.current;
+    if (!w || w.closed) {
+      try {
+        if (sessionStorage.getItem('agita_login_popup') === '1')
+          w = window.open('', 'agita_login');
+      } catch {}
+    }
+    if (w && w !== window && !w.closed) w.close();
+  } catch {}
+  loginPopup.current = null;
+  try { sessionStorage.removeItem('agita_login_popup'); } catch {}
+}
+
 // iPhone/iPad: o iPadOS em "modo desktop" manda UA de Mac — sem o check de
 // touch points ele caía no fluxo de popup e o Safari não fechava
 export function isTouchMobile() {
