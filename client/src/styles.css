@@ -1473,10 +1473,10 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* comentários flutuando sobre a live — estilo Instagram */
 .live-chat {
   position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom));
-  max-height: 68%; overflow-y: auto; pointer-events: none;
+  max-height: 80%; overflow-y: auto; pointer-events: none;
   display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
-  mask-image: linear-gradient(to bottom, transparent, #000 22%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
+  mask-image: linear-gradient(to bottom, transparent, #000 15%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15%);
   scrollbar-width: none;
 }
 .live-chat::-webkit-scrollbar { display: none; }
