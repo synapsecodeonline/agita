@@ -55,15 +55,19 @@
                 <data android:scheme="agita" android:host="premium" />
             </intent-filter>
 
-            <!-- App Links verificados: links https do app abrem direto no Agita
-                 (requer /.well-known/assetlinks.json no servidor) -->
+            <!-- App Links verificados SÓ nos paths do app: agitaweb.tech/ e
+                 /site/ ficam no navegador (home do site, sem login). Links
+                 compartilhados (/app/festa/x, legado /festa/x) abrem o app.
+                 Requer /.well-known/assetlinks.json no servidor. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="agita.onrender.com" />
-                <data android:scheme="https" android:host="agitaweb.tech" />
-                <data android:scheme="https" android:host="www.agitaweb.tech" />
+                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/app" />
+                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/festa" />
+                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/arquivo" />
+                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/premium" />
+                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/billing" />
             </intent-filter>
 
         </activity>
