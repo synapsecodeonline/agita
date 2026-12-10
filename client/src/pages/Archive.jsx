@@ -54,7 +54,7 @@ export default function Archive() {
               const people = s.people || s.peak || 0;
               return (
                 <article key={p.id} className={`archive-card${p.cover ? ' has-cover' : ''}`}
-                  onClick={() => navigate('/festa/' + p.id)} style={{ cursor: 'pointer' }}>
+                  onClick={() => navigate('/festa/' + p.id + '?resumo=1')} style={{ cursor: 'pointer' }}>
                   {p.cover && <div className="archive-cover" style={{ backgroundImage: `url(${p.cover})` }} />}
                   <div className="archive-head">
                     <span className="archive-emoji">{typeIcon(p.party_type)}</span>

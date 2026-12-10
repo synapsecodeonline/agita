@@ -1198,6 +1198,15 @@ export default function Party() {
     if (q && typeof a === 'number') q += `&acc=${Math.round(a)}`;
     api('/parties/' + id + q).then(r => {
       if (r.ok) {
+        // bate-papo encerrado/arquivado → home + aviso, a não ser que tenha
+        // vindo do Arquivo (?resumo=1) pra rever o recap
+        const ended = ['ENDED', 'ARCHIVED'].includes(r.data.party.status);
+        const fromArchive = new URLSearchParams(window.location.search).get('resumo') === '1';
+        if (ended && !fromArchive) {
+          try { sessionStorage.setItem('agita_party_gone', '1'); } catch {}
+          navigate('/');
+          return;
+        }
         partyReady.current = true;
         setLoadErr('');
         setParty(r.data.party);
