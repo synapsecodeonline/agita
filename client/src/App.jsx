@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ensureAuth, setToken, getToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, closeLoginPopup } from './api.js';
+import { ensureAuth, setToken, getToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, closeLoginPopup, getDeviceId } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
@@ -208,6 +208,23 @@ export default function App() {
       window.location.assign(dest);
     }
   };
+
+  // login Google no APK: o deep link agita:// nem sempre chega no WebView
+  // (Chrome exige gesto do usuário pra scheme customizado). O OAuth deixa o
+  // token pendente no server por device_id — o app busca sozinho a cada 2.5s
+  // enquanto estiver deslogado. Uso único + expira em 3min no server.
+  useEffect(() => {
+    if (!isNative || user) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await fetch('/api/auth/pending?device_id=' + encodeURIComponent(getDeviceId()));
+        if (r.status === 204) return;
+        const d = await r.json().catch(() => ({}));
+        if (d.token || d.error) handleSocialToken(d.token || null, d.error || null);
+      } catch {}
+    }, 2500);
+    return () => clearInterval(t);
+  }, [isNative, user?.id]);
 
   // popup de login (navegador): a aba do Google grava o token no localStorage e se fecha —
   // TODAS as abas do app processam uma vez cada (evento 'storage' + checagem a cada 2.5s).

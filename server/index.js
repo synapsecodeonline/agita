@@ -528,6 +528,21 @@ app.post('/api/auth/google', async (req, res) => {
 
 // ---------- Google OAuth redirect (app nativo / fallback web) ----------
 const oauthStates = new Map(); // state -> expiry
+// login OAuth do APK: o deep link agita:// nem sempre chega no WebView
+// (Chrome exige gesto do usuário pra scheme customizado) — o app faz
+// polling aqui pelo device_id e busca o token sozinho. Uso único, expira.
+const pendingLogins = new Map(); // device_id -> {token|error, exp}
+const PENDING_LOGIN_TTL = 3 * 60 * 1000;
+app.get('/api/auth/pending', (req, res) => {
+  const id = String(req.query.device_id || '');
+  const p = id ? pendingLogins.get(id) : null;
+  if (!p || p.exp < Date.now()) {
+    if (p) pendingLogins.delete(id);
+    return res.status(204).end();
+  }
+  pendingLogins.delete(id); // uso único — o app consome na primeira leitura
+  res.json(p.error ? { error: p.error } : { token: p.token });
+});
 function publicUrl(req) {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL;
   const proto = req.get('x-forwarded-proto') || req.protocol;
@@ -589,20 +604,28 @@ app.get('/api/auth/google/callback', async (req, res) => {
   const popupDone = (params) => '/auth-popup-done?' + new URLSearchParams({
     ...params, next: st?.next || '/'
   }).toString();
+  const stash = (payload) => {
+    if (isApp && st?.device_id) {
+      pendingLogins.set(st.device_id, { ...payload, exp: Date.now() + PENDING_LOGIN_TTL });
+    }
+  };
   const done = (token) => {
     if (isPopup) return res.redirect(popupDone({ token }));
-    // app: cai na telinha /auth-app-done que dispara o deep link via JS —
-    // 302 seco pra agita:// era bloqueado pelo Chrome no redirect do OAuth
-    // (sessão era criada mas o app nunca recebia o token = "tela de abertura")
-    return isApp
-      ? res.redirect('/auth-app-done?' + new URLSearchParams({ token, next: st?.next || '/' }))
-      : res.redirect((st.next || '/') + (st.next?.includes('?') ? '&' : '?') + 'g_token=' + encodeURIComponent(token));
+    // app: deixa o token pendente pro polling do app + cai na telinha
+    // /auth-app-done que ainda tenta o deep link (funciona em alguns devices)
+    if (isApp) {
+      stash({ token });
+      return res.redirect('/auth-app-done?' + new URLSearchParams({ token, next: st?.next || '/' }));
+    }
+    return res.redirect((st.next || '/') + (st.next?.includes('?') ? '&' : '?') + 'g_token=' + encodeURIComponent(token));
   };
   const fail = (msg) => {
     if (isPopup) return res.redirect(popupDone({ error: msg }));
-    return isApp
-      ? res.redirect('/auth-app-done?' + new URLSearchParams({ error: msg, next: st?.next || '/' }))
-      : res.redirect((st?.next || '/') + (st?.next?.includes('?') ? '&' : '?') + 'g_error=' + encodeURIComponent(msg));
+    if (isApp) {
+      stash({ error: msg });
+      return res.redirect('/auth-app-done?' + new URLSearchParams({ error: msg, next: st?.next || '/' }));
+    }
+    return res.redirect((st?.next || '/') + (st?.next?.includes('?') ? '&' : '?') + 'g_error=' + encodeURIComponent(msg));
   };
   if (error) return fail('login cancelado');
   if (!code || !st || st.exp < Date.now()) return fail('sessão expirada, tenta de novo');
@@ -2683,7 +2706,7 @@ app.post('/api/push/fcm', auth, async (req, res) => {
 app.get('/auth-app-done', (req, res) => {
   res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px;max-width:340px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px;line-height:1.5}a.btn{display:inline-block;margin-top:18px;padding:14px 26px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px}a.alt{display:inline-block;margin-top:14px;color:#9d8fb8;font-size:13px}</style></head>
-<body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Abrindo o app…</p>
+<body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Volta pro app — ele termina o login sozinho.</p>
 <p style="margin-top:22px"><a class="btn" id="openapp" href="#">📲 Abrir no app Agita</a></p>
 <p><a class="alt" id="web" href="#">Continuar no navegador</a></p></div>
 <script>
@@ -2717,7 +2740,7 @@ if (err) {
     try { location.href = appUrl; } catch {}
   };
   kick(); setTimeout(kick, 800); setTimeout(kick, 1800); setTimeout(kick, 3200);
-  setTimeout(() => { document.getElementById('s').textContent = 'Não abriu sozinho? Toca no botão abaixo.'; }, 5000);
+  setTimeout(() => { document.getElementById('s').textContent = 'Volta pro app Agita — o login entra sozinho lá.'; }, 5000);
 }
 </script></body></html>`);
 });
