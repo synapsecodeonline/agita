@@ -16,8 +16,12 @@ export default function IntroGate() {
   // deep link (agita://auth?token=); desktop web usa popup; mobile web cai
   // em redirect na mesma aba — o ?g_token= é processado no App.jsx
   async function googleLogin() {
-    try { sessionStorage.setItem('agita_login_from', '/'); } catch {}
-    const params = new URLSearchParams({ device_id: getDeviceId(), next: '/' });
+    // next = path atual do app (/app ou /app/festa/x) — '/' puro cai no site
+    // institucional, nunca no app. Mantém o deep link se a pessoa abriu um rolê.
+    const here = window.location.pathname + window.location.search;
+    const next = here === '/' ? '/app' : here;
+    try { sessionStorage.setItem('agita_login_from', next); } catch {}
+    const params = new URLSearchParams({ device_id: getDeviceId(), next });
     if (window.Capacitor?.isNativePlatform?.()) {
       params.set('app', '1');
       const url = window.location.origin + '/api/auth/google/start?' + params.toString();
