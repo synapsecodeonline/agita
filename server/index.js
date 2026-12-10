@@ -533,14 +533,24 @@ const oauthStates = new Map(); // state -> expiry
 // polling aqui pelo device_id e busca o token sozinho. Uso único, expira.
 const pendingLogins = new Map(); // device_id -> {token|error, exp}
 const PENDING_LOGIN_TTL = 10 * 60 * 1000;
+const pendingHits = new Map();   // device_id -> ts do último log de poll (anti-spam)
 app.get('/api/auth/pending', (req, res) => {
   const id = String(req.query.device_id || '');
+  const peek = req.query.peek === '1'; // telinha /auth-app-done consulta sem consumir
   const p = id ? pendingLogins.get(id) : null;
   if (!p || p.exp < Date.now()) {
-    if (p) pendingLogins.delete(id);
+    if (p && !peek) pendingLogins.delete(id);
     return res.status(204).end();
   }
+  // log no máx 1x a cada 15s por device — confirma se o app está fazendo polling
+  const last = pendingHits.get(id) || 0;
+  if (Date.now() - last > 15000) {
+    pendingHits.set(id, Date.now());
+    console.log('[pending] poll', id.slice(0, 8));
+  }
+  if (peek) return res.json({ waiting: true });
   pendingLogins.delete(id); // uso único — o app consome na primeira leitura
+  console.log('[pending] consumed', id.slice(0, 8), p.error ? 'error' : 'token');
   res.json(p.error ? { error: p.error } : { token: p.token });
 });
 function publicUrl(req) {
@@ -607,6 +617,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
   const stash = (payload) => {
     if (isApp && st?.device_id) {
       pendingLogins.set(st.device_id, { ...payload, exp: Date.now() + PENDING_LOGIN_TTL });
+      console.log('[pending] stash', st.device_id.slice(0, 8), payload.error ? 'error' : 'token');
     }
   };
   const done = (token) => {
@@ -615,7 +626,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     // /auth-app-done que ainda tenta o deep link (funciona em alguns devices)
     if (isApp) {
       stash({ token });
-      return res.redirect('/auth-app-done?' + new URLSearchParams({ token, next: st?.next || '/' }));
+      return res.redirect('/auth-app-done?' + new URLSearchParams({ token, next: st?.next || '/', device: st?.device_id || '' }));
     }
     return res.redirect((st.next || '/') + (st.next?.includes('?') ? '&' : '?') + 'g_token=' + encodeURIComponent(token));
   };
@@ -623,7 +634,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     if (isPopup) return res.redirect(popupDone({ error: msg }));
     if (isApp) {
       stash({ error: msg });
-      return res.redirect('/auth-app-done?' + new URLSearchParams({ error: msg, next: st?.next || '/' }));
+      return res.redirect('/auth-app-done?' + new URLSearchParams({ error: msg, next: st?.next || '/', device: st?.device_id || '' }));
     }
     return res.redirect((st?.next || '/') + (st?.next?.includes('?') ? '&' : '?') + 'g_error=' + encodeURIComponent(msg));
   };
@@ -2712,6 +2723,7 @@ app.get('/auth-app-done', (req, res) => {
 <script>
 const p = new URLSearchParams(location.search);
 const token = p.get('token'), err = p.get('error');
+const dev = p.get('device') || '';
 const rawNext = p.get('next') || '/app';
 const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/app';
 const enc = encodeURIComponent;
@@ -2748,6 +2760,21 @@ if (err) {
   setTimeout(() => kick(appUrl), 2800);
   setTimeout(() => kick('agita://open'), 4000);
   setTimeout(() => { document.getElementById('s').textContent = 'Volta pro app Agita — o login entra sozinho lá.'; }, 5000);
+}
+// o app consome o token pendente por polling — a telinha vigia sem consumir
+// (peek). Quando a entrada some, o app já logou: avisa e traz pra frente.
+if (dev) {
+  // device_id só vai na URL quando o stash aconteceu — 204 = app já consumiu
+  const iv = setInterval(async () => {
+    try {
+      const r = await fetch('/api/auth/pending?device_id=' + enc(dev) + '&peek=1');
+      if (r.status !== 204) return;
+      clearInterval(iv);
+      document.getElementById('s').textContent = 'Login concluído — voltando pro app…';
+      try { location.href = 'agita://open'; } catch {}
+      setTimeout(() => { try { location.href = 'agita://open'; } catch {} }, 700);
+    } catch {}
+  }, 2000);
 }
 </script></body></html>`);
 });

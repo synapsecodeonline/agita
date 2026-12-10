@@ -1747,6 +1747,8 @@ export default function Party() {
     });
     socket.on('party:update', d => {
       if (d.id !== id) return;
+      // rolê encerrado/arquivado → todo mundo volta pra home na hora
+      if (d.status === 'ENDED' || d.status === 'ARCHIVED') { navigate('/'); return; }
       setParty(p => {
         if (!p) return p;
         const next = { ...p, top_styles: d.top_styles ?? p.top_styles, status: d.status || p.status, mediator_id: d.mediator_id ?? p.mediator_id, chat_locked: d.chat_locked ?? p.chat_locked };
@@ -1985,7 +1987,7 @@ export default function Party() {
       danger: true,
       onOk: async () => {
         const res = await api(`/parties/${id}/end`, { method: 'POST', body: '{}' });
-        if (res.ok) setParty(p => ({ ...p, status: 'ENDED' }));
+        if (res.ok) navigate('/');
         else flash(res.data.error || 'Erro');
       }
     });
