@@ -408,6 +408,7 @@ export default function Party() {
   const [joinFx, setJoinFx] = useState(false); // animação "você entrou no rolê"
   const joinFxDone = useRef(false);
   const chatRef = useRef(null);
+  const liveChatRef = useRef(null); // overlay de comentários dentro da live (estilo Instagram)
   const atBottomRef = useRef(true); // espelho do state pro effect de scroll sem re-render
   const unreadFromId = useRef(0); // id da última msg lida — marcador "Novas mensagens" + contador do ↓
   const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
@@ -1718,6 +1719,12 @@ export default function Party() {
     if (pos) loadParty(pos.lat, pos.lng);
   }, [pos]);
 
+  // comentários flutuando na live: sempre cola no mais recente
+  useEffect(() => {
+    const el = liveChatRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, liveOpen]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     // colado no fim → tudo que chegou já é "lido", some o marcador e o contador
@@ -2391,6 +2398,19 @@ export default function Party() {
               : liveFrame
                 ? <img ref={attachLiveImg} src={liveFrame} alt="ao vivo" className="live-frame-full" />
                 : <div className="live-waiting">📡 aguardando imagem...</div>}
+          </div>
+          {/* comentários flutuando sobre o vídeo — estilo live do Instagram:
+              texto/reply dos outros, mais recente embaixo, some ao fechar */}
+          <div className="live-chat" ref={liveChatRef}>
+            {visibleMessages
+              .filter(m => (m.kind === 'text' || m.kind === 'reply') && m.body)
+              .slice(-30)
+              .map(m => (
+                <div key={m.id} className="live-chat-msg">
+                  <b style={{ color: m.color || nameColor(m.user_id) }}>{m.display_name || 'Alguém'}:</b>{' '}
+                  {m.body.length > 120 ? m.body.slice(0, 120) + '…' : m.body}
+                </div>
+              ))}
           </div>
         </div>,
         document.body

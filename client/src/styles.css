@@ -1469,3 +1469,24 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* "G" do Google no chip de login do chat — mesmo tamanho do emoji que substituiu */
 .msg-login-chip { display: inline-flex; align-items: center; gap: 6px; }
 .login-chip-g { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* comentários flutuando sobre a live — estilo Instagram */
+.live-chat {
+  position: absolute; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom));
+  max-height: 38%; overflow-y: auto; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  mask-image: linear-gradient(to bottom, transparent, #000 30%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%);
+  scrollbar-width: none;
+}
+.live-chat::-webkit-scrollbar { display: none; }
+.live-chat-msg {
+  align-self: flex-start; max-width: 88%;
+  background: rgba(0,0,0,.48); backdrop-filter: blur(6px);
+  color: #fff; font-size: .82rem; font-weight: 600; line-height: 1.35;
+  padding: 6px 12px; border-radius: 14px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  animation: liveChatIn .3s ease-out;
+}
+.live-chat-msg b { font-weight: 800; }
+@keyframes liveChatIn { from { transform: translateY(8px); opacity: 0; } }
