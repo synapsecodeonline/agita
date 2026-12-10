@@ -702,10 +702,6 @@ export default function Home() {
 
       {tab === 'mine' ? (
       <div className="hero">
-        <div className="hero-top">
-          <h1>Seu rolê.</h1>
-          <p>Cria um rolê onde você tá — ou retoma os bate-papos que já participas.</p>
-        </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
