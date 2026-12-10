@@ -789,7 +789,7 @@ export default function Home() {
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
                     <br />
-                    <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
+                    <button className="btn-primary"
                       onClick={() => openParty(p)}>
                       {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
                     </button>
@@ -821,7 +821,7 @@ export default function Home() {
                   {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
                   {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
                   <br />
-                  <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
+                  <button className="btn-primary"
                     onClick={() => openEvent(ev)}>
                     💬 Entrar no bate-papo
                   </button>
