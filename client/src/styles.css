@@ -1044,6 +1044,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .chat-section { margin-top: 22px; }
 .chat-section:first-of-type { margin-top: 0; }
+.picker-title { margin: 26px 0 6px; }
 .empty-sm { color: var(--muted); font-size: .85rem; text-align: center; padding: 10px 0 4px; }
 /* rolê que eu criei: destaque na seção "Suas conversas" */
 .chat-row.mine {
