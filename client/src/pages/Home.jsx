@@ -705,6 +705,9 @@ export default function Home() {
 
       {tab === 'mine' ? (
       <div className="hero">
+        <div className="hero-top">
+          <p>Sem rolê? Crie o seu e chame seus amigos com ajuda do bate-papo!</p>
+        </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
