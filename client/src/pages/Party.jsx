@@ -2251,7 +2251,7 @@ export default function Party() {
       {/* modo "longe": fixo no topo do chat — sem isso a pessoa esquece que está fora do rolê */}
       {tooFar && (
         <div className="chat-notice geo">
-          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — o chat tá liberado mesmo de longe
+          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — chat liberado de longe · só a live é presencial
         </div>
       )}
 
@@ -2304,6 +2304,9 @@ export default function Party() {
                   {!!p.is_dj && <> <Icon name="headphones" size={11} /> DJ</>}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
+                {p.presence === 'here' && <span className="chip-pres here">aqui</span>}
+                {p.presence === 'near' && <span className="chip-pres near">perto</span>}
+                {p.presence === 'far' && <span className="chip-pres far">longe</span>}
                 {p.id !== user?.id && p.dist_m != null && p.dist_m >= 50 && (
                   <span className="chip-dist">{p.dist_m < 1000 ? `${p.dist_m}m` : `${(p.dist_m / 1000).toFixed(1).replace('.', ',')}km`}</span>
                 )}
@@ -2435,15 +2438,11 @@ export default function Party() {
           {canPost && (
             <form className="live-input" onSubmit={send} onClick={e => e.stopPropagation()}>
               <div className="live-attach">
-                {youHere && (
-                  <>
-                    <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
-                    <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
-                    <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
-                    <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
-                    <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
-                  </>
-                )}
+                <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
+                <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
+                <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
+                <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
+                <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
                 {!youHere && (
                   <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
                 )}
@@ -2806,7 +2805,7 @@ export default function Party() {
         </form>
       )}
 
-      {canPost && youHere && showPoll && (
+      {canPost && showPoll && (
         <form className="poll-form" onSubmit={createPoll}>
           <input className="text-input" value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pergunta da enquete..." maxLength={140} />
           {pollOpts.map((o, i) => (
@@ -2824,7 +2823,7 @@ export default function Party() {
         </form>
       )}
 
-      {canPost && youHere && meetupDraft && (
+      {canPost && meetupDraft && (
         <form className="poll-form" onSubmit={e => { e.preventDefault(); submitMeetup(); }}>
           <input className="text-input" value={meetupLabel} onChange={e => setMeetupLabel(e.target.value)}
             placeholder="Nome do lugar + referência (ex: portão azul, perto do palco)" maxLength={140} autoFocus />
@@ -2853,11 +2852,11 @@ export default function Party() {
           onChange={pickPhoto}
         />
         <div className="attach-row">
-          {youHere && (
+          {canPost && (
             <>
               <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
-              {active && (
+              {youHere && active && (
                 live?.is_me
                   ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
                   : (live && !(dj && dj.id === user?.id))
@@ -2865,16 +2864,12 @@ export default function Party() {
                     : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}`} onClick={startLive} title={dj && dj.id === user?.id && live ? 'Live do DJ — toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)'}><Icon name="video" /></button>
               )}
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
+              <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
+              <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
             </>
           )}
           {!youHere && (
             <button type="button" className="btn-attach" onClick={sendEta} title="Tô a caminho — avisa quando chega">🚗</button>
-          )}
-          {youHere && (
-            <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
-          )}
-          {youHere && (
-            <button type="button" className="btn-attach" onClick={sendMeetup} title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
           )}
         </div>
         {mentionMatches.length > 0 && (

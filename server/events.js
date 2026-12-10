@@ -16,8 +16,20 @@ const BROWSER_UA = {
   'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
 };
 const CONCURRENCY = 6;
-const REFRESH_MS = 3600 * 1000; // fontes do dia revalidam de hora em hora
-const CATALOG_EVERY_MS = 11 * 3600 * 1000; // catálogo multi-dia: ~2x ao dia
+const REFRESH_MS = 30 * 60 * 1000; // fontes do dia revalidam a cada 30min
+const CATALOG_EVERY_MS = 3 * 3600 * 1000; // catálogo multi-dia: ~8x ao dia
+
+// centro de Brasília + raio máximo aceito pra coordenada de fonte do DF.
+// As fontes (Bilheteria/Ingresse/Sympla/Rolebom) são do Distrito Federal —
+// um lat/lng a >150km do centro é ERRADO com certeza (a Bilheteria já
+// mandou evento do DF com pin na Bahia/Fortaleza por causa do campo
+// "coordenadas" ser o default da ticketeira quando o local é "A definir").
+// 150km cobre DF + Entorno (Luziânia, Valparaíso, Águas Lindas, Formosa).
+const DF_CENTER = { lat: -15.7935, lng: -47.8829 };
+function nearDF(lat, lng, maxKm = 150) {
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return haversineM(lat, lng, DF_CENTER.lat, DF_CENTER.lng) <= maxKm * 1000;
+}
 
 // ---------- classificação ----------
 // O mapa mostra SÓ farra com bebida: eletrônica (raves/festas) e shows
@@ -136,6 +148,13 @@ const AREA_COORDS = [
   [/santa maria/i, -16.0, -48.0], [/sobradinho/i, -15.62, -47.75],
   [/planaltina/i, -15.62, -47.65], [/brazl[aâ]ndia/i, -15.68, -48.15],
   [/recanto/i, -18.36, -47.98], [/riacho fundo/i, -15.85, -48.0],
+  // setores do Plano Piloto que apareciam em endereços reais e não
+  // tinham match → caíam no centróide genérico longe do lugar certo.
+  // shcs/smhs ANTES de "setor [a-z]" (que casaria "setor médico..." antes)
+  [/shcs|smhs|hospitalar sul|m[eé]dico hospitalar/i, -15.80, -47.89],
+  [/\bcls\b|\bcln\b|cl[sn]\s?\d|comercial [sn]\b/i, -15.795, -47.885],
+  [/\bsia\b|\bsig\b|setor de ind[uú]stria/i, -15.78, -47.86],
+  [/conjunto|conj\.?\b|bloco\b|\bblk\b|\bloja\b|\blt\.?\b|quadra sul|\bqs\b|\bqn[cdmj]\b|quadra (norte|lago)|\bql\b|\bsqs\b|\bsqn\b|\bsqsw\b|\bsres\b|\bstag\b|\bsao\b/i, -15.79, -47.88],
   [/park ?way/i, -15.8, -47.9], [/setor [a-z]/i, -15.8, -47.88],
   [/bras[ií]lia/i, -15.79, -47.88],
 ];
@@ -152,7 +171,7 @@ function isCentroidCoord(lat, lng) {
   return AREA_COORDS.some(([, la, ln]) =>
     Math.abs(lat - la) < 0.001 && Math.abs(lng - ln) < 0.001);
 }
-const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|park ?way)\w*\b|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
+const DF_AREAS_RE = /(asa (sul|norte)|\b(sc[snfd]|sb[snfd]|sh[snfd]|sf[snfd]|sp[snfd]|sd[snfd]|sq[snfd]|sa[ens]|si[ao]|shcs|smhs|qs|ql|qn[cdmj]|cls|cln|sqs|sqn|sqsw|sres|stag|sia|sig|sao)\w*\b|comercial [sn]\b|conjunto|conj\.?\b|bloco\b|\bblk\b|\bloja\b|\blt\.?\b|quadra (sul|norte|lago)|noroeste|sudoeste|cruzeiro|lago (sul|norte)|taguatinga|ceil[aâ]ndia|samambaia|[aá]guas claras|guar[aá]|parano[aá]|gama|santa maria|sobradinho|planaltina|brazl[aâ]ndia|recanto|riacho fundo|setor [a-z]\s*(norte|sul)?|cidade [a-z]+)/i;
 
 // fila serial de geocodes: Nominatim exige ~1 req/s e UA identificado —
 // a rajada paralela do mapPool derrubava tudo em HTTP 429/629 e o mapa
@@ -199,7 +218,7 @@ async function geocodeQuery(q) {
   } catch (e) { console.error('events geocode nominatim:', e.message); }
   try {
     const j = JSON.parse(await fetchText(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=pt&lat=-15.79&lon=-47.88`,
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default&lat=-15.79&lon=-47.88`,
       6000));
     const c = j?.features?.[0]?.geometry?.coordinates;
     if (c && inBrazil(c[1], c[0])) return { lat: c[1], lng: c[0] };
@@ -218,6 +237,15 @@ const VENUE_COORDS = [
   [/clube do choro/i, -15.7893120, -47.8991414],
   [/pra[cç]a das av[oó]s|crs ?506/i, -15.8091775, -47.9014972],
   [/man[eé] mercado/i, -15.8419143, -48.0247833],
+  // New Mercadito (SHCS/CLS 201, Asa Sul) — verificado via Photon/OSM
+  [/new mercadito/i, -15.8041131, -47.8860329],
+  // CLS 412/413 Bloco B, Asa Sul (eventos "Pop da Cidade" etc.) —
+  // Nominatim resolve exato com "CLS 413, Asa Sul"
+  [/cls ?41[23]\b/i, -15.8317, -47.9111],
+  // SBS Quadra 01, Setor Bancário Sul (eventos da Q.1)
+  [/sbs[^,]{0,15}q\.?\s*1\b|q\.?\s*1\b[^,]{0,15}sbs/i, -15.7992, -47.8836],
+  // SAAN (Setor de Armazenagem e Abastecimento Norte) — Quadra 2
+  [/saan\b/i, -15.7636, -47.9359],
 ];
 function venueCoords(text) {
   for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false, trusted: true };
@@ -238,6 +266,16 @@ async function geocodeAddress(loc, locality) {
   const cep = raw.match(/\b\d{5}-?\d{3}\b/);
   if (cep) candidates.push(`${cep[0]}, Brasil`);
   const area = raw.match(DF_AREAS_RE);
+  // endereço de setor do Plano Piloto ("Cls 413 Bloco B ... Asa Sul"):
+  // a string inteira confunde o geocoder — "CLS 413, Asa Sul, Brasil"
+  // resolve o quarteirão certo. Tokens de setor + região, até 2 tenta-
+  // tivas, ANTES das queries genéricas.
+  const sectorToks = [...new Set(
+    (raw.match(/\b(?:cls|cln|sbs|sqs|sqn|sqm|sqsw|qn[cdmj]|qs|ql|shcs?|smhs?|saan|sia|sig|stag|sres|eqs|crs|sces?|sc[snfd])(?:\s*(?:q\.?\s*)?[\w][\w-]*)*/gi) || [])
+  )].slice(0, 2);
+  for (const s of sectorToks) {
+    candidates.push(`${s}, ${area ? area[0] : (locality || 'Brasília')}, Brasil`);
+  }
   if (area) candidates.push(`${area[0]}, ${locality || 'Brasília'}, Brasil`);
   if (raw) candidates.push(`${raw}, Brasil`);
   // 1º segmento costuma ser o nome do lugar ("SCES Trecho 2, Contexto
@@ -264,6 +302,19 @@ async function geocodeAddress(loc, locality) {
   if (!result) result = anchor ? { ...anchor, fallback: true } : null;
   geoCache.set(key, result);
   return result;
+}
+
+// coordenada vinda de fonte do DF (Bilheteria/Ingresse/Sympla): só é
+// confiável se cair na região de Brasília — ticketeiras mandam o pin da
+// sede/"a definir" quando o local não está confirmado (evento do DF já
+// apareceu com marcador na Bahia). Fora do raio → tenta geocodificar
+// nome+local; sem resultado → centróide do DF marcado como fallback
+// (melhor um ponto aproximado que um lugar errado).
+async function catalogGeo(name, venue, lat, lng) {
+  if (nearDF(lat, lng)) return { lat, lng, trusted: true, fallback: false };
+  const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
+  if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: !!g.fallback };
+  return { lat: DF_CENTER.lat, lng: DF_CENTER.lng, trusted: false, fallback: true };
 }
 
 function eventDates(ev) {
@@ -356,7 +407,6 @@ async function collectSympla() {
     if ((loc.state || '').toUpperCase() !== 'DF') continue;
     if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
     const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
-    if (!inBrazil(lat, lng)) continue;
     // a listagem não traz descrição — busca a página do evento pra
     // classificar em nome + descrição + organizador + performer.
     // Só eventos de hoje no DF passam por aqui.
@@ -367,13 +417,16 @@ async function collectSympla() {
       description = (pageEv?.description || '').slice(0, 500);
     } catch { /* sem página */ }
     const text = `${e.name} ${description} ${e.organizer?.name || ''} ${pageEv?.performer ? JSON.stringify(pageEv.performer) : ''}`;
+    const venueTxt = loc.name || loc.address || '';
+    const geo = await catalogGeo(e.name, venueTxt, lat, lng);
     rows.push({
       id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
       category: eventCategory(text),
       start_at: e.start_date || null, end_at: e.end_date || null,
-      lat, lng, radius_m: eventRadius(e.name, description),
+      lat: geo.lat, lng: geo.lng, radius_m: eventRadius(e.name, description),
+      geo_fallback: geo.fallback ? 1 : 0,
       url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
-      venue: (loc.name || loc.address || '').slice(0, 200), trusted: true
+      venue: venueTxt.slice(0, 200), trusted: geo.trusted
     });
   }
   console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} de hoje`);
@@ -399,7 +452,6 @@ async function collectIngresse() {
       const place = s.place || {};
       if ((place.state || '').toUpperCase() !== 'DF') continue;
       const lat = parseFloat(place.latitude), lng = parseFloat(place.longitude);
-      if (!inBrazil(lat, lng)) continue;
       const sessions = (s.sessions || []).filter(x => x?.dateTime);
       if (!sessions.length) continue;
       const start = sessions[0].dateTime;
@@ -407,14 +459,17 @@ async function collectIngresse() {
       const desc = (s.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
       const cats = (s.categories || []).map(c => c?.name || c || '').join(' ');
       const text = `${s.title || ''} ${desc} ${cats}`;
+      const venueTxt = place.name || `${place.city || ''} - ${place.state || ''}`;
+      const geo = await catalogGeo(s.title, venueTxt, lat, lng);
       rows.push({
         id: `ingresse-${s.id}`, name: (s.title || '').slice(0, 140), description: desc,
         category: eventCategory(text),
         start_at: start, end_at: end !== start ? end : null,
-        lat, lng, radius_m: eventRadius(s.title, desc),
+        lat: geo.lat, lng: geo.lng, radius_m: eventRadius(s.title, desc),
+        geo_fallback: geo.fallback ? 1 : 0,
         url: s.slug ? `https://www.ingresse.com/${s.slug}` : 'https://www.ingresse.com',
-        venue: (place.name || `${place.city || ''} - ${place.state || ''}`).slice(0, 200),
-        source: 'ingresse'
+        venue: venueTxt.slice(0, 200),
+        source: 'ingresse', trusted: geo.trusted
       });
     }
     if (hits.length < 100) break;
@@ -446,10 +501,13 @@ async function collectBilheteria() {
   const rows = await mapPool(slugs, CONCURRENCY, async (slug) => {
     const page = await fetchText(`https://www.bilheteriadigital.com/${slug}`, 8000, BROWSER_UA);
     const name = (page.match(/<h1 class="title">([^<]+)<\/h1>/) || [])[1]?.trim();
+    if (!name) return null;
+    // campo "coordenadas" da página: quando o local é "A definir" a
+    // ticketeira manda o pin da sede (já apareceu na Bahia/Fortaleza)
+    // — catalogGeo valida contra o DF e re-geocodifica se preciso
     const coords = page.match(/name='coordenadas'[^>]*value='(-?[\d.]+),(-?[\d.]+)'/);
-    if (!name || !coords) return null;
-    const lat = parseFloat(coords[1]), lng = parseFloat(coords[2]);
-    if (!inBrazil(lat, lng)) return null;
+    const lat = coords ? parseFloat(coords[1]) : NaN;
+    const lng = coords ? parseFloat(coords[2]) : NaN;
     // data: <span class="data">09</span><span class="mes">Dez</span>
     const dia = parseInt((page.match(/<span class="data">(\d+)<\/span>/) || [])[1]);
     const mesAb = ((page.match(/<span class="mes">(\w+)<\/span>/) || [])[1] || '').slice(0, 3).toLowerCase();
@@ -475,13 +533,15 @@ async function collectBilheteria() {
     const description = descBlock.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
       .replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n').trim().slice(0, 500);
     const text = `${name} ${description} ${venue}`;
+    const geo = await catalogGeo(name, venue, lat, lng);
     return {
       id: `bd-${slug}`, name: name.slice(0, 140), description,
       category: eventCategory(text),
       start_at, end_at: new Date(new Date(start_at).getTime() + 12 * 3600e3).toISOString(),
-      lat, lng, radius_m: eventRadius(name, description),
+      lat: geo.lat, lng: geo.lng, radius_m: eventRadius(name, description),
+      geo_fallback: geo.fallback ? 1 : 0,
       url: `https://www.bilheteriadigital.com/${slug}`,
-      venue: (venue || 'Brasília - DF').slice(0, 200), source: 'bilheteria', trusted: true
+      venue: (venue || 'Brasília - DF').slice(0, 200), source: 'bilheteria', trusted: geo.trusted
     };
   });
   const ok = rows.filter(Boolean);
@@ -500,10 +560,11 @@ async function refreshCatalog() {
   try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
   for (const e of all) {
     await db.prepare(`
-      INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, fetched_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+      INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, geo_fallback, trusted, fetched_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
     `).run(e.id, e.name, e.description || '', e.start_at, e.end_at, e.lat, e.lng, e.radius_m, e.url, e.venue,
-      e.category === 'eletronica' ? 1 : 0, e.category || 'outros', e.source);
+      e.category === 'eletronica' ? 1 : 0, e.category || 'outros', e.source,
+      e.geo_fallback || 0, e.trusted ? 1 : 0);
   }
   // limpa eventos passados do catálogo (mantém os que ainda não começaram
   // ou que estão acontecendo agora)
@@ -529,7 +590,8 @@ async function catalogToday() {
     id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
     category: e.category || (e.electronic ? 'eletronica' : 'outros'),
     start_at: e.start_at, end_at: e.end_at, lat: e.lat, lng: e.lng,
-    radius_m: e.radius_m, url: e.url, venue: e.venue, trusted: true
+    radius_m: e.radius_m, url: e.url, venue: e.venue,
+    geo_fallback: e.geo_fallback || 0, trusted: !!e.trusted
   }));
 }
 

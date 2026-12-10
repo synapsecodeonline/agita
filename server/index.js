@@ -1066,8 +1066,17 @@ app.post('/api/checkin', auth, async (req, res) => {
 });
 
 // ---------- parties / messages ----------
+// versão do estado do app: incrementada no reset admin — os clients
+// comparam no polling e recarregam a tela sozinhos (rolês/pagamentos/
+// logins zerados não podem ficar fantasma na UI de quem tá conectado)
+async function getStateV() {
+  const r = await db.prepare(`SELECT value FROM meta WHERE key = 'state_v'`).get();
+  return r ? parseInt(r.value, 10) || 0 : 0;
+}
+
 app.get('/api/parties', auth, async (req, res) => {
   const { lat, lng, radius_km = 30 } = req.query;
+  const stateV = await getStateV();
   let parties;
   if (lat && lng) {
     const dLat = radius_km / 111;
@@ -1098,7 +1107,7 @@ app.get('/api/parties', auth, async (req, res) => {
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
     `).all(req.user.id)).map(partyWithLastMsg);
   }
-  res.json({ parties });
+  res.json({ parties, state_v: stateV });
 });
 
 // eventos agendados de HOJE (Sympla, Rolebom, Ingresse, Bilheteria) —
@@ -1106,7 +1115,8 @@ app.get('/api/parties', auth, async (req, res) => {
 // A festa só vira rolê quando alguém faz check-in dentro do raio.
 app.get('/api/events', auth, async (req, res) => {
   const events = await db.prepare(`
-    SELECT se.*, p.id AS linked_party_id, p.status AS party_status
+    SELECT se.*, p.id AS linked_party_id, p.status AS party_status,
+      (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) AS people
     FROM scheduled_events se
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at
@@ -1475,15 +1485,12 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
-  // chat de longe: sem presença verificada (check-in + posição no raio)
-  // só vale texto/reply/eta/prompt/reaction.
-  // foto, voz, enquete, ponto de encontro e paquera exigem presença física.
-  // from_far marca a mensagem pra UI mostrar o selo "fora".
+  // chat liberado pra quem tá longe: TODA mensagem vale (foto, voz,
+  // enquete, encontro, paquera...) — a única restrição presencial é a
+  // live (/live/start exige isHere). from_far marca a mensagem pra UI
+  // mostrar o selo "fora".
   const msgCoords = (typeof lat === 'number' && typeof lng === 'number') ? { lat, lng } : null;
   const present = await isHere(req.user.id, party, msgCoords);
-  const FAR_OK = ['text', 'reply', 'eta', 'prompt', 'reaction'];
-  if (!present && !FAR_OK.includes(kind))
-    return res.status(403).json({ error: '📍 Isso é só pra quem tá no rolê', presence: true });
   // anônimo tem tudo do free liberado — só os 3 premium exigem conta paga
 
   let finalBody = body;
@@ -2566,10 +2573,11 @@ app.post('/api/admin/premium', async (req, res) => {
 
 // ---------- admin: reset de dados de teste ----------
 // POST /api/admin/reset  header x-wipe-token: <WIPE_TOKEN>
-// body: { "scope": "all" | "chats" | "payments" }  (default "all")
+// body: { "scope": "all" | "chats" | "payments" | "logins" }  (default "all")
 //   chats    → apaga rolês e tudo que pendura neles (msgs, check-ins, caronas...)
-//   payments → zera is_premium + stripe_* de todos os usuários
-//   all      → os dois
+//   payments → zera is_premium + stripe_* + google_play_* de todos os usuários
+//   logins   → apaga sessões e usuários anônimos (todo mundo reloga)
+//   all      → os três + state_v++ (clients recarregam a home sozinhos)
 app.post('/api/admin/reset', async (req, res) => {
   const token = String(req.headers['x-wipe-token'] || '');
   const expected = String(process.env.WIPE_TOKEN || '');
@@ -2579,13 +2587,22 @@ app.post('/api/admin/reset', async (req, res) => {
   const scope = req.body?.scope || 'all';
   const deleted = {};
   if (scope === 'all' || scope === 'chats') {
-    const tables = ['messages','checkins','rides','ride_calls','party_cmods','confirm_requests','confirmations','snapshots','party_access','parties'];
+    const tables = ['messages','checkins','rides','ride_calls','party_cmods','confirm_requests','confirmations','snapshots','push_subs','claim_tokens','party_access','parties'];
     for (const t of tables) deleted[t] = (await db.prepare(`DELETE FROM ${t}`).run()).changes;
   }
   if (scope === 'all' || scope === 'payments') {
-    deleted.users_premium_reset = (await db.prepare('UPDATE users SET is_premium=0, stripe_customer_id=NULL, stripe_subscription_id=NULL').run()).changes;
+    deleted.users_premium_reset = (await db.prepare(`UPDATE users SET is_premium=0, stripe_customer_id=NULL, stripe_subscription_id=NULL, google_purchase_token=NULL, google_product_id=NULL, google_expiry_at=NULL`).run()).changes;
   }
-  res.json({ ok: true, scope, deleted });
+  if (scope === 'all' || scope === 'logins') {
+    deleted.sessions = (await db.prepare('DELETE FROM sessions').run()).changes;
+    deleted.anon_users = (await db.prepare('DELETE FROM users WHERE is_anon = 1').run()).changes;
+  }
+  // bump de versão: todo client que faz polling em /api/parties vê o
+  // state_v novo e recarrega a home — nada de rolê fantasma na tela
+  const v = (await getStateV()) + 1;
+  await db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('state_v', ?)`).run(String(v));
+  console.log(`🧹 admin reset (${scope}): state_v=${v}`, deleted);
+  res.json({ ok: true, scope, deleted, state_v: v });
 });
 
 app.get('/api/archive', auth, async (req, res) => {

@@ -349,6 +349,7 @@ export default function Home() {
   // fetches — era o "carrega 3x". Mínimo de 4s entre cargas + ignora
   // se já tem uma voando.
   const lastLoadAt = useRef(0);
+  const stateVRef = useRef(null); // state_v do servidor — reset admin dispara reload
   const loadInFlight = useRef(false);
   const pendingLoad = useRef(false);
   const load = (force = false) => {
@@ -366,7 +367,15 @@ export default function Home() {
     // podia levar ~60s) = "rolês não carregam / demora muito".
     const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=150` : '';
     const p1 = api('/parties' + qs).then(r => {
-      if (r.ok) { setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties); }
+      if (r.ok) {
+        // reset admin zerou chats/pagamentos/logins → state_v mudou →
+        // recarrega a tela pra sumir tudo que ficou fantasma
+        if (typeof r.data.state_v === 'number') {
+          if (stateVRef.current !== null && r.data.state_v !== stateVRef.current) { location.reload(); return; }
+          stateVRef.current = r.data.state_v;
+        }
+        setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties);
+      }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
     // Bilheteria) — marcadores por categoria no mapa
@@ -475,19 +484,15 @@ export default function Home() {
     if (ev.linked_party_id) { navigate('/festa/' + ev.linked_party_id); return; }
     const res = await api('/checkin', {
       method: 'POST',
-      body: JSON.stringify({ event_id: ev.id, install_id: getInstallId() })
+      body: JSON.stringify({
+        event_id: ev.id, install_id: getInstallId(),
+        // GPS disponível → presença real (live liberada se estiver no raio);
+        // sem GPS → check-in "de longe" (chat normal, sem live)
+        ...(pos ? { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined } : {})
+      })
     });
     if (res.ok) navigate('/festa/' + res.data.party.id);
     else notify(res.data?.error || 'Não rolou criar o rolê');
-  }
-
-  async function quickJoin(p) {
-    if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
-    const body = { party_id: p.id, install_id: getInstallId() };
-    if (pos) { body.lat = pos[0]; body.lng = pos[1]; if (typeof posAcc === 'number') body.acc = posAcc; }
-    const res = await api('/checkin', { method: 'POST', body: JSON.stringify(body) });
-    if (res.ok) navigate('/festa/' + p.id);
-    else notify(res.data.error || 'Erro ao confirmar presença');
   }
 
   // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x
@@ -566,10 +571,16 @@ export default function Home() {
     ? [...parties].sort((a, b) =>
         (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) || partyDist(a) - partyDist(b))
     : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
-  // duas seções estilo lista de conversas: rolês que eu criei ficam em
-  // "Suas conversas" (destacados, sempre primeiro); o resto embaixo
-  const myParties = sortedParties.filter(p => p.created_by === user?.id);
-  const otherParties = sortedParties.filter(p => p.created_by !== user?.id);
+  // "longe do rolê" = fora do raio dele (mesma tolerância do tooFar do
+  // chat: radius_m + 200m). Sem GPS não dá pra provar que tá longe.
+  const partyFar = p => pos
+    ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
+    : false;
+  // duas seções estilo lista de conversas: rolês que eu criei E que estão
+  // perto ficam em "Suas conversas"; rolê longe — mesmo meu — desce pra
+  // "outros rolês" (a conversa dele não é prioridade agora)
+  const myParties = sortedParties.filter(p => p.created_by === user?.id && !partyFar(p));
+  const otherParties = sortedParties.filter(p => p.created_by !== user?.id || partyFar(p));
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -589,17 +600,13 @@ export default function Home() {
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
           </span>
         </span>
-        {p.status === 'LIVE' && (
-          <span className="quick-join" role="button" tabIndex={0}
-            onClick={e => { e.stopPropagation(); quickJoin(p); }}
-            onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); quickJoin(p); } }}
-            title="Confirmar presença agora">⚡</span>
-        )}
       </button>
     );
   };
   const openParty = (p) => {
-    if (!pos) { setToast('📍 Ativa a localização pra entrar no rolê'); return; }
+    // sem guard de GPS: a página do rolê pede a localização sozinha e o
+    // chat abre direto (modo longe se precisar) — antes o toque no popup
+    // morria num toast quando o fix do GPS ainda não tinha chegado
     navigate('/festa/' + p.id);
   };
 
@@ -706,7 +713,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && parties.map(p => {
+          {framed && parties.filter(p => !p.event_id).map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -730,7 +737,7 @@ export default function Home() {
                     <br />
                     <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
                       onClick={() => openParty(p)}>
-                      ⚡ Entrar no rolê
+                      {partyFar(p) ? '💬 Entrar na conversa' : '⚡ Entrar no rolê'}
                     </button>
                   </Popup>
                 </Marker>
@@ -745,10 +752,14 @@ export default function Home() {
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev.lat, ev.lng]}
-                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
+                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot${ev.party_status === 'LIVE' ? ' live' : ''}" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
+                {ev.party_status === 'LIVE' && ev.people > 0 && (
+                  <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
+                )}
                 <Popup>
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
+                  {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
@@ -758,7 +769,7 @@ export default function Home() {
                   <br />
                   <button className="btn-primary" style={{ marginTop: 6, padding: '4px 10px', fontSize: 13 }}
                     onClick={() => openEvent(ev)}>
-                    {ev.linked_party_id ? '⚡ Entrar no rolê' : '🎉 Criar rolê do evento'}
+                    💬 Entrar na conversa
                   </button>
                 </Popup>
               </Marker>
@@ -836,7 +847,7 @@ export default function Home() {
         {parties.length === 0 && pos && <p className="empty">Nenhum rolê por perto ainda.<br /><b>Seja o primeiro a abrir um!</b></p>}
         {myParties.length > 0 && (
           <>
-            <h2 className="chat-section">💬 Suas conversas</h2>
+            <h2 className="chat-section">💬 Conversas do seu rolê</h2>
             {myParties.map(p => partyRow(p, true))}
           </>
         )}

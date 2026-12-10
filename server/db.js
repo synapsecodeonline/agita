@@ -104,8 +104,8 @@ CREATE TABLE IF NOT EXISTS checkins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
-  lat REAL NOT NULL,
-  lng REAL NOT NULL,
+  lat REAL,
+  lng REAL,
   last_seen TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(user_id, party_id)
 );
@@ -292,10 +292,37 @@ if (!seCols.includes('geo_fallback')) await db.exec('ALTER TABLE scheduled_event
 const ecCols = (await db.prepare('PRAGMA table_info(event_catalog)').all()).map(c => c.name);
 if (!ecCols.includes('source')) await db.exec('ALTER TABLE event_catalog ADD COLUMN source TEXT');
 if (!ecCols.includes('category')) await db.exec('ALTER TABLE event_catalog ADD COLUMN category TEXT');
+if (!ecCols.includes('geo_fallback')) await db.exec('ALTER TABLE event_catalog ADD COLUMN geo_fallback INTEGER DEFAULT 0');
+if (!ecCols.includes('trusted')) await db.exec('ALTER TABLE event_catalog ADD COLUMN trusted INTEGER DEFAULT 0');
 
 const checkinCols = (await db.prepare('PRAGMA table_info(checkins)').all()).map(c => c.name);
 if (!checkinCols.includes('install_id')) await db.exec('ALTER TABLE checkins ADD COLUMN install_id TEXT');
 if (!checkinCols.includes('accuracy')) await db.exec('ALTER TABLE checkins ADD COLUMN accuracy REAL');
+// join de longe grava lat/lng NULL (presença não pode ser provada) — bancos
+// antigos têm NOT NULL e o INSERT quebrava com 500. Recria a tabela sem a
+// restrição quando detectar o schema velho.
+{
+  const info = await db.prepare('PRAGMA table_info(checkins)').all();
+  const latCol = info.find(c => c.name === 'lat');
+  if (latCol && latCol.notnull) {
+    await db.exec(`
+      CREATE TABLE checkins_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+        lat REAL, lng REAL,
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        install_id TEXT, accuracy REAL,
+        UNIQUE(user_id, party_id)
+      );
+      INSERT INTO checkins_new (id, user_id, party_id, lat, lng, last_seen, install_id, accuracy)
+        SELECT id, user_id, party_id, lat, lng, last_seen, install_id, accuracy FROM checkins;
+      DROP TABLE checkins;
+      ALTER TABLE checkins_new RENAME TO checkins;
+    `);
+    console.log('🔧 checkins: lat/lng agora aceitam NULL (modo longe)');
+  }
+}
 
 const rideCols = (await db.prepare('PRAGMA table_info(rides)').all()).map(c => c.name);
 if (!rideCols.includes('msg_id')) await db.exec('ALTER TABLE rides ADD COLUMN msg_id INTEGER');
