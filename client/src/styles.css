@@ -1062,7 +1062,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
    com respiro dos botões de ação acima */
 .picker-title {
-  margin: 30px 0 10px; padding: 0 2px;
+  margin: 58px 0 10px; padding: 0 2px;
   font-size: .95rem; font-weight: 600; color: var(--muted);
   text-transform: uppercase; letter-spacing: 1.5px;
   text-align: left;
