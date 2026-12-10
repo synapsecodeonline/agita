@@ -706,6 +706,15 @@ export async function collectEvents() {
   return { scanned: slugs.length, today: uniq.length };
 }
 
+// ms até a próxima 0h em America/Sao_Paulo — a rotina diária roda no
+// início do dia local, quando a agenda "de hoje" vira.
+function msToMidnightSP() {
+  const { y, m, d } = todaySP();
+  const next = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
+  next.setDate(next.getDate() + 1);
+  return next.getTime() - Date.now();
+}
+
 export function startEventCollector() {
   const run = async () => {
     try { await collectEvents(); }
@@ -713,4 +722,19 @@ export function startEventCollector() {
   };
   run(); // primeira coleta no boot
   setInterval(run, REFRESH_MS);
+  // rotina das 0h: refresh COMPLETO — catálogo multi-dia (forçado via
+  // lastCatalogRun=0) + Rolebom/Sympla/ Ingresse/Bilheteria do dia novo.
+  // Passa por toda a blindagem de sempre: categorias do mapa
+  // (mapEventVisible), vetos religioso/cultural, nearDF/catalogGeo e a
+  // regra "coordenada boa nunca regride".
+  const scheduleMidnight = () => {
+    setTimeout(async () => {
+      console.log('🌙 rotina das 0h: refresh completo dos eventos do mapa');
+      lastCatalogRun = 0;
+      try { await collectEvents(); }
+      catch (e) { console.error('events midnight:', e.message); }
+      scheduleMidnight();
+    }, Math.max(msToMidnightSP(), 60000));
+  };
+  scheduleMidnight();
 }
