@@ -1148,6 +1148,11 @@ app.get('/api/parties/:id', auth, async (req, res) => {
   `).get(party.id)).n;
   const youCoords = (lat && lng) ? { lat: +lat, lng: +lng, acc: accM } : null;
   const you = await isHere(req.user.id, party, youCoords);
+  // participante = check-in fresco, dentro OU fora do raio — separa
+  // "tá no rolê conversando de longe" de "só abriu a página"
+  const youParticipant = !!(await db.prepare(`
+    SELECT 1 FROM checkins WHERE party_id=? AND user_id=?
+      AND last_seen > datetime('now','-45 minutes')`).get(party.id, req.user.id));
   const peopleList = await db.prepare(`
     SELECT u.id, u.display_name, u.is_anon, u.is_premium, u.color, u.avatar, u.photo_url, c.lat, c.lng, c.accuracy, MAX(c.last_seen) last_seen
     FROM checkins c JOIN users u ON u.id = c.user_id
@@ -1175,6 +1180,7 @@ app.get('/api/parties/:id', auth, async (req, res) => {
     party: partyWithStyles(party),
     people_here: people,
     you_are_here: !!you,
+    you_participant: youParticipant,
     people_list: peopleList.map(p => {
       const d = (p.lat != null && p.lng != null)
         ? Math.round(haversineM(p.lat, p.lng, party.lat, party.lng)) : null;
@@ -2918,8 +2924,12 @@ io.on('connection', async (socket) => {
     // se afastou demais da festa, o check-in cai (kick geo) — com a margem
     // de erro do GPS pra não derrubar quem tá no rolê com fix de rede
     if (typeof lat === 'number' && typeof lng === 'number') {
-      const p = await db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id = ?').get(party_id);
-      if (p && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
+      const p = await db.prepare('SELECT lat, lng, radius_m, event_id, is_private FROM parties WHERE id = ?').get(party_id);
+      // geo-kick só vale pra rolê orgânico: evento agendado e festa
+      // privada aceitam participante de longe de propósito (modo longe) —
+      // sem essa isenção o heartbeat chutava quem entrou pelo evento ~60s
+      // depois ("participante sumiu do nada")
+      if (p && !p.event_id && !p.is_private && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
         await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
         refreshMediator(party_id, io).catch(() => {});
         io.to('party:' + party_id).emit('party:people_changed', { party_id });

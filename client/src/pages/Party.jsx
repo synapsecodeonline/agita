@@ -289,6 +289,7 @@ export default function Party() {
   const [peopleList, setPeopleList] = useState([]);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [youHere, setYouHere] = useState(false);
+  const [youParticipant, setYouParticipant] = useState(false); // check-in fresco, dentro ou fora do raio
 
 
   const [typingName, setTypingName] = useState(null);
@@ -1197,6 +1198,7 @@ export default function Party() {
         if (!joinFxDone.current) { joinFxDone.current = true; setJoinFx(true); setTimeout(() => setJoinFx(false), 2400); }
         setPeople(r.data.people_here);
         setYouHere(r.data.you_are_here);
+        setYouParticipant(!!r.data.you_participant);
         setPeopleList(r.data.people_list || []);
         setMediator(r.data.mediator || null);
         setIsMediator(!!r.data.is_mediator);
@@ -1220,7 +1222,7 @@ export default function Party() {
             body: JSON.stringify({ party_id: id, lat, lng, acc: typeof a === 'number' ? a : undefined, install_id: getInstallId() })
           }).then(cr => {
             geoLog('checkin', { ok: !!cr.ok, err: cr.data?.error || null });
-            if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
+            if (cr.ok) { setYouHere(true); setYouParticipant(true); setPeople(cr.data.people_here); }
             else autoJoined.current = false; // libera nova tentativa no próximo load
           }).catch(() => { autoJoined.current = false; });
         }
@@ -1242,7 +1244,7 @@ export default function Party() {
       autoJoined.current = false;
       api('/checkin', { method: 'POST', body: JSON.stringify({ party_id: id, lat: pos.lat, lng: pos.lng, acc: pos.acc ?? undefined, install_id: getInstallId() }) })
         .then(cr => {
-          if (cr.ok) { setYouHere(true); setPeople(cr.data.people_here); }
+          if (cr.ok) { setYouHere(true); setYouParticipant(true); setPeople(cr.data.people_here); }
           loadParty(pos.lat, pos.lng);
         })
         .catch(() => loadParty(pos.lat, pos.lng));
@@ -2252,8 +2254,9 @@ export default function Party() {
         </div>
       )}
 
-      {/* modo "longe": fixo no topo do chat — sem isso a pessoa esquece que está fora do rolê */}
-      {tooFar && (
+      {/* modo "longe": fixo no topo do chat — só pra participante de verdade;
+          quem só abriu a página sem check-in não vê esse aviso */}
+      {tooFar && youParticipant && (
         <div className="chat-notice geo">
           📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — chat liberado de longe · só a live é presencial
         </div>
