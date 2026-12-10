@@ -141,6 +141,9 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   border: 1px solid var(--border);
   height: clamp(240px, 38dvh, 340px);
 }
+/* aba "Seu rolê": só os próprios rolês no mapa — versão compacta */
+.map-wrap.small { height: clamp(140px, 20dvh, 190px); }
+.map-wrap.small .map-recenter { bottom: 8px; right: 8px; }
 .map-legend {
   position: absolute; left: 10px; bottom: 10px; z-index: 500;
   display: flex; flex-wrap: wrap; gap: 4px 10px;

@@ -406,6 +406,12 @@ export default function Home() {
   // com raio de 150km, 11km de defasagem não muda nada.
   const posKey = pos ? pos.map(c => Math.round(c * 10) / 10).join(',') : '';
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
+  // o mapa muda de altura entre as abas (Seu rolê = compacto) — o Leaflet
+  // não percebe sozinho e os tiles ficam desalinhados sem invalidateSize
+  useEffect(() => {
+    const t = setTimeout(() => mapRef.current?.invalidateSize?.(), 80);
+    return () => clearTimeout(t);
+  }, [tab]);
   // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
   // chamar aqui no mount disparava o pedido de notificação JUNTO com o de
   // localização e o Android auto-negava um dos dois
@@ -753,7 +759,7 @@ export default function Home() {
       )}
 
       <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ No mapa' : '🗺️ Perto de você'}</h2>
-      <div className="map-wrap">
+      <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
           zoomControl={false} attributionControl={false}>
