@@ -696,7 +696,7 @@ export default function Home() {
         </button>
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => setTab('explore')}>
-          🧭 Encontre seu rolê
+          🧭 Explorar
         </button>
       </div>
 
@@ -704,16 +704,16 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Seu rolê.</h1>
-          <p>Abre um rolê onde você tá — e cuida das conversas que já são suas.</p>
+          <p>Cria onde você tá — e continua as conversas que já são suas.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
-            {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê'}
+            {!pos || checking ? '📍 Localizando...' : '📍 Criar rolê aqui'}
           </button>
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
-            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
+            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Secreto</button>
         </div>
-        <h2 className="chat-section picker-title">Que tipo de rolê você quer abrir?</h2>
+        <h2 className="chat-section picker-title">Que tipo de rolê?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
           onScroll={updatePickerEdges}
           onPointerDown={onPickerDown}
@@ -748,17 +748,15 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Encontre seu rolê.</h1>
-          <p>Eventos e rolês rolando por aí — toca num ponto do mapa ou numa conversa pra entrar.</p>
+          <p>Eventos e rolês rolando perto de você.</p>
         </div>
         {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
           ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-          : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`}</p>}
+          : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando por aí`}</p>}
       </div>
       )}
 
-      <h2 className="chat-section map-title">{tab === 'mine'
-        ? '🗺️ Seu rolê no mapa'
-        : '🗺️ Acha o rolê no mapa — toca num ponto pra ver e entrar na conversa'}</h2>
+      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ No mapa' : '🗺️ Perto de você'}</h2>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
@@ -907,9 +905,6 @@ export default function Home() {
       </div>
 
       <section className="chat-list">
-        <p className="chat-hint">{tab === 'mine'
-          ? '💬 Suas conversas — os rolês que você criou ou entrou. Toca pra ver a live e o chat.'
-          : '💬 Conversas rolando — as que você participa e as iniciadas por outros. Toca pra entrar, ver a live e chegar junto.'}</p>
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && !parties.some(isMine) && (
           <p className="empty">Você ainda não tem rolê nenhum.<br /><b>Cria um aqui em cima — ou explora os rolês dos outros na outra aba!</b></p>
@@ -920,21 +915,21 @@ export default function Home() {
         {hereParties.length > 0 && (
           <>
             <h2 className="chat-section">🔥 Você tá no rolê</h2>
-            <p className="chat-group-hint">Conversas dos rolês que você participa de verdade — entrou e tá por perto. Live liberada.</p>
+            <p className="chat-group-hint">Você entrou e tá por perto — live liberada.</p>
             {hereParties.map(p => partyRow(p, true))}
           </>
         )}
         {farParties.length > 0 && (
           <>
             <h2 className="chat-section">🌍 Participando de longe</h2>
-            <p className="chat-group-hint">Você entrou nessas conversas, mas tá fora do rolê — chat liberado, live só presencial.</p>
+            <p className="chat-group-hint">Você entrou, mas tá fora do rolê — chat liberado, live só presencial.</p>
             {farParties.map(p => partyRow(p, true))}
           </>
         )}
         {tab === 'explore' && otherParties.length > 0 && (
           <>
             <h2 className="chat-section">🧭 Outros rolês por perto</h2>
-            <p className="chat-group-hint">Conversas iniciadas por outros — entra pra participar e ver a live.</p>
+            <p className="chat-group-hint">Conversas iniciadas por outros — entra pra participar.</p>
             {otherParties.map(p => partyRow(p, false))}
           </>
         )}
