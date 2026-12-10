@@ -1396,9 +1396,6 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 
 /* ---------- UX polish (rodada visual) ---------- */
 
-/* mascote nos estados vazios do mapa */
-.empty-mascot { width: 72px; height: 72px; object-fit: contain; display: block; margin: 0 auto 10px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
-
 /* contagem nos chips de tipo de rolê */
 .type-chip-count {
   position: absolute; bottom: 7px; right: 9px;
