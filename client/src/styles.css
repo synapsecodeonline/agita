@@ -1085,7 +1085,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 @keyframes liveViewerIn { from { opacity: 0; } }
 .live-viewer-top {
-  display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 10px; padding: 14px 76px 14px 16px;
   padding-top: calc(14px + env(safe-area-inset-top));
   background: linear-gradient(180deg, rgba(0,0,0,.75), transparent);
   color: #fca5a5; font-size: .85rem; font-weight: 800;
@@ -1107,14 +1107,6 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   box-shadow: 0 4px 14px rgba(0,0,0,.5);
 }
 .live-viewer-x:active { transform: scale(.9); }
-.live-viewer-flip {
-  position: absolute; left: 14px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 5;
-  width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
-  background: rgba(255,255,255,.16); color: #fff; font-size: 1.4rem;
-  display: flex; align-items: center; justify-content: center;
-  backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0,0,0,.4);
-}
-.live-viewer-flip:active { transform: scale(.9); }
 .live-viewer-media {
   flex: 1; display: flex; align-items: center; justify-content: center;
   min-height: 0;

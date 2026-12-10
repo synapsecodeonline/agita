@@ -2381,11 +2381,11 @@ export default function Party() {
                 setRtcMuted(m => { if (rtcVideoRef.current) rtcVideoRef.current.muted = !m; return !m; });
               }}>{rtcMuted ? '🔇' : '🔊'}</button>
             )}
+            {live.is_me && (
+              <button className="live-viewer-btn" onClick={e => { e.stopPropagation(); flipCamera(); }} aria-label="Virar câmera">🔄</button>
+            )}
           </div>
           <button className="live-viewer-x" onClick={e => { e.stopPropagation(); setLiveOpen(false); }} aria-label="Fechar live">✕</button>
-          {live.is_me && (
-            <button className="live-viewer-flip" onClick={e => { e.stopPropagation(); flipCamera(); }} aria-label="Virar câmera">🔄</button>
-          )}
           <div className="live-viewer-media" onClick={e => e.stopPropagation()}>
             {live.is_me
               // transmissor vê a própria câmera em tempo real (preview local, sem JPEG)
