@@ -2076,39 +2076,9 @@ async function finalizeLive(partyId, fallbackUid) {
   const uid = party?.live_by || fallbackUid || null;
   if (!uid) { fs.rmSync(dir, { recursive: true, force: true }); return; }
   const out = path.join(dir, 'recap.mp4');
-  const who = (await db.prepare('SELECT display_name FROM users WHERE id=?').get(uid))?.display_name || 'Alguém';
-  // cartão de abertura: o 1º frame do recap nunca é o frame congelado do
-  // WebView — é um card com mascote + nome do rolê (~2.5s a 4fps)
-  try {
-    const mascot = [path.join(__dirname, '..', 'client', 'dist', 'logo-agita.jpeg'),
-                    path.join(__dirname, '..', 'site', 'assets', 'logo-agita.jpeg')]
-      .find(p => fs.existsSync(p));
-    const card = path.join(dir, 'intro.jpg');
-    // 3 drawtext separados — textfile evita escape de ', :, % nos nomes;
-    // um por linha porque drawtext não renderiza \n
-    const lines = ['AO VIVO', (party?.name || 'Rolê').slice(0, 40), `com ${who}`.slice(0, 40)];
-    const font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-    const ys = [330, 405, 465];
-    const sizes = [46, 30, 26];
-    lines.forEach((ln, i) => fs.writeFileSync(path.join(dir, `intro${i}.txt`), ln));
-    const dt = lines.map((_, i) =>
-      `drawtext=fontfile=${font}:textfile=${dir}/intro${i}.txt:fontcolor=white:fontsize=${sizes[i]}:x=(w-text_w)/2:y=${ys[i]}`
-    ).join(',');
-    const filters = mascot
-      ? `[1:v]scale=170:-1[fg];[0:v][fg]overlay=(W-w)/2:90,${dt}`
-      : dt;
-    const args = mascot
-      ? ['-y', '-f', 'lavfi', '-i', 'color=c=0x140e1f:s=360x640:d=1', '-i', mascot,
-         '-filter_complex', filters, '-frames:v', '1', card]
-      : ['-y', '-f', 'lavfi', '-i', 'color=c=0x140e1f:s=360x640:d=1',
-         '-vf', dt, '-frames:v', '1', card];
-    await execFileP('ffmpeg', args, { timeout: 15000 });
-    if (fs.existsSync(card)) {
-      const buf = fs.readFileSync(card);
-      for (let i = 1; i <= 10; i++)
-        fs.writeFileSync(path.join(dir, `f_0000000000${String(i).padStart(2, '0')}.jpg`), buf);
-    }
-  } catch (e) { console.warn('[live] intro card falhou:', e.message); }
+  // SEM cartão de abertura: a capa do recap é o 1º frame da live de
+  // verdade — o cartão com logo aparecia como "imagem de play" no lugar
+  // da cena e o usuário pediu imagem da live desde o início
   execFileP('ffmpeg', [
     '-y', '-framerate', '4', '-pattern_type', 'glob', '-i', path.join(dir, 'f_*.jpg'),
     '-vf', 'scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2:black,fps=4',

@@ -5,6 +5,10 @@ import { api, getDeviceId } from '../api.js';
 // Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
 export default function IntroGate() {
   const [googleReady, setGoogleReady] = useState(false);
+  // vídeo só aparece quando o play real começa — antes disso o WebView do
+  // Android mostra o poster/1º frame (a arte do logo com cara de "play")
+  // por um instante na abertura do app
+  const [vidOn, setVidOn] = useState(false);
 
   useEffect(() => {
     api('/config').then(r => {
@@ -47,9 +51,11 @@ export default function IntroGate() {
   return (
     <div className="intro-gate">
       <video
-        className="intro-video"
+        className={`intro-video${vidOn ? ' on' : ''}`}
         src="/intro.mp4"
         autoPlay loop muted playsInline preload="auto"
+        onPlaying={() => setVidOn(true)}
+        onError={() => setVidOn(true)}
       />
       <div className="intro-shade" />
       <div className="intro-content">
