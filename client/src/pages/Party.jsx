@@ -2334,7 +2334,7 @@ export default function Party() {
                 </span>
                 {p.presence === 'here' && <span className="chip-pres here">aqui</span>}
                 {p.presence === 'near' && <span className="chip-pres near">perto</span>}
-                {p.presence === 'far' && <span className="chip-pres far">longe</span>}
+                {p.presence === 'far' && <span className="chip-pres far">longe desse rolê</span>}
                 {p.id !== user?.id && p.dist_m != null && p.dist_m >= 50 && (
                   <span className="chip-dist">{p.dist_m < 1000 ? `${p.dist_m}m` : `${(p.dist_m / 1000).toFixed(1).replace('.', ',')}km`}</span>
                 )}
