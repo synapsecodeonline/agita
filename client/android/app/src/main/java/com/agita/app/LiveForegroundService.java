@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 
@@ -20,6 +21,7 @@ import androidx.core.app.NotificationCompat;
 public class LiveForegroundService extends Service {
     public static final String CHANNEL_ID = "agita_live";
     private static final int NOTIF_ID = 777;
+    private PowerManager.WakeLock wakeLock;
 
     public static Intent intent(Context ctx) {
         return new Intent(ctx, LiveForegroundService.class);
@@ -62,11 +64,21 @@ public class LiveForegroundService extends Service {
         } else {
             startForeground(NOTIF_ID, n);
         }
+        // PARTIAL_WAKE_LOCK: segura a CPU acordada enquanto a live roda —
+        // sem ele o Doze/OEMs congelam os timers do WebView em background
+        // e os frames JPEG param (o RTC até segue, mas o fallback morre)
+        if (wakeLock == null) {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "agita:live");
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) wakeLock.acquire();
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         stopForeground(true);
         super.onDestroy();
     }
