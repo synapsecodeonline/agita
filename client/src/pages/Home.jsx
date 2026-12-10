@@ -431,6 +431,16 @@ export default function Home() {
     return () => socket.disconnect();
   }, []);
 
+  // voltou de um link de bate-papo que não existe mais → mostra o aviso
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('agita_party_gone')) {
+        sessionStorage.removeItem('agita_party_gone');
+        setToast('💬 Esse bate-papo já foi encerrado.');
+      }
+    } catch {}
+  }, []);
+
   // permissão de notificação: o pedido acontece na sequência de permissões
   // (depois do GPS). Se terminar negada, oferece atalho pros ajustes do app —
   // checa a cada 10s por até ~1min pra cobrir a espera do diálogo de localização
@@ -690,7 +700,10 @@ export default function Home() {
 
   return (
     <div className="home">
-      {toast && <div className="toast" onClick={() => navigate('/festa/' + (parties.find(p => p.status === 'LIVE')?.id || ''))}><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
+      {toast && <div className="toast" onClick={() => {
+        const liveId = parties.find(p => p.status === 'LIVE')?.id;
+        if (liveId) navigate('/festa/' + liveId); else setToast(null);
+      }}><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
 
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}

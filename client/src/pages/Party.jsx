@@ -1254,7 +1254,11 @@ export default function Party() {
             else autoJoinedFar.current = false;
           }).catch(() => { autoJoinedFar.current = false; });
         }
-      } else if (r.status === 404) navigate('/'); // festa não existe mais → volta pra tela de criação
+      } else if (r.status === 404) {
+        // bate-papo não existe mais → home + aviso (a Home lê a flag no mount)
+        try { sessionStorage.setItem('agita_party_gone', '1'); } catch {}
+        navigate('/');
+      }
       else {
         // 401/rede/outros erros: mostra na tela e tenta de novo no próximo load/poll
         setLoadErr('HTTP ' + r.status + (r.data?.error ? ' — ' + r.data.error : ''));
