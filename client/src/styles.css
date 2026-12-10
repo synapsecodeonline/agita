@@ -1059,7 +1059,14 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .chat-section { margin-top: 30px; }
 .chat-section:first-of-type { margin-top: 0; }
-.picker-title { margin: 26px 0 8px; }
+/* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
+   com respiro dos botões de ação acima */
+.picker-title {
+  margin: 30px 0 10px; padding: 0 2px;
+  font-size: .95rem; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1.5px;
+  text-align: left;
+}
 .map-title { margin: 22px 16px 8px; font-size: .95rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; }
 .chat-group-hint { color: var(--muted); font-size: .8rem; text-align: left; padding: 0 2px 10px; margin: -8px 0 0; line-height: 1.4; }
 .chat-list .chat-row { margin-bottom: 8px; }
