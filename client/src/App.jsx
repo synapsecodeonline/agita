@@ -74,8 +74,6 @@ export default function App() {
     });
     return () => { alive = false; };
   }, []);
-  // aviso único (só APK Android): links do Agita abrirem direto no app
-  const [showLinkNudge, setShowLinkNudge] = useState(false);
   // "Acessar o app": depois de baixar o APK o anon do navegador morreu —
   // flag permanente em api.js bloqueia recriar anon; aqui é só o estado do banner
   const [appOnly, setAppOnly] = useState(appOnlyMode);
@@ -103,19 +101,6 @@ export default function App() {
       }
     } catch {}
   }, [user?.id]);
-  useEffect(() => {
-    if (!isNative || !isAndroid) return;
-    try {
-      if (!localStorage.getItem('agita_link_nudge')) {
-        const t = setTimeout(() => setShowLinkNudge(true), 2500);
-        return () => clearTimeout(t);
-      }
-    } catch {}
-  }, []);
-  const dismissLinkNudge = () => {
-    try { localStorage.setItem('agita_link_nudge', '1'); } catch {}
-    setShowLinkNudge(false);
-  };
   // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
   // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
   const loginGrace = useRef(0);
@@ -504,21 +489,6 @@ export default function App() {
               <small>Sua participação migrou pro Agita — pode fechar esta aba</small>
             </span>
             <button className="app-banner-x" onClick={() => setShowClaimed(false)}>✕</button>
-          </div>
-        )}
-        {showLinkNudge && (
-          <div className="modal-backdrop" onClick={dismissLinkNudge}>
-            <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
-              <h2>🔗 Links direto no app</h2>
-              <p>Pra links do Agita abrirem <b>direto no app</b> (rolê, retorno do pagamento), ativa uma opção do Android:</p>
-              <p className="hint">Configurações → Apps → Agita → <b>Abrir por padrão</b> → <b>Abrir links compatíveis</b> → <b>Endereços web suportados</b> → ativar o endereço disponível</p>
-              <div className="confirm-actions">
-                <button className="btn-primary" onClick={() => {
-                  try { window.AgitaNative?.openAppLinkSettings?.(); } catch {}
-                  dismissLinkNudge();
-                }}>⚙️ Abrir configuração</button>
-              </div>
-            </div>
           </div>
         )}
         <main>
