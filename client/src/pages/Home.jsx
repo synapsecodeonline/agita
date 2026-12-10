@@ -109,7 +109,7 @@ function PopupSync({ onPopup }) {
   return null;
 }
 
-function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady }) {
+function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
@@ -135,6 +135,7 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady }) {
     let flew = false;
     const done = () => {
       if (finished) return; finished = true;
+      onFlight?.(false);
       readyRef.current?.(flew ? map.getZoom() : undefined);
     };
     map.once('moveend', done);
@@ -151,10 +152,12 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady }) {
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
     if (pts.length === 1) {
       flew = true;
+      onFlight?.(true);
       map.flyTo(pts[0], 10, { duration: 0.9 });
       return;
     }
     flew = true;
+    onFlight?.(true);
     map.flyToBounds(pts, {
       padding: [40, 40],
       maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
@@ -337,6 +340,10 @@ export default function Home() {
 
   const [booted, setBooted] = useState(false);
   const [framed, setFramed] = useState(false);
+  // pontos do mapa só aparecem quando o zoom de abertura termina — antes
+  // eles pipocavam no meio do voo (GPS resolvia antes das festas chegarem
+  // e o 2º flyToBounds via os dots já renderizados)
+  const [mapFlying, setMapFlying] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   const overlayStyle = popupOpen
     ? { opacity: 0, pointerEvents: 'none', transition: 'opacity .15s' }
@@ -679,6 +686,13 @@ export default function Home() {
             ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
             : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando — dá uma olhada`}</p>}
         </div>
+        <div className="home-steps" aria-hidden="true">
+          <span className="home-step"><i>1</i>Crie seu rolê</span>
+          <span className="home-step-sep">→</span>
+          <span className="home-step"><i>2</i>Ache no mapa</span>
+          <span className="home-step-sep">→</span>
+          <span className="home-step"><i>3</i>Entre na conversa</span>
+        </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê'}
@@ -726,7 +740,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && parties.filter(p => !p.event_id).map(p => {
+          {framed && !mapFlying && parties.filter(p => !p.event_id).map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -757,7 +771,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && visibleEvents.map(ev => {
+          {framed && !mapFlying && visibleEvents.map(ev => {
             const ec = eventColor(ev.category);
             const ci = evCatInfo(ev.category);
             return (
@@ -792,6 +806,7 @@ export default function Home() {
           <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={parties} events={visibleEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef}
+            onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
         {framed && pos && (

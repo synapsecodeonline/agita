@@ -85,6 +85,24 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .hero h1 { font-size: 1.55rem; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 6px; }
 .hero p { color: var(--muted); margin-bottom: 14px; font-size: .95rem; line-height: 1.4; }
 
+/* stepper: a proposta do app em 3 passos — criar → achar → conversar */
+.home-steps {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 4px 0 16px; flex-wrap: wrap;
+}
+.home-step {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: .8rem; font-weight: 700; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 6px 12px 6px 7px; white-space: nowrap;
+}
+.home-step i {
+  font-style: normal; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); color: #1a0e08; font-size: .72rem; font-weight: 800;
+}
+.home-step-sep { color: var(--border); font-weight: 700; }
+
 .btn-primary {
   background: var(--accent);
   color: #1a0e08; border: none; font-family: 'Fredoka', sans-serif;
