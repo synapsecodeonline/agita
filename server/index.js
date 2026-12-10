@@ -1062,6 +1062,7 @@ app.post('/api/checkin', auth, async (req, res) => {
   refreshMediator(party.id, io).catch(() => {});
   io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
   if (hasCoords) notifyNearby(party.id, req.user.id, lat, lng, io).catch(()=>{});
+  emitPresence(party.id, io);
   res.json({ party, people_here: count });
 });
 
@@ -1433,7 +1434,7 @@ app.post('/api/parties/:id/leave', auth, async (req, res) => {
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
   refreshMediator(party.id, io).catch(() => {});
-  if (r.changes) io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id });
+  if (r.changes) { io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id }); emitPresence(party.id, io); }
   res.json({ ok: true });
 });
 
@@ -2840,6 +2841,35 @@ if (fs.existsSync(dist)) {
   });
 }
 
+// ---------- presença em tempo real ----------
+// heartbeat/check-in mudam coords e membros → recalcula o tier
+// (aqui/perto/longe) de todo mundo e emite 'party:presence' SÓ quando
+// alguém muda. O client atualiza os chips na hora; quem mudou o próprio
+// tier recarrega distância/banner/live sem esperar o polling.
+const partyPresenceCache = new Map(); // party_id -> {user_id: 'here'|'near'|'far'}
+async function emitPresence(party_id, io) {
+  try {
+    const party = await db.prepare('SELECT lat, lng, radius_m FROM parties WHERE id=?').get(party_id);
+    if (!party) return;
+    const rows = await db.prepare(`
+      SELECT c.user_id, c.lat, c.lng, c.accuracy FROM checkins c
+      WHERE c.party_id=? AND c.last_seen > datetime('now','-45 minutes')`).all(party_id);
+    const now = {};
+    for (const r of rows) {
+      const d = (r.lat != null && r.lng != null)
+        ? Math.round(haversineM(r.lat, r.lng, party.lat, party.lng)) : null;
+      const hereLimit = party.radius_m + 200 + Math.min(r.accuracy || 0, 500);
+      now[r.user_id] = d === null ? 'far'
+        : d <= hereLimit ? 'here' : d <= hereLimit * 3 ? 'near' : 'far';
+    }
+    const prev = partyPresenceCache.get(party_id) || {};
+    const keys = new Set([...Object.keys(prev), ...Object.keys(now)]);
+    if ([...keys].every(k => prev[k] === now[k])) return;
+    partyPresenceCache.set(party_id, now);
+    io.to('party:' + party_id).emit('party:presence', { party_id, presences: now });
+  } catch {}
+}
+
 // ---------- socket.io ----------
 io.on('connection', async (socket) => {
   const token = socket.handshake.auth?.token;
@@ -2933,6 +2963,7 @@ io.on('connection', async (socket) => {
         await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
         refreshMediator(party_id, io).catch(() => {});
         io.to('party:' + party_id).emit('party:people_changed', { party_id });
+        emitPresence(party_id, io);
         return;
       }
     }
@@ -2956,6 +2987,7 @@ io.on('connection', async (socket) => {
       const u = await db.prepare('SELECT display_name FROM users WHERE id=?').get(socket.data.user.id);
       postSystem(party_id, socket.data.user.id, `🙋 ${u?.display_name || 'Alguém'} chegou no rolê`);
     }
+    emitPresence(party_id, io);
     notifyNearby(party_id, socket.data.user.id, lat, lng, io).catch(()=>{});
   });
 });

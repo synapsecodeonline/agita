@@ -415,6 +415,7 @@ export default function Party() {
   const partyReady = useRef(false); // false enquanto a festa não carregou — drive do retry
   const autoJoined = useRef(false);
   const autoJoinedFar = useRef(false); // join "de longe" (evento/privado) já tentado
+  const myPresenceRef = useRef(null); // último tier próprio visto — 'party:presence' dispara reload ao virar
   const lastCheckinTry = useRef(0);
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
@@ -1201,6 +1202,7 @@ export default function Party() {
         setYouHere(r.data.you_are_here);
         setYouParticipant(!!r.data.you_participant);
         setPeopleList(r.data.people_list || []);
+        myPresenceRef.current = (r.data.people_list || []).find(p => p.id === user?.id)?.presence ?? null;
         setMediator(r.data.mediator || null);
         setIsMediator(!!r.data.is_mediator);
         setPinnedMsg(r.data.pinned_message || null);
@@ -1693,6 +1695,31 @@ export default function Party() {
     socket.on('party:people_changed', () => {
       setTimeout(() => loadParty(pos?.lat, pos?.lng), 300);
     });
+    // presença em tempo real: servidor avisa quando alguém muda de
+    // aqui/perto/longe — chips atualizam na hora, sem reload da página
+    socket.on('party:presence', d => {
+      if (d.party_id !== id) return;
+      const pres = d.presences || {};
+      setPeopleList(pl => pl.map(p => pres[p.id] ? { ...p, presence: pres[p.id] } : p));
+      if (!user?.id) return;
+      if (!(user.id in pres)) {
+        // eu saí do mapa de presença = check-in caiu (expirou/saiu do rolê)
+        if (myPresenceRef.current !== null) {
+          myPresenceRef.current = null;
+          setYouParticipant(false); setYouHere(false);
+          loadParty(posRef.current?.lat, posRef.current?.lng);
+        }
+        return;
+      }
+      const mine = pres[user.id];
+      setYouParticipant(true);
+      if (myPresenceRef.current !== null && mine !== myPresenceRef.current) {
+        myPresenceRef.current = mine;
+        // meu próprio selo virou (saí/entrei do raio) → distância,
+        // banner "longe" e botão de live atualizam na hora
+        loadParty(posRef.current?.lat, posRef.current?.lng);
+      } else myPresenceRef.current = mine;
+    });
     socket.on('party:nearby', d => {
       if (d.party_id !== id) return;
       if (d.a_id !== user?.id && d.b_id !== user?.id) return;
@@ -1746,7 +1773,7 @@ export default function Party() {
       } else if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(gpsOk, () => emit(), { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
       } else emit();
-    }, 60000);
+    }, 15000); // 15s: presença (aqui/perto/longe) reage rápido a quem sai/entra do raio
     // rede de segurança: puxa mensagens novas a cada 6s mesmo com socket vivo
     const poll = setInterval(pollMessages, 6000);
     const onVis = () => { if (!document.hidden) { pollMessages(); attemptGeoNow(); loadParty(pos?.lat, pos?.lng); } };
