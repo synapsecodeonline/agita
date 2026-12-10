@@ -205,11 +205,6 @@ export default function App() {
   // assim a aba do chat E a aba que fez login atualizam juntas — sem corrida.
   useEffect(() => {
     const handlePayload = (d) => {
-      // login terminou (sucesso ou erro): a janela principal fecha o popup
-      // — window.close() na telinha falha quando o navegador corta o vínculo
-      // de "aberta por script" no redirect do Google; pai→filho sempre vale.
-      // closeLoginPopup re-adquire a janela pelo nome se a aba recarregou.
-      closeLoginPopup();
       try {
         const { token, error, ts } = d || {};
         if (!ts || Date.now() - ts >= 120000) return;
@@ -217,6 +212,10 @@ export default function App() {
         const seen = +sessionStorage.getItem('agita_social_seen') || 0;
         if (ts <= seen) return;
         sessionStorage.setItem('agita_social_seen', String(ts));
+        // SÓ fecha o popup num evento de login NOVO — antes das validações
+        // o poll de 2.5s reprocessava token velho e fechava o popup que
+        // acabava de abrir ("abre e já fecha direto")
+        closeLoginPopup();
         if (error) { alert('Login Google: ' + error); return; }
         if (token) handleSocialToken(token, null);
       } catch {}
