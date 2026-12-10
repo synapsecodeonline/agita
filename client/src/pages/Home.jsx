@@ -675,6 +675,7 @@ export default function Home() {
           <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
             title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê Secreto</button>
         </div>
+        <h2 className="chat-section">O que você quer fazer?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
           onScroll={updatePickerEdges}
           onPointerDown={onPickerDown}
