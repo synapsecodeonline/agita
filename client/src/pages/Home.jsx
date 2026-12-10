@@ -756,7 +756,7 @@ export default function Home() {
       )}
 
       <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ No mapa' : '🗺️ Perto de você'}</h2>
-      <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
+      <div className="map-wrap small">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
           zoomControl={false} attributionControl={false}>
@@ -908,7 +908,7 @@ export default function Home() {
         {tab === 'mine' && pos && !parties.some(isMine) && (
           <p className="empty">Você ainda não criou seu rolê com bate-papo.</p>
         )}
-        {tab === 'explore' && pos && eventParties.length === 0 && visibleEvents.length === 0 && (
+        {tab === 'explore' && pos && eventParties.length === 0 && (
           <p className="empty">Nenhum bate-papo dos eventos rolando agora.<br /><b>Toque nos rolês no mapa e comece a conversar.</b></p>
         )}
         {tab === 'mine' && myParties.length > 0 && (
