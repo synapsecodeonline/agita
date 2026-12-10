@@ -4,7 +4,6 @@ import { api, getDeviceId } from '../api.js';
 // Tela de entrada obrigatória: vídeo de intro + login Google.
 // Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
 export default function IntroGate() {
-  const [muted, setMuted] = useState(true);
   const [googleReady, setGoogleReady] = useState(false);
 
   useEffect(() => {
@@ -46,11 +45,10 @@ export default function IntroGate() {
       <video
         className="intro-video"
         src="/intro.mp4"
-        autoPlay loop muted={muted} playsInline preload="auto"
+        autoPlay loop muted playsInline preload="auto"
       />
       <div className="intro-shade" />
       <div className="intro-content">
-        <img className="intro-mascot" src="/logo-agita.jpeg" alt="" />
         <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
         <p className="intro-sub">
           Os rolês rolando perto de você — mapa ao vivo, chat, fotos e paquera.
@@ -73,14 +71,6 @@ export default function IntroGate() {
           Ao continuar você aceita os <a href="/site/termos.html" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/site/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
         </p>
       </div>
-      <button
-        type="button"
-        className={`intro-sound${muted ? '' : ' on'}`}
-        onClick={() => setMuted(m => !m)}
-        aria-label={muted ? 'Ativar som' : 'Silenciar'}
-      >
-        {muted ? '🔇' : '🔊'}
-      </button>
     </div>
   );
 }

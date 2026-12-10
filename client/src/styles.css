@@ -1536,20 +1536,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   from { opacity: 0; transform: translateY(24px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
-.intro-mascot { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 8px 24px rgba(0,0,0,.45)); }
 .intro-title {
-  margin: 0; font-size: 2.6rem; font-weight: 900; color: #fff; letter-spacing: -.5px;
-  text-shadow: 0 4px 20px rgba(0,0,0,.5);
+  margin: 0; font-size: 4.2rem; font-weight: 900; color: #fff; letter-spacing: -1.5px;
+  text-shadow: 0 4px 24px rgba(0,0,0,.6), 0 0 60px rgba(124,58,237,.55);
+  line-height: 1;
 }
 .intro-sub { margin: 0; color: rgba(255,255,255,.85); font-size: .98rem; line-height: 1.5; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .intro-login { max-width: 320px; margin-top: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.4); }
 .intro-login:active { transform: scale(.97); }
 .intro-legal { margin: 4px 0 0; font-size: .75rem; color: rgba(255,255,255,.6); }
 .intro-legal a { color: rgba(255,255,255,.75); }
-.intro-sound {
-  position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
-  z-index: 3; width: 44px; height: 44px; border-radius: 50%;
-  background: rgba(255,255,255,.14); backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,.2); color: #fff; font-size: 1.1rem; cursor: pointer;
-}
-.intro-sound.on { background: rgba(124,58,237,.55); border-color: rgba(124,58,237,.8); }
