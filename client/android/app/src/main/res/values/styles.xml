@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- fundo escuro da intro: cobre o gap entre o splash nativo e o
+             primeiro paint do WebView — sem flash branco antes do intro.mp4 -->
+        <item name="android:windowBackground">@color/intro_bg</item>
     </style>
 
 

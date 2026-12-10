@@ -3,4 +3,5 @@
     <color name="colorPrimary">#7C3AED</color>
     <color name="colorPrimaryDark">#1A0B2E</color>
     <color name="colorAccent">#7C3AED</color>
+    <color name="intro_bg">#140E1F</color>
 </resources>
