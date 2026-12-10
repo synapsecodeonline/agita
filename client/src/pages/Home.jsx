@@ -906,10 +906,10 @@ export default function Home() {
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && !parties.some(isMine) && (
-          <p className="empty">Você ainda não tem rolê nenhum.<br /><b>Cria um aqui em cima — ou entra num bate-papo de evento na outra aba!</b></p>
+          <p className="empty">Você ainda não criou seu rolê com bate-papo.</p>
         )}
         {tab === 'explore' && pos && eventParties.length === 0 && visibleEvents.length === 0 && (
-          <p className="empty">Nenhum rolê por perto ainda.<br /><b>Volta mais tarde ou cria o primeiro!</b></p>
+          <p className="empty">Nenhum bate-papo dos eventos rolando agora.<br /><b>Toque nos rolês no mapa e comece a conversar.</b></p>
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
