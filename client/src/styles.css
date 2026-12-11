@@ -207,21 +207,12 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .leaflet-container { filter: saturate(.85); }
 .leaflet-popup-content-wrapper {
   border-radius: 14px; font-family: 'Nunito', sans-serif;
-  max-width: min(300px, calc(100vw - 48px));
-  max-height: 380px; overflow: hidden;
+  max-width: min(320px, calc(100vw - 32px));
 }
-/* popup pode ser grande (descrição de evento) — rola por dentro só no
-   excesso, botão "Entrar" fica visível sem scroll na maioria dos casos */
+/* popup cresce com o conteúdo — descrição de evento aparece inteira,
+   sem barra de rolagem */
 .leaflet-popup-content {
   margin: 12px 14px; font-size: .85rem; line-height: 1.5;
-  max-height: 352px; overflow-y: auto; overscroll-behavior: contain;
-}
-/* botão do popup gruda embaixo — descrição longa não esconde o CTA */
-.leaflet-popup-content .btn-primary {
-  position: sticky; bottom: 0; left: 0; right: 0;
-  display: block; width: calc(100% + 28px); margin: 10px -14px -12px;
-  padding: 10px; text-align: center;
-  box-shadow: 0 -6px 12px -6px rgba(0,0,0,.45);
 }
 .leaflet-control-attribution { font-size: 9px !important; }
 
