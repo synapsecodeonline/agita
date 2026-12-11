@@ -20,7 +20,7 @@ const REFRESH_MS = 30 * 60 * 1000; // fontes do dia revalidam a cada 30min
 const CATALOG_EVERY_MS = 3 * 3600 * 1000; // catálogo multi-dia: ~8x ao dia
 
 // centro de Brasília + raio máximo aceito pra coordenada de fonte do DF.
-// As fontes (Bilheteria/Ingresse/Sympla/Rolebom) são do Distrito Federal —
+// As fontes (Bilheteria/Ingresse/Sympla/MeuBilhete/Rolebom) são do Distrito Federal —
 // um lat/lng a >150km do centro é ERRADO com certeza (a Bilheteria já
 // mandou evento do DF com pin na Bahia/Fortaleza por causa do campo
 // "coordenadas" ser o default da ticketeira quando o local é "A definir").
@@ -246,6 +246,11 @@ const VENUE_COORDS = [
   [/sbs[^,]{0,15}q\.?\s*1\b|q\.?\s*1\b[^,]{0,15}sbs/i, -15.7992, -47.8836],
   // SAAN (Setor de Armazenagem e Abastecimento Norte) — Quadra 2
   [/saan\b/i, -15.7636, -47.9359],
+  // Estádio Mané Garrincha / Arena BRB (SBN, Brasília) — palco de
+  // vários shows grandes que chegam sem coords do geocoder
+  [/man[eé]\s*(garrincha|guarrincha)|arena brb|est[aá]dio man[eé]/i, -15.7869, -47.9058],
+  // Parque da Cidade (ex-"Parque Municipal") — eventos ao ar livre
+  [/parque da cidade/i, -15.8267, -47.9207],
 ];
 function venueCoords(text) {
   for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false, trusted: true };
@@ -549,15 +554,72 @@ async function collectBilheteria() {
   return ok;
 }
 
+// ---------- Meu Bilhete (API pública do Acesso Fácil) ----------
+// api.acessofacil.com/v2 é o backend white-label do meubilhete — os
+// tokens de acesso ficam públicos no /api/config do site (é o que o
+// próprio front usa). /event/public lista todos os eventos do país;
+// /event/public/{id} traz a descrição completa. Sem lat/lng — vai por
+// catalogGeo como Bilheteria.
+const MB_SITE = 'https://www.meubilhete.com.br';
+
+async function mbHeaders() {
+  const cfg = await (await fetch(`${MB_SITE}/api/config`, {
+    headers: BROWSER_UA, signal: AbortSignal.timeout(10000)
+  })).json();
+  return {
+    ...BROWSER_UA, Accept: 'application/json',
+    'x-company-id': cfg.apiCompanyId,
+    'x-access-token': cfg.apiAccessToken,
+    'x-access-pdv': cfg.apiAccessPdv
+  };
+}
+
+async function collectMeuBilhete() {
+  const headers = await mbHeaders();
+  const r = await fetch('https://api.acessofacil.com/v2/event/public', {
+    headers, signal: AbortSignal.timeout(15000)
+  });
+  if (!r.ok) throw new Error(`meubilhete HTTP ${r.status}`);
+  const list = ((await r.json()).result || [])
+    .filter(e => (e.uf || '').toUpperCase() === 'DF' && e.status === 'Scheduled');
+  const rows = await mapPool(list, CONCURRENCY, async (e) => {
+    let description = '', ev = e;
+    try {
+      const dr = await fetch(`https://api.acessofacil.com/v2/event/public/${e.id}`, {
+        headers, signal: AbortSignal.timeout(8000)
+      });
+      ev = ((await dr.json()).result || [])[0] || e;
+      description = (ev.description || '').replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    } catch { /* sem detalhe */ }
+    const text = `${e.name} ${description} ${e.address || ''} ${(e.tags || []).map(t => t.tag || '').join(' ')}`;
+    const venueTxt = [ev.address, ev.city].filter(Boolean).join(', ');
+    const geo = await catalogGeo(e.name, venueTxt, NaN, NaN);
+    const slug = (e.slugs || []).find(s => typeof s === 'string' && !s.startsWith('http'));
+    return {
+      id: `mb-${e.id}`, name: (e.name || '').slice(0, 140), description,
+      category: eventCategory(text),
+      start_at: e.startDate || ev.startDate || null, end_at: e.endDate || ev.endDate || null,
+      lat: geo.lat, lng: geo.lng, radius_m: eventRadius(e.name, description),
+      geo_fallback: geo.fallback ? 1 : 0,
+      url: e.redirectToExternalLink || (slug ? `${MB_SITE}/${slug}` : MB_SITE),
+      venue: venueTxt.slice(0, 200), source: 'meubilhete', trusted: geo.trusted
+    };
+  });
+  console.log(`📅 meubilhete: ${list.length} eventos no DF`);
+  return rows.filter(Boolean);
+}
+
 // ---------- coleta ----------
 let lastCatalogRun = 0;
 
-// catálogo multi-dia: Ingresse + Bilheteria Digital → event_catalog.
+// catálogo multi-dia: Ingresse + Bilheteria Digital + Meu Bilhete → event_catalog.
 // Roda ~2x ao dia (11h de intervalo); scheduled_events só mostra hoje.
 async function refreshCatalog() {
   const all = [];
   try { all.push(...await collectIngresse()); } catch (e) { console.error('events ingresse:', e.message); }
   try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
+  try { all.push(...await collectMeuBilhete()); } catch (e) { console.error('events meubilhete:', e.message); }
   for (const e of all) {
     await db.prepare(`
       INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, geo_fallback, trusted, fetched_at)
