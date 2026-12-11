@@ -17,6 +17,9 @@ const q = {
     SELECT COUNT(DISTINCT user_id) n, MAX(last_seen) last
     FROM checkins WHERE party_id = ? AND last_seen > datetime('now', '-${ACTIVITY_WINDOW_MIN} minutes')
   `),
+  // último sinal SEM janela de tempo — sem isso, quando o check-in passa de
+  // 45min o MAX vira NULL → minsSinceSignal=Infinity → COOLING→ENDED em 1 tick
+  lastSignal: db.prepare(`SELECT MAX(last_seen) last FROM checkins WHERE party_id = ?`),
   usersTotal: db.prepare(`
     SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id = ?
   `),
@@ -79,7 +82,8 @@ export async function tick(io) {
   const parties = await q.activeParties.all();
 
   for (const p of parties) {
-    const { n: activeUsers, last } = await q.usersActive.get(p.id);
+    const { n: activeUsers } = await q.usersActive.get(p.id);
+    const { last } = await q.lastSignal.get(p.id);
     const ageMin = (Date.now() - new Date(p.created_at + 'Z').getTime()) / 60000;
 
     // telemetria: recentraliza a festa no centroide dos check-ins ativos (GPS da multidão)
