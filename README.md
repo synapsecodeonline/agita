@@ -90,6 +90,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 ## Versionamento
 
 - **SemVer do produto**: `version` em `client/package.json` e `server/package.json` (`1.0.0` = primeiro release estável)
+- **Release notes**: `CHANGELOG.md` — toda versão estável ganha entrada lá
 - **Marco/release**: tag git anotada — `git tag -a v1.0.0 -m "..." && git push origin v1.0.0`
 - **APK**: `versionCode` auto-incrementa a cada `scripts/build-apk.sh` (obrigatório pro Android aceitar update por cima); `versionName` vem do `package.json` do client; `app-version.json` publicado alimenta o banner de update in-app
 
@@ -97,6 +98,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 ```
 ├── PRD.md               # contexto completo do produto
+├── CHANGELOG.md         # release notes por versão (SemVer)
 ├── docker-compose.yml
 ├── Dockerfile           # multi-stage: build React → serve via Node
 ├── server/
