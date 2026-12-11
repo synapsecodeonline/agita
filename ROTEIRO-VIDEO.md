@@ -20,7 +20,7 @@
 - **Promessa**: *"O app que mostra o que tá rolando perto de você — e te conecta com a galera."*
 - **Abordagem**: tour pelo app REAL (`agitaweb.tech/app`), cada cena = uma função explicada. O espectador termina sabendo usar.
 - **Tom da narração**: amigo te mostrando o app — "olha que legal isso aqui", "sério, funciona assim", "e tem mais". Curto, falado, com energia. Nada de texto poético ou motivacional.
-- **CTA final**: `agitaweb.tech/app` no navegador ou `agitaweb.tech/Agita.apk` pro Android.
+- **CTA final**: "Baixe já" — sem link, sem URL na tela nem falada
 
 ## 3. SETUP TÉCNICO
 
@@ -99,8 +99,8 @@ Página Premium → botão assinar → **Stripe Checkout**.
 
 ### CENA 8 — End card (78–82s)
 Logo Agita grande + CTA.
-- **Narração**: "Agita. Os rolês rolando perto de você."
-- **Texto na tela**: "agitaweb.tech/app — ou baixe o app: agitaweb.tech/Agita.apk"
+- **Narração**: "Agita. Baixe já."
+- **Texto na tela**: "BAIXE JÁ"
 - **Música**: drop final.
 
 ## 5. DIREÇÃO DE EDIÇÃO
@@ -129,3 +129,4 @@ Logo Agita grande + CTA.
 - [ ] Login e pagamento por humano
 - [ ] Sem dados pessoais na tela
 - [ ] ~80s (cortes de 30s/15s pra Reels a partir do master)
+- [ ] End card sem link/URL — só "Baixe já"
