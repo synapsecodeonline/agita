@@ -21,7 +21,7 @@
 | Duração | ~60s (corte principal) + versão 30s pra ads |
 | Narração | Mulher jovem, descontraída, energia de "mano, escuta isso" — não robótica, não locutora |
 | Legendas | **Amarelo** (#FFE600 ou similar), fonte bold, centralizadas embaixo — legenda é protagonista, não acessório |
-| Marca | Sempre o wordmark oficial **Agita.** — "Agita" em **Fredoka** (branco no fundo escuro) + ponto final em **laranja #ff6b4a**. Nunca "AGITA", "agita" minúsculo, sem o ponto, ou fonte diferente. Na narração falada é só "Agita" (a voz não fala o ponto) |
+| Marca | Sempre o wordmark oficial **Agita.** — "Agita" em **Fredoka** + ponto final em **laranja #ff6b4a**. **Sem fundo**: o wordmark fica encaixado direto sobre a imagem/vídeo, como no app e no site — nunca caixa branca, nunca fundo retangular. Nunca "AGITA", "agita" minúsculo, sem o ponto, ou fonte diferente. Na narração falada é só "Agita" (a voz não fala o ponto) |
 | Música | Baixa o tempo todo (~20-25%) — house/tech-house/synthwave bem leve. Sobe só no clímax |
 | Imagens | **Todas diferentes** — cada troca de cena = imagem nova. Tela do app só em inserts de 1-2s, sempre contextual |
 | CTA final | **"Link na bio"** — sem URL, sem QR, sem site escrito |
@@ -122,7 +122,7 @@
 ---
 
 ### CENA 8 — End card (62–66s)
-**Imagem:** wordmark oficial **Agita.** centralizado (Fredoka, ponto laranja #ff6b4a — idêntico ao app/site), fundo escuro com leve movimento de partículas/neon
+**Imagem:** wordmark oficial **Agita.** (Fredoka, ponto laranja #ff6b4a — idêntico ao app/site) **encaixado direto sobre a imagem**, sem fundo, sem caixa — como aparece no app e no site. Fundo: imagem escura de festa/partículas/neon que continue da cena anterior.
 
 **Narração:**
 > "Agita. Link na bio."
@@ -137,7 +137,7 @@
 - **Ritmo**: cortes no tempo da música, ~2-3s por imagem nas cenas 4-6, mais lento nas cenas 0-1 e 7-8
 - **Inserts do app**: sempre 1-2s, sempre no momento exato em que a narração cita a função — o público associa imagem real a benefício sem precisar de tutorial
 - **Legendas amarelas**: sempre que a narração falar, a legenda aparece — nunca dessincronizada
-- **Nome da marca**: wordmark **Agita.** (com o ponto laranja) aparece no end card e nos inserts do app — na narração falada é "Agita", 4x, natural. Nunca escrever "AGITA" ou variações.
+- **Nome da marca**: wordmark **Agita.** (com o ponto laranja, **sem fundo** — encaixado sobre a imagem como no app/site) aparece no end card e nos inserts do app — na narração falada é "Agita", 4x, natural. Nunca escrever "AGITA" ou variações, nunca colocar o wordmark dentro de caixa/fundo branco.
 - **SFX**: opcional — "whoosh" nas trocas de cena e impacto baixo no end card
 - **Elenco de imagens**: pessoas reais, luz quente de festa, celular como objeto natural — não banco de imagem "corporativo"
 
