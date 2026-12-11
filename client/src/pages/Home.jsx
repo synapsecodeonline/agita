@@ -97,15 +97,24 @@ function startsIn(ts) {
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
 // aberto — o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
-function PopupSync({ onPopup }) {
+function PopupSync({ onPopup, onEventPopupClose }) {
   const map = useMap();
+  const lastClass = useRef('');
   useEffect(() => {
-    const open = () => onPopup(true);
-    const close = () => onPopup(false);
+    const open = (e) => {
+      lastClass.current = e.popup?.options?.className || '';
+      onPopup(true);
+    };
+    const close = () => {
+      onPopup(false);
+      // fechou popup de EVENTO → avisa pra recentralizar no usuário
+      if (lastClass.current.includes('ev-popup')) onEventPopupClose?.();
+      lastClass.current = '';
+    };
     map.on('popupopen', open);
     map.on('popupclose', close);
     return () => { map.off('popupopen', open); map.off('popupclose', close); };
-  }, [map, onPopup]);
+  }, [map, onPopup, onEventPopupClose]);
   return null;
 }
 
@@ -700,6 +709,23 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
+  // "voltar pra mim": usado pelo botão 📍 e ao fechar popup de evento.
+  // navLock impede o FitAll de re-enquadrar tudo por cima do gesto.
+  function flyHome() {
+    const m = mapRef.current;
+    if (!m || !pos) return;
+    navLockRef.current = Date.now();
+    // zoom da abertura (todos os pontos); fallback pro zoom atual
+    const go = p => m.flyTo(p, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
+    go(pos);
+    // re-voa no fix mais fresco que chegar em ~4s — o pos do state
+    // pode ser o cache antigo (localização de ontem) e o primeiro
+    // toque "não fazia nada" porque a câmera já estava nele
+    navigator.geolocation?.getCurrentPosition(
+      p => { if (Date.now() - navLockRef.current < 6000) go([p.coords.latitude, p.coords.longitude]); },
+      () => {}, { enableHighAccuracy: false, maximumAge: 3000, timeout: 4000 });
+  }
+
   return (
     <div className="home">
       {toast && <div className="toast" onClick={() => {
@@ -825,7 +851,7 @@ export default function Home() {
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
-                <Popup>
+                <Popup className="ev-popup">
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
                   {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
@@ -845,7 +871,7 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <PopupSync onPopup={setPopupOpen} />
+          <PopupSync onPopup={setPopupOpen} onEventPopupClose={flyHome} />
           <FitAll parties={mapParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef}
             onFlight={setMapFlying}
@@ -853,20 +879,7 @@ export default function Home() {
         </MapContainer>
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
-            onClick={() => {
-              const m = mapRef.current;
-              if (!m || !pos) return;
-              navLockRef.current = Date.now();
-              // zoom da abertura (todos os pontos); fallback pro zoom atual
-              const go = p => m.flyTo(p, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
-              go(pos);
-              // re-voa no fix mais fresco que chegar em ~4s — o pos do state
-              // pode ser o cache antigo (localização de ontem) e o primeiro
-              // toque "não fazia nada" porque a câmera já estava nele
-              navigator.geolocation?.getCurrentPosition(
-                p => { if (Date.now() - navLockRef.current < 6000) go([p.coords.latitude, p.coords.longitude]); },
-                () => {}, { enableHighAccuracy: false, maximumAge: 3000, timeout: 4000 });
-            }}>
+            onClick={flyHome}>
             📍
           </button>
         )}
