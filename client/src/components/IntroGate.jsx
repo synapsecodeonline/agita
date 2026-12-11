@@ -9,6 +9,12 @@ export default function IntroGate() {
   // Android mostra o poster/1º frame (a arte do logo com cara de "play")
   // por um instante na abertura do app
   const [vidOn, setVidOn] = useState(false);
+  // passou de ~15s na tela de entrada → avisa que pode ser instabilidade
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     api('/config').then(r => {
@@ -102,6 +108,11 @@ export default function IntroGate() {
         <p className="intro-legal">
           Ao continuar você aceita os <a href="/site/termos.html" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/site/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
         </p>
+        {slow && (
+          <p className="intro-legal" style={{ marginTop: 10, color: '#ffb08a' }}>
+            🐌 Muitos logins agora — se o app não responder, fecha e tenta de novo em alguns segundos.
+          </p>
+        )}
       </div>
     </div>
   );

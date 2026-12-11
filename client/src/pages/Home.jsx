@@ -611,8 +611,10 @@ export default function Home() {
   // aba "Encontrar rolês": mapa de eventos + só bate-papos de eventos
   const isMine = p => p.created_by === user?.id || !!p.you_in;
   const createdByMe = p => p.created_by === user?.id;
-  const hereParties = sortedParties.filter(p => isMine(p) && !partyFar(p));
-  const farParties = sortedParties.filter(p => isMine(p) && partyFar(p));
+  // bate-papo de evento mora SÓ na aba Encontrar — na aba Seu rolê ficam
+  // apenas os rolês que a pessoa criou ou entrou (check-in de verdade)
+  const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
+  const farParties = sortedParties.filter(p => isMine(p) && !p.event_id && partyFar(p));
   const myParties = [...hereParties, ...farParties];
   // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id)
   const eventParties = sortedParties.filter(p => p.event_id);
@@ -922,7 +924,7 @@ export default function Home() {
 
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
-        {tab === 'mine' && pos && !parties.some(isMine) && (
+        {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Você ainda não criou seu rolê com bate-papo.</p>
         )}
         {tab === 'explore' && pos && eventParties.length === 0 && (
