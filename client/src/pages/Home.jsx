@@ -829,7 +829,7 @@ export default function Home() {
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
                   {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
-                  {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'hoje'}
+                  {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
