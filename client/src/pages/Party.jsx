@@ -3289,11 +3289,12 @@ export default function Party() {
                   <div key={c.id} className="suitor-row">
                     <span className="person-emoji">{c.avatar || (c.is_anon ? '🎭' : '😎')}</span>
                     <span className="suitor-info"><b>{c.display_name || 'Alguém'}</b><small>da mídia</small></span>
-                    {c.id !== mediator?.id && (
+                    {(c.id === user?.id || user?.id === mediator?.id) && (
                       <button className="btn-secondary small" onClick={() => removeComod(c.id)}>Remover</button>
                     )}
                   </div>
                 ))}
+                {user?.id === mediator?.id && (
                 <div style={{ marginTop: 10 }}>
                   {[...peopleList].filter(p => p.id !== user?.id && p.id !== mediator?.id && !comods.some(c => c.id === p.id)).map(p => (
                     <button key={p.id} className="btn-secondary small" style={{ margin: '0 6px 6px 0' }}
@@ -3302,6 +3303,7 @@ export default function Party() {
                     </button>
                   ))}
                 </div>
+                )}
                 <h3 style={{ margin: '18px 0 6px' }}>🚫 Filtro do chat</h3>
                 <p className="hint">Palavras banidas — separadas por vírgula. Mensagens com elas são bloqueadas.</p>
                 <input className="text-input" style={{ width: '100%', marginBottom: 8 }}

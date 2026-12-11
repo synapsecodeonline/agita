@@ -211,3 +211,45 @@ export function nightWeight() {
   if ((h >= 6 && h < 10) || (h >= 18 && h < 22)) return 0.5;
   return 0.1;
 }
+
+// ---------- filtro de drogas no chat ----------
+// Bloqueia nomes literais + gírias/apelidos conhecidos no contexto BR.
+// Match em texto normalizado (sem acento) cobre "cocaina"/"cocaína",
+// "extase"/"êxtase" etc. Termos ambíguos que também são palavras comuns
+// ficam de fora de propósito: "pô" (interjeição), "erva" (erva-mate),
+// "droga" ("que droga"), "oxi" (interjeição "oxi!"), "joint"
+// (joint venture), "molly"/"adam" (nomes), "cristal" (vidro),
+// "doce"/"papel"/"dose"/"trago" (doce de leite, papel, dose de remédio).
+const DRUG_PATTERNS = [
+  // nomes literais
+  'cocaina', 'cocaine', 'coke', 'maconha', 'cannabis', 'ganja', 'weed',
+  'prensado', 'skunk', 'haxixe', 'haxix', 'baseado', 'blunt',
+  'pre[ -]?roll', 'crack', 'pedra', 'balas?', 'selinho', 'lanca[ -]?perfume',
+  'lsd', 'ecstasy', 'extase', 'xtc', 'mdma', 'acido',
+  'ketamina', 'cetamina', 'ketamine', 'quetamina', 'keta', 'special[ -]?k',
+  'anfetamina', 'metanfetamina', 'anfeta', 'speed', 'rebite',
+  'merla', 'ritalina', 'concerta',
+  'rivotril', 'clonazepam', 'diazepam', 'alprazolam', 'tramadol',
+  'codeina', 'zolpidem', 'fentanil', 'fentanyl', 'metadona',
+  'mescalina', 'peyote', 'ayahuasca', 'yage', 'daime', 'hoasca', 'dmt',
+  'shrooms?', 'magic mushrooms?', 'cogumelos? magicos?', 'fungos? magicos?',
+  'poppers', 'nitrito', 'narcotico', 'entorpecente', 'neve',
+];
+const DRUG_RE = catRE(DRUG_PATTERNS.join('|'));
+// "coca" é gíria de cocaína mas "Coca-Cola"/"coca cola" não pode cair —
+// match próprio com exceção do refrigerante
+const COCA_RE = /(?<![\p{L}\p{N}])coca(?![\p{L}\p{N}])/iu;
+const COCA_EXC = /coca[\s-]*cola|cocacola/iu;
+// termos que dependem do acento pra não pegar palavra comum:
+// "pó" (droga) vs "pô" (interjeição), "loló" (droga) vs "lolo" (apelido)
+const DRUG_RAW_RE = /(?<![\p{L}\p{N}])(?:pó|loló)(?![\p{L}\p{N}])/iu;
+
+export function drugHit(text) {
+  const raw = String(text || '');
+  if (!raw) return false;
+  const low = raw.toLowerCase();
+  if (DRUG_RAW_RE.test(low)) return true;
+  const norm = low.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (DRUG_RE.test(norm)) return true;
+  return COCA_RE.test(norm) && !COCA_EXC.test(norm);
+}

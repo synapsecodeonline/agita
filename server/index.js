@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory } from './utils.js';
+import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector, mapEventVisible } from './events.js';
 
@@ -1390,7 +1390,7 @@ app.post('/api/parties/:id/dj/link', auth, async (req, res) => {
 
 // filtro de palavras do chat: o mediador bane termos do rolê
 app.post('/api/parties/:id/banned-words', auth, async (req, res) => {
-  const party = requireModerator(req, res);
+  const party = await requireMediator(req, res);
   if (!party) return;
   const words = Array.isArray(req.body?.words)
     ? req.body.words.map(w => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 50)
@@ -1497,7 +1497,7 @@ app.post('/api/parties/:id/leave', auth, async (req, res) => {
 });
 
 app.post('/api/parties/:id/cover', auth, async (req, res) => {
-  const party = requireModerator(req, res);
+  const party = await requireMediator(req, res);
   if (!party) return;
   const { cover } = req.body || {};
   if (!cover || !cover.startsWith('data:image/') || cover.length > 3_000_000)
@@ -1539,7 +1539,12 @@ app.get('/api/parties/:id/messages', auth, async (req, res) => {
     args.push(...hidden);
   }
   sql += ' ORDER BY m.id ASC LIMIT 200';
-  const messages = await db.prepare(sql).all(...args);
+  // filtro global de drogas também ESCONDE mensagens antigas que já
+  // estavam no banco — vale pra texto, reply, paquera, enquete, ETA
+  // e ponto de encontro (system/foto/voz não são escaneados)
+  const DRUG_KINDS = new Set(['text', 'reply', 'flirt', 'poll', 'eta', 'meetup']);
+  const messages = (await db.prepare(sql).all(...args))
+    .filter(m => !(DRUG_KINDS.has(m.kind) && drugHit(m.body)));
   res.json({ messages });
 });
 
@@ -1628,6 +1633,11 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
       }
     } catch {}
   }
+
+  // filtro global de drogas: nome literal ou gíria → mensagem nem entra.
+  // Cobre texto, reply, paquera, enquete, ETA e rótulo de ponto de encontro.
+  if (['text', 'reply', 'flirt', 'poll', 'eta', 'meetup'].includes(kind) && drugHit(finalBody))
+    return res.status(400).json({ error: '🚫 Essa mensagem não pode ser enviada' });
 
   // rate limit: 30 msgs/min pra todo mundo
   const rateLimited = ['text', 'photo', 'video', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
