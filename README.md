@@ -87,6 +87,12 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 > nos paths legados usa `/`. Links de compartilhar geram `/app/festa/:id`.
 > PWA `start_url=/app`; SW não intercepta a raiz (site).
 
+## Versionamento
+
+- **SemVer do produto**: `version` em `client/package.json` e `server/package.json` (`1.0.0` = primeiro release estável)
+- **Marco/release**: tag git anotada — `git tag -a v1.0.0 -m "..." && git push origin v1.0.0`
+- **APK**: `versionCode` auto-incrementa a cada `scripts/build-apk.sh` (obrigatório pro Android aceitar update por cima); `versionName` vem do `package.json` do client; `app-version.json` publicado alimenta o banner de update in-app
+
 ## Estrutura
 
 ```

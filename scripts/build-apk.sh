@@ -26,12 +26,15 @@ GRADLE_FILE="$ROOT/client/android/app/build.gradle"
 NEW_CODE=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' "$GRADLE_FILE" | head -1)
 NEW_CODE=$((NEW_CODE + 1))
 sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/" "$GRADLE_FILE"
-sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.$NEW_CODE\"/" "$GRADLE_FILE"
-echo "versionCode -> $NEW_CODE"
+# versionName = semver do produto (client/package.json); versionCode segue
+# auto-incrementando — é ele que o Android exige crescente pra update
+VER_NAME=$(node -p "require('$ROOT/client/package.json').version" 2>/dev/null || echo "1.0.0")
+sed -i "s/versionName \"[^\"]*\"/versionName \"$VER_NAME\"/" "$GRADLE_FILE"
+echo "versionCode -> $NEW_CODE (versionName $VER_NAME)"
 
 # versão publicada pro banner de update in-app (/api/app-version lê do dist;
 # public/ garante que o vite do docker rebuild copia pro dist também)
-echo "{\"versionCode\":$NEW_CODE,\"versionName\":\"1.0.$NEW_CODE\"}" \
+echo "{\"versionCode\":$NEW_CODE,\"versionName\":\"$VER_NAME\"}" \
   > "$ROOT/client/public/app-version.json"
 cp "$ROOT/client/public/app-version.json" "$ROOT/client/dist/app-version.json" 2>/dev/null || true
 
