@@ -141,6 +141,19 @@ export async function tick(io) {
     await q.archive.run(p.id);
     refreshMediator(p.id, io).catch(() => {});
   }
+
+  // bate-papo de EVENTO só existe no dia do evento — virou 0h (Brasília,
+  // UTC-3 fixo), encerra. created_at é UTC → '-3 hours' compara a data local.
+  const staleEvents = await db.prepare(`
+    SELECT id, name, is_private, status FROM parties
+    WHERE event_id IS NOT NULL AND status NOT IN ('ENDED','ARCHIVED')
+      AND date(created_at, '-3 hours') < date('now', '-3 hours')
+  `).all();
+  for (const p of staleEvents) {
+    await q.end.run(p.id);
+    await q.snapshot.run(p.id);
+    transitions.push({ party: p, from: p.status, to: 'ENDED' });
+  }
   return transitions;
 }
 
@@ -151,6 +164,9 @@ export function startEngine(io, onTransition, intervalMs = 30000) {
       broadcastStates(io).catch(e => console.error('broadcastStates', e));
       for (const t of transitions) {
         io.emit('party:state', { id: t.party.id, status: t.to });
+        // party:update é o que o Party.jsx escuta pra expulsar todo mundo
+        // pra home quando o rolê encerra (auto-end ou virada do dia)
+        io.emit('party:update', { id: t.party.id, status: t.to });
         if (t.to === 'LIVE' && t.from !== 'LIVE') {
           if (!t.party.is_private) {
             io.emit('party:live', { id: t.party.id, name: t.party.name, people: t.people });
