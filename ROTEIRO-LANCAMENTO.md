@@ -1,8 +1,8 @@
 # 🎬 Roteiro — Vídeo de Lançamento do Agita
 
-**Conceito:** filme de lançamento cinematográfico. Nada de tela de app — só imagens reais de rolê/noturno em stock footage, com a narração explicando o propósito. O app é a resposta pra uma pergunta que todo mundo já se fez: *"e se eu não puder ir?"*
+**Conceito:** filme de lançamento que parece **história real**, não anúncio. Cada cena é uma situação que o público vive toda semana — o convite que chega em cima da hora, o "cadê vocês?", a carona que ninguém combina, o rolê que acaba e ninguém lembra direito. O Agita resolve tudo isso num lugar só.
 
-**Tom:** divertido, leve, autoirônico — a voz de uma amiga que conhece a cena e tá te contando uma novidade boa. Nada de locutor de comercial, nada de poesia forçada.
+**Tom:** divertido, leve, autoirônico — a voz de uma amiga que conhece a cena e tá te contando uma novidade boa. Fala como quem vive isso, não como quem vende.
 
 ---
 
@@ -23,77 +23,87 @@
 
 ## 🎞️ Roteiro cena a cena
 
-### CENA 0 — O problema (0–6s)
-**Imagem:** grupo de pessoas se despedindo na porta de um rolê, um olhando o celular com cara de "putz"
+### CENA 0 — A situação real (0–7s)
+**Imagem:** mesa de bar lotada, alguém olhando o próprio celular sem estar na festa, do lado de fora vendo a luz pela janela
 
 **Narração:**
-> "Sabe quando você não pode ir no rolê? O pessoal se diverts, posta foto, e você fica por fora de tudo…"
+> "Todo fim de semana é a mesma coisa: o rolê é bom, mas você não vai. Ou vai atrasado. Ou vai e não acha ninguém no meio da multidão."
 
-**Legenda:** *Sabe quando você não pode ir no rolê?*
+**Legenda:** *O rolê é bom. O problema é chegar e se achar nele.*
 
 ---
 
-### CENA 1 — A virada (6–12s)
-**Imagem:** close em mãos segurando celular na luz da festa, tela acesa com mapa noturno desfocado
+### CENA 1 — O caos que todo mundo conhece (7–15s)
+**Imagem:** montagem rápida — três grupos de WhatsApp empilhados, um cara perdido procurando endereço, outro mostrando localização no mapa do celular
 
 **Narração:**
-> "Pois é. Agora existe o Agita. Um app que coloca você dentro da noite — mesmo de longe."
+> "E quando você chega? Vinte grupos de zap perguntando 'cadê vocês?', 'qual o endereço mesmo?', 'quem vai de carro?'. Ninguém se acha."
 
-**Legenda:** *Agora existe o Agita.*
+**Legenda:** *Chegou? Agora procura a galera no meio do caos.*
 
 ---
 
-### CENA 2 — A cidade tá cheia (12–20s)
-**Imagem:** show ao vivo com plateia, lasers, mão pra cima — energia de festival
+### CENA 2 — A virada (15–21s)
+**Imagem:** pessoa sentada na calçada da festa com o celular na mão, sorrindo pra tela — aliviada, não isolada
 
 **Narração:**
-> "Shows, eletrônica, festa de boteco — o Agita junta os eventos do dia num mapa só. Você vê o que tá rolando perto de você e entra direto no bate-papo."
+> "A menos que você use o Agita. Um app feito pra isso: o rolê inteiro num lugar só — mapa, chat e o que tá rolando na cidade."
 
-**Legenda:** *Shows, eletrônica, festa — tudo no mapa, num bate-papo só.*
+**Legenda:** *O Agita: o rolê inteiro num lugar só.*
 
 ---
 
-### CENA 3 — Criou o rolê, criou o chat (20–30s)
-**Imagem:** pessoas sentadas em roda na calçada tomando cerveja, risadas, noite de cidade
+### CENA 3 — Descobrir o rolê (21–30s)
+**Imagem:** mapa noturno de cidade com pontos brilhantes, depois um grupo chegando num endereço animado
 
 **Narração:**
-> "E o melhor: você cria o seu próprio rolê. Dá um nome, marca o tipo — festinha, rave, open air — e pronto, o bate-papo nasce junto. Quem chegar no local, entra."
+> "Tá sem plano? O mapa mostra os eventos do dia — show, eletrônica, festa de boteco — e cada um já tem o próprio bate-papo. Você entra e pronto."
 
-**Legenda:** *Criou o rolê, criou o chat. Chegou, entrou.*
+**Legenda:** *Sem plano? O mapa mostra o que tá rolando — e o chat já vem junto.*
 
 ---
 
-### CENA 4 — O chat que é o rolê (30–42s)
-**Imagem:** várias cenas rápidas de grupo em festa — alguém tirando selfie, alguém dançando, alguém apontando pro céu
+### CENA 4 — Criar o seu (30–40s)
+**Imagem:** anfitrião recebendo gente na porta de casa, grupo se formando, alguém abrindo uma cadeira
 
 **Narração:**
-> "E o bate-papo é onde a noite acontece de verdade: foto, áudio, enquete, carona, ponto de encontro. O app ainda mostra quem tá aqui, quem tá perto e quem tá participando de longe."
+> "Vai receber em casa? Cria o rolê, escolhe o tipo — festinha, open air, rave — e o chat nasce junto. O app até te diz quem tá chegando, quem tá perto e quem tá longe."
 
-**Legenda:** *Foto, voz, enquete, carona, encontro — e você vê quem tá aqui, perto ou longe.*
+**Legenda:** *Criou o rolê, o chat nasceu. E você vê quem tá chegando.*
 
 ---
 
-### CENA 5 — Ao vivo de verdade (42–50s)
-**Imagem:** DJ tocando atrás das pickets com luzes, plateia com as mãos pro alto
+### CENA 5 — As coisas que resolvem de verdade (40–50s)
+**Imagem:** montagem rápida — motorista fazendo sinal pro passageiro, duas pessoas se encontrando e se abraçando, alguém mostrando o celular com um ponto no mapa
 
 **Narração:**
-> "E se a festa tiver live, você assiste ao vivo de dentro do chat — com o DJ do rolê mandando link e tudo. No fim da noite, o Agita ainda monta o recap automático da sua festa."
+> "Chegou atrasado? Marca o ponto de encontro e avisa a galera. Precisa de carona? Pede ali mesmo. Quer paquerar? Tem jeito também. Foto, áudio, enquete — o chat faz o papel que o zap não faz."
 
-**Legenda:** *Live dentro do chat + recap automático no fim da noite.*
+**Legenda:** *Encontro marcado, carona combinada, paquera rolando — sem dez grupos de zap.*
 
 ---
 
-### CENA 6 — Fechamento (50–56s)
-**Imagem:** amanhecer na cidade, grupo rindo depois da festa, alguém olhando o mapa no celular já de manhã
+### CENA 6 — O clímax: a noite rolando (50–56s)
+**Imagem:** DJ tocando com luzes fortes, plateia inteira com as mãos pro alto, momento de festa total
 
 **Narração:**
-> "Rolê secreto? Tem. Mediador? Tem — com co-mediadores e filtro de chat. O Agita é o rolê que não acaba quando você sai de casa."
+> "E se tiver live, você acompanha do chat — até o DJ do rolê pode mandar o link da música. No fim, o Agita ainda monta o recap da sua noite automaticamente."
 
-**Legenda:** *O rolê que não acaba quando você sai de casa.*
+**Legenda:** *Live no chat. E no fim, o recap da sua noite vem pronto.*
 
 ---
 
-### CENA 7 — End card (56–60s)
+### CENA 7 — Encerramento real (56–62s)
+**Imagem:** grupo rindo depois da festa, alguém guardando o celular na bolsa com um sorriso, amanhecendo
+
+**Narração:**
+> "Rolê secreto? Só entra quem tem o link. Mediador? Gerencia tudo — até co-mediador. O Agita é o rolê que não morre quando você sai de casa — e a lembrança que fica quando a noite acaba."
+
+**Legenda:** *O rolê que não morre quando você sai de casa.*
+
+---
+
+### CENA 8 — End card (62–66s)
 **Imagem:** logo Agita centralizado (oficial), fundo escuro com leve movimento de partículas/neon
 
 **Narração:**
@@ -106,19 +116,21 @@
 ## 🎙️ Notas de direção
 
 - **Gancho nos 3 primeiros segundos**: a cena 0 tem que parar o scroll — imagem de "ficar pra trás" + pergunta direta na narração
-- **Ritmo**: cortes no tempo da música, ~2-3s por imagem nas cenas 4-5 (montagem rápida = energia), mais lento nas cenas 0-1 e 6-7 (respiração)
+- **Ritmo**: cortes no tempo da música, ~2-3s por imagem nas cenas 4-6 (montagem rápida = energia), mais lento nas cenas 0-1 e 7-8 (respiração)
 - **Legendas amarelas**: sempre que a narração falar, a legenda aparece — nunca legenda e narração dessincronizadas
-- **Nome da marca**: "Agita" aparece na narração 3x (cenas 1, 5 implícito via "o Agita", 7) e no end card — nunca forçar mais que isso
+- **Nome da marca**: "Agita" aparece na narração 4x (cenas 2, 6, 7, 8) — natural, sem forçar
 - **Sem telas do app**: o público entende pelo contexto visual (festa → mapa → grupo → DJ). Se quiser um insert de tela, no máximo 1s de mapa desfocado, mas o briefing é sem app
 - **SFX**: opcional — um "whoosh" nas trocas de cena e um impacto baixo no end card
+- **Elenco de imagens**: priorizar pessoas reais, luz quente de festa, celular como objeto natural — não banco de imagem "corporativo"
 
 ---
 
 ## 💡 O que eu sugiro além do roteiro
 
-1. **Dois cortes**: 60s principal + 30s pra tráfego pago (cenas 0→2→4→7 condensadas). Reels performam melhor <45s.
-2. **Hook alternativo pra testar**: versão começando direto na cena 3 ("você cria o seu rolê e o chat nasce junto") — pra público que já conhece o app vs. público frio.
+1. **Dois cortes**: 66s principal + 30s pra tráfego pago (cenas 0→2→4→7 condensadas). Reels performam melhor <45s.
+2. **Hook alternativo pra testar**: versão começando direto na cena 3 ("tá sem plano? o mapa mostra o que tá rolando") — pra público que já conhece o app vs. público frio.
 3. **Legenda amarela também em versão com som desligado**: 80% do Reels é assistido sem áudio — a legenda É o vídeo pra essa maioria.
 4. **CTAs secundários**: considerar um sticker/legenda extra "Baixe já" no end card além de "Link na bio" — um pede ação, outro pede clique.
-5. **Série de vídeos**: esse é o lançamento; depois vale fazer vídeos de 15-20s por funcionalidade ("o rolê secreto", "a live do rolê", "o recap da noite") — cada um vira um post.
+5. **Série de vídeos**: esse é o lançamento; depois vale fazer vídeos de 15-20s por funcionalidade ("o rolê secreto", "a live do rolê", "o recap da noite", "a carona que ninguém combina") — cada um vira um post.
 6. **Tom da narração**: pedir à locutora que leia como se estivesse contando pra uma amiga no WhatsApp — frases curtas, pausas naturais, zero formalidade.
+7. **Pain points na legenda**: as legendas amarelas das cenas 0-1 e 4-5 são os "ganchos de dor" — quem se identifica ali assiste até o fim. Vale testar legendas mais agressivas tipo "chega de 20 grupos de zap".
