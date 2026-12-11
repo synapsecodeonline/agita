@@ -1,144 +1,131 @@
 # ROTEIRO — Vídeo de Lançamento Agita (v1.0.0)
 
 > Vídeo de lançamento do **Agita** — app de rolês e eventos ao vivo.
-> Formato sugerido: **90 segundos**, vertical 9:16 (Reels/TikTok/Shorts) **e** corte horizontal 16:9 (YouTube/site).
-> Estilo: comercial de agência de publicidade — cinematográfico, energia de festa, nunca "tutorial de software".
+> Formato: **~75 segundos**, vertical 9:16 (Reels/TikTok/Shorts) + corte 16:9.
+> Estilo: comercial de app — direto, divertido, mostrando o app REAL funcionando.
+> **Narração**: fala sobre o app — o que cada função FAZ. Leve, divertida, sem poesia.
+> **Música**: house eletrônico em volume BAIXO o tempo todo — a narração é a protagonista. Drop só no end card.
 
 ---
 
 ## 1. IDENTIDADE VISUAL — OBRIGATÓRIO
 
-- **Logo**: SEMPRE usar o logo oficial do Agita — arquivo em `https://agitaweb.tech/site/assets/logo-agita.jpeg`. Nunca redesenhar, nunca texto "AGITA" improvisado, nunca logo de concorrente. O logo pode aparecer em: splash de abertura, watermark sutil no canto durante o app, end card final.
-- **Cores**: roxo `#7c3aed` / `#a78bfa`, rosa/laranja `#ff5a3c`, fundo escuro `#14101f` (as cores reais do app).
-- **Tipografia das legendas**: bold, caixa alta ou sentence case grande, com outline/sombra — estilo legenda de comercial de música, não legenda de curso online.
-- **Mood**: noite, neon, festa, FOMO. O app é dark — o vídeo inteiro deve respirar "depois das 22h".
+- **Logo**: SEMPRE o oficial — `https://agitaweb.tech/site/assets/logo-agita.jpeg`. Nunca redesenhar, nunca improvisar. Presença: cold open, watermark sutil (~15% opacidade) no canto durante o app, end card.
+- **Cores**: roxo `#7c3aed`/`#a78bfa`, laranja `#ff5a3c`, fundo escuro `#14101f`.
+- **Legendas**: bold, grandes, estilo comercial de app — nome da função em caps ("CARONA", "LIVE", "ROLÊ SECRETO") + 1 linha curta do que faz.
+- **Mood**: clean e moderno, não sombrio — é app de festa, mas o vídeo é explicativo e divertido.
 
-## 2. ESTRATÉGIA DE MARKETING
+## 2. ESTRATÉGIA
 
-- **Promessa central**: *"A noite inteira acontecendo ao mesmo tempo — e você dentro dela."*
-- **Tensão do vídeo**: abrir no escuro/cidade → o app acende como um mapa de luzes → cada funcionalidade é uma "faísca" de gente se encontrando.
-- **Prova, não promessa**: mostrar o app REAL funcionando (`agitaweb.tech/app`), nunca mockup. O diferencial é que é ao vivo, com gente de verdade.
-- **CTA final**: baixar o APK em `agitaweb.tech/Agita.apk` ou abrir `agitaweb.tech/app` no navegador.
-- **Público**: jovens adultos que vivem de rolê, shows e eventos — falar "rolê", "bate-papo", "galera", "no talo". Nunca linguagem corporativa.
+- **Promessa**: *"O app que mostra o que tá rolando perto de você — e te conecta com a galera."*
+- **Abordagem**: tour pelo app REAL (`agitaweb.tech/app`), cada cena = uma função explicada. O espectador termina sabendo usar.
+- **Tom da narração**: amigo te mostrando o app — "olha que legal isso aqui", "sério, funciona assim", "e tem mais". Curto, falado, com energia. Nada de texto poético ou motivacional.
+- **CTA final**: `agitaweb.tech/app` no navegador ou `agitaweb.tech/Agita.apk` pro Android.
 
 ## 3. SETUP TÉCNICO
 
-- **URL do app**: `https://agitaweb.tech/app` (no navegador — é o PWA, funciona em desktop e mobile)
-- **Viewport**: gravar em janela mobile (~390×844) com moldura de celular, OU tela cheia desktop se a ferramenta renderizar melhor — mas o app é mobile-first, prefira o frame de celular centralizado com fundo desfocado escuro.
-- **Cursor**: highlight/dot visível + cliques com ripple — o espectador precisa ver onde você toca.
-- **Login e pagamento**: ver seção 6 — nesses momentos o vídeo deve "entregar" pra uma pessoa real assumir.
+- **URL**: `https://agitaweb.tech/app` — app já tem rolês fictícios criados pra vídeo (mapa populado, bate-papos com mensagens)
+- **Frame**: celular ~390×844 centralizado, fundo escuro desfocado
+- **Cursor**: highlight visível + clique com ripple
+- **Login e pagamento**: ver seção 6 — humano assume nesses 2 pontos
 
-## 4. ROTEIRO CENA A CENA
+## 4. ROTEIRO — NARRAÇÃO CENA A CENA
 
-### CENA 0 — Cold open (0–5s)
-Cidade à noite, luzes se acendendo. O **logo Agita** surge com um pulso de luz roxa.
-- **Texto na tela**: "A noite inteira acontecendo ao mesmo tempo."
-- **Áudio**: batida de funk/phonk entra.
+### CENA 0 — Abertura (0–4s)
+Logo Agita no centro, fundo escuro com glow roxo.
+- **Narração**: "Agita — o app dos rolês."
+- **Música**: house entra baixo.
 
-### CENA 1 — A porta de entrada (5–13s)
-Navegador abre `agitaweb.tech/app` → aparece a **tela de entrada**: vídeo de intro, logo Agita, botão "Entrar com Google". Os 2 diálogos de permissão (localização, notificação) podem aparecer — mostrar rápido, é prova de que o app pede certinho.
-- **Narração/texto**: "Uma conta. Google. Pronto — você tá dentro da noite."
-- 👉 **HANDOFF 1**: aqui o usuário real assume o controle, faz login com Google, e devolve.
+### CENA 1 — Login (4–10s)
+Navegador abre `agitaweb.tech/app` → tela de entrada com vídeo e botão "Entrar com Google".
+- **Narração**: "Você entra com o Google em 1 clique. Sem cadastro, sem senha."
+- 👉 **HANDOFF 1**: humano faz o login e devolve.
 
-### CENA 2 — "Seu rolê" — a casa do usuário (13–27s)
-Home abre na aba **"🎉 Seu rolê"**. Mostrar:
-1. Os 2 botões de criar: **"📍 Crie seu rolê com bate-papo"** e **"🔒 Rolê secreto"**
-2. O título **"Que tipo de rolê?"** e os chips de tipo: 🎉 Rolêzinho · 🌙 After/Madrugada · 🌳 Open Air · 🎆 Rave/Festival · 🎛️ Estúdio/Sessão
-3. O **mapa compacto** com a localização da pessoa e os próprios rolês
-4. A seção **"💬 Bate-Papo do seu rolê"** — a conversa dos rolês que ela participa
-- **O que cada coisa faz** (dizer em texto/narração):
-  - *Criar rolê*: marca um ponto no mapa e nasce um bate-papo — você chama os amigos com 1 link.
-  - *Tipos de rolê*: cada um tem identidade própria (prompts, visual) — Rolêzinho é a resenha, Rave é a festa, After é a madrugada.
-  - *Rolê secreto*: invisível no mapa — só entra quem tem o link. Ideal pra rolê de amigo, aniversário, surpresa.
-  - *Mapa*: só os SEUS rolês — sua localização e seus bate-papos.
-  - *Bate-papo do seu rolê*: as conversas dos rolês que você criou ou entrou — dá pra participar de longe também.
-- **Texto na tela**: "Crie o seu rolê. Ou retome o que já tá rolando."
+### CENA 2 — Home "Seu rolê" (10–24s)
+Aba "🎉 Seu rolê" — mostrar os 2 botões de criar, o título "Que tipo de rolê?" com os chips, o mapa compacto e a lista "Bate-Papo do seu rolê".
+- **Narração**:
+  - "Essa é a sua home. Aqui você cria o seu rolê — é literalmente apertar um botão e marcar onde você tá."
+  - "Tem 5 tipos de rolê: rolêzinho, after, open air, rave e estúdio. Cada um muda o visual e os assuntos do chat."
+  - "E o 'rolê secreto'? Fica invisível no mapa — só entra quem tem o link. Perfeito pra festa surpresa."
+  - "Embaixo, o mapa mostra só os SEUS rolês, e a lista mostra os bate-papos dos rolês que você participa — dá pra conversar mesmo de longe."
+- **Legenda**: "SEU ROLÊ — cria, gerencia, conversa"
 
-### CENA 3 — "Encontrar rolês" — o mapa da noite (27–40s)
-Trocar pra aba **"🧭 Encontrar rolês"**. Mostrar:
-1. O mapa GRANDE com **eventos do dia** marcados (shows, eletrônica, festas) + rolês criados por outras pessoas
-2. Os **chips de filtro** de categoria no topo do mapa
-3. A seção **"🎫 Bate-Papo dos eventos que estão rolando"**
-- **O que cada coisa faz**:
-  - *Eventos no mapa*: shows e festas do dia aparecem sozinhos — coletados de Sympla, Ingresse, Bilheteria e mais. Cada ponto tem categoria, horário e local.
-  - *Chips de filtro*: filtra o mapa por tipo de evento — só eletrônica, só shows, etc.
-  - *Bate-papo dos eventos*: cada evento tem uma conversa rolando ANTES do show começar — quem vai já se conhece lá dentro.
-- **Texto na tela**: "A noite inteira, mapeada. Toca num ponto e entra na conversa."
-- **Ação**: tocar num evento/rolê do mapa → abre o bate-papo.
+### CENA 3 — Home "Encontrar rolês" (24–36s)
+Troca pra aba "🧭 Encontrar rolês" — mapa grande com eventos marcados, chips de filtro, seção "Bate-Papo dos eventos que estão rolando".
+- **Narração**:
+  - "Na outra aba, 'Encontrar rolês', é onde tá a festa. O mapa mostra os eventos de hoje — shows, eletrônica, tudo que rolou nas fontes tipo Sympla e Ingresse."
+  - "Os chips em cima filtram por tipo de evento. E embaixo, cada evento que tá rolando tem um bate-papo — você entra na conversa antes mesmo de chegar lá."
+- **Ação**: tocar num ponto do mapa → popup com descrição → botão "Entrar no bate-papo".
+- **Legenda**: "ENCONTRAR — eventos e rolês dos outros"
 
-### CENA 4 — O bate-papo (40–58s) — CENA PRINCIPAL
-Dentro da conversa. Mostrar em sequência rápida (montagem no ritmo da música):
-1. **Mensagens fluindo** — texto, reações, respostas
-2. **Painel de participantes** — chips com presença: aqui/perto/longe + distância real
-3. **Enviar foto e mensagem de voz**
-4. **Enquete** sendo criada/votada
-5. **@menção** — digitar @ e marcar alguém (a pessoa é notificada)
-6. **Ponto de encontro** e **ETA** ("chego em 10min")
-7. **Carona** 🚗 — oferecer/pegar carona pro rolê
-8. **Paquera** 😘 — o jeito de puxar assunto com quem tá na festa
-- **O que cada coisa faz** (legendas curtas):
-  - *Presença em tempo real*: você vê quem tá fisicamente na festa, quem tá perto e quem tá participando de longe.
-  - *Foto, voz, enquete, reação, @*: o chat completo de festa — igual grupo de WhatsApp, mas com a galera certa dentro.
-  - *Ponto de encontro + ETA*: combinou de se ver? Marca o ponto e avisa que tá a caminho.
-  - *Carona*: oferece ou pede carona — pra ir e pra voltar.
-  - *Paquera*: o recurso social do rolê — chama atenção de quem tá curtindo a mesma noite.
-- **Texto na tela**: "O bate-papo onde a noite acontece."
+### CENA 4 — O bate-papo (36–54s) — CENA PRINCIPAL
+Dentro do chat, montagem rápida no ritmo da música:
+1. Mensagens fluindo + reações + respostas
+2. Painel de participantes com presença (aqui/perto/longe + distância)
+3. Enviar foto e mensagem de voz
+4. Criar/votar enquete
+5. @menção
+6. Ponto de encontro + ETA
+7. Carona 🚗
+8. Paquera 😘
+- **Narração**:
+  - "E aqui dentro é onde a mágica acontece. O bate-papo do rolê."
+  - "Você vê quem tá na festa de verdade — o painel mostra quem tá aqui, quem tá perto e quem tá participando de longe."
+  - "Tem foto, áudio, enquete, reação, @menção — é o kit completo de conversa de grupo."
+  - "Combinou de se ver? Marca o ponto de encontro e avisa com o ETA — 'chego em 10 minutos'."
+  - "E tem carona: oferece ou pede, pra ir e pra voltar. E a paquera, pra puxar assunto com quem tá curtindo a mesma noite."
+- **Legenda**: "BATE-PAPO — tudo que rolê precisa pra conversar"
 
-### CENA 5 — Live e DJ (58–70s)
-Mostrar a **live de vídeo** (vertical 9:16, estilo stories) rolando no chat + o **DJ do rolê** com link de música.
-- **O que cada coisa faz**:
-  - *Live*: transmite a festa em tempo real pra quem tá a caminho — vertical, direto no chat.
-  - *DJ do rolê*: o mediador aponta quem tá comandando a música — badge, card fixo com link do set.
-  - *Timelapse automático*: quando a live acaba, o Agita monta um vídeo-resumo e posta no chat sozinho.
-- **Texto na tela**: "Mostra a festa. Ou assiste de onde você estiver."
+### CENA 5 — Live e DJ (54–63s)
+Live de vídeo vertical rodando + card do DJ.
+- **Narração**:
+  - "E se você quiser mostrar a festa, transmite ao vivo — direto no chat, em vertical, estilo stories."
+  - "Quem assiste de longe vê tudo em tempo real. E quando a live acaba, o app monta um timelapse automático e posta no chat. E o DJ do rolê? O mediador marca quem tá comandando a música, com link do set."
+- **Legenda**: "LIVE + DJ — mostra ou assiste a festa"
 
-### CENA 6 — O fim que vira arquivo (70–78s)
-Mediador toca em **"⏹ Encerrar rolê"** → confirmação → **todos voltam pra home** (mostrar o kick). Depois abrir **Arquivo → Encerradas** e mostrar o recap do rolê.
-- **O que cada coisa faz**:
-  - *Encerrar rolê*: o mediador fecha a noite — todo mundo é desconectado na hora e a festa vira arquivo.
-  - *Arquivo/Encerradas*: cada rolê encerrado guarda fotos, mensagens e estatísticas da noite — o recap da sua história.
-- **Texto na tela**: "A noite acaba. A memória fica."
+### CENA 6 — Encerrar e Arquivo (63–70s)
+Mediador encerra o rolê → todos voltam pra home → abre Arquivo → Encerradas.
+- **Narração**:
+  - "Acabou a noite? O mediador encerra o rolê e todo mundo volta pra home na hora."
+  - "E a festa não morre: vai pro Arquivo, com fotos, mensagens e as estatísticas da noite. Dá pra relembrar depois."
+- **Legenda**: "ENCERRAR + ARQUIVO — a noite vira memória"
 
-### CENA 7 — Premium (78–88s)
-Abrir a página **Premium** — mostrar os benefícios e o botão de assinatura.
-- 👉 **HANDOFF 2**: aqui o usuário real assume, clica em assinar, passa pelo **Stripe Checkout** (página de pagamento), e devolve.
-- **O que cada coisa faz** (depois do pagamento confirmado):
-  - *Festa secreta 🔒*: crie rolês invisíveis — só entra quem tem o link.
-  - *Arquivo de rolês*: histórico completo das suas noites.
-  - *Carona e paquera completas*: oferecer, pedir e responder sem limite.
-  - *Preço*: R$ 9,90/mês — assina no site ou no app.
-- **Texto na tela**: "Premium: a noite, do seu jeito."
+### CENA 7 — Premium (70–78s)
+Página Premium → botão assinar → **Stripe Checkout**.
+- 👉 **HANDOFF 2**: humano completa o pagamento e devolve.
+- **Narração** (depois do pagamento):
+  - "E o Premium, por R$9,90 por mês, libera o resto: festa secreta, o arquivo completo das suas noites, e carona e paquera sem limite."
+- **Legenda**: "PREMIUM — R$9,90/mês"
 
-### CENA 8 — End card (88–95s)
-Tela final limpa: **logo Agita grande** + "Agita." + CTA.
-- **Texto na tela**: "Agita. — Baixe o app em agitaweb.tech/Agita.apk ou abra agitaweb.tech/app"
-- **Áudio**: música resolve no acorde final + SFX de "pop" no logo.
+### CENA 8 — End card (78–82s)
+Logo Agita grande + CTA.
+- **Narração**: "Agita. Os rolês rolando perto de você."
+- **Texto na tela**: "agitaweb.tech/app — ou baixe o app: agitaweb.tech/Agita.apk"
+- **Música**: drop final.
 
-## 5. DIREÇÃO DE EDIÇÃO (pro editor/IA)
+## 5. DIREÇÃO DE EDIÇÃO
 
-- **Ritmo**: cortes no beat (~128–140 BPM). Cada troca de cena = um drop ou um impacto. Nada de transição lenta tipo fade de PowerPoint.
-- **Movimento**: zooms lentos (Ken Burns digital) no mapa e no chat; scrolls suaves e rápidos; nunca tela parada por mais de 2s.
-- **Legendas**: sempre que um recurso novo aparece, legenda grande entra no ritmo — "CARONA", "LIVE", "ROLÊ SECRETO", "ARQUIVO".
-- **SFX**: whoosh nas trocas de aba, pop nos chips, notificação "ding" quando push/menção aparece, crowd-cheer sutil no encerramento.
-- **Grading**: escuro, contraste alto, roxo/rosa neon — como se fosse filmado dentro da festa.
-- **Logo**: watermark pequeno no canto inferior durante todo o app (opacidade ~15%) + grande no cold open e no end card.
-- **Proibições**: nada de cursor do Windows gigante, nada de barra de endereço legível demais (cortar/censurar parcial se necessário), nada de dados pessoais do usuário na tela (e-mail, nome real do Google) — se aparecer, blur.
+- **Música**: house/tech-house em volume BAIXO (~20-30%) durante TODO o vídeo — cama sonora, não protagonista. A narração lidera. Subir um pouco só na montagem do bate-papo (cena 4). Drop/impacto só no end card.
+- **Narração**: voz jovem, descontraída, brasileira — tipo amiga explicando app no stories. Ritmo falado natural, sem locutor de comercial.
+- **Cortes**: no beat, mas sem pressa — o vídeo é explicativo. Cada cena tem tempo de respirar.
+- **Legendas**: função nova = legenda grande entra ("CARONA", "LIVE", "ROLÊ SECRETO", "ARQUIVO"). Nome da função + 1 linha do que faz.
+- **Movimento**: scroll suave nas listas, zoom leve no mapa, cliques com ripple. Nada de tela parada >2s.
+- **SFX**: mínimos — notificação "ding" quando push/menção aparece, pop nos chips. Música baixa + narração = quase sem SFX.
+- **Proibições**: sem dados pessoais (e-mail, nome do Google, cartão) — blur se aparecer. Sem mockup — só o app real. Sem logo redesenhado.
 
 ## 6. HANDOFFS — ONDE O USUÁRIO ASSUME
 
-O vídeo é gravado em estúdio pela IA, mas **2 momentos exigem uma pessoa real**:
+1. **Login (Cena 1→2)**: IA navega até "Entrar com Google" e PARA. Usuário loga com a conta Google e devolve. O vídeo retoma na Home.
+   - *Dica*: conta Google já logada no navegador antes de gravar → login em 2 cliques.
+2. **Pagamento (Cena 7)**: IA abre Premium → clica assinar → cai no Stripe Checkout. Usuário assume, paga (R$9,90 real — pode cancelar depois) e devolve.
+   - *Alternativa*: cortar antes do cartão e voltar com "Premium ativado".
 
-1. **Login (Cena 1 → 2)**: a IA navega até o botão "Entrar com Google" e PARA. O usuário abre a mesma sessão, faz login com a conta Google de teste/real, e devolve o controle. O vídeo retoma na Home logada.
-   - *Dica*: deixar a conta Google já "morna" no navegador antes de gravar — o login fica em 2 cliques.
-2. **Pagamento (Cena 7)**: a IA abre a página Premium e clica em assinar → cai no **Stripe Checkout**. O usuário assume, completa o pagamento (cartão real — cobrança de R$ 9,90; pode cancelar a assinatura depois no portal Stripe ou nos ajustes do app), e devolve.
-   - *Alternativa*: se preferir não cobrar de verdade, gravar o checkout até a tela de cartão e fazer um corte seco pro "Premium ativado" — mas o real é mais convincente.
+## 7. CHECKLIST FINAL
 
-## 7. CHECKLIST FINAL ANTES DE PUBLICAR
-
-- [ ] Logo Agita nítido no cold open e no end card (arquivo oficial, não redesenhado)
-- [ ] Todas as funcionalidades do roteiro apareceram: 2 abas, criar rolê, tipos, secreto, mapa, eventos, bate-papo completo, live, DJ, encerrar, arquivo, premium
-- [ ] Login e pagamento feitos por humano — sem erro de digitação na gravação
-- [ ] Legendas grandes legíveis em tela de celular (teste no próprio celular)
-- [ ] CTA final com URL legível: `agitaweb.tech` + `agitaweb.tech/Agita.apk`
-- [ ] Sem dados pessoais vazando (e-mail, cartão, nome)
-- [ ] Duração ~90s (ou cortes de 30s/15s pra Reels/TikTok a partir do master)
+- [ ] Logo oficial no cold open e end card
+- [ ] Todas as funções apareceram: 2 abas, criar rolê, tipos, secreto, mapa, eventos, bate-papo completo, live, DJ, encerrar, arquivo, premium
+- [ ] Narração fala do APP (o que cada coisa faz) — zero poesia
+- [ ] Música house baixa o tempo todo, narração protagonista
+- [ ] Login e pagamento por humano
+- [ ] Sem dados pessoais na tela
+- [ ] ~80s (cortes de 30s/15s pra Reels a partir do master)
