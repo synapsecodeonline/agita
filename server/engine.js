@@ -79,6 +79,18 @@ export async function refreshMediator(partyId, io) {
 export async function tick(io) {
   const weight = nightWeight();
   const transitions = [];
+
+  // dados demo (ids 'fake-%', seed de prints/marketing) ficam pinados:
+  // check-ins renovados e status forçado a LIVE a cada tick — nunca
+  // esfriam, encerram ou viram arquivo
+  await db.prepare(`
+    UPDATE checkins SET last_seen = datetime('now')
+    WHERE party_id IN (SELECT id FROM parties WHERE id LIKE 'fake-%')
+  `).run();
+  await db.prepare(`
+    UPDATE parties SET status='LIVE' WHERE id LIKE 'fake-%' AND status != 'LIVE'
+  `).run();
+
   const parties = await q.activeParties.all();
 
   for (const p of parties) {
@@ -144,9 +156,11 @@ export async function tick(io) {
 
   // bate-papo de EVENTO só existe no dia do evento — virou 0h (Brasília,
   // UTC-3 fixo), encerra. created_at é UTC → '-3 hours' compara a data local.
+  // parties fake-% ficam isentas (demo pinada).
   const staleEvents = await db.prepare(`
     SELECT id, name, is_private, status FROM parties
     WHERE event_id IS NOT NULL AND status NOT IN ('ENDED','ARCHIVED')
+      AND id NOT LIKE 'fake-%'
       AND date(created_at, '-3 hours') < date('now', '-3 hours')
   `).all();
   for (const p of staleEvents) {

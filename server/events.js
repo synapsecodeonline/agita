@@ -750,9 +750,10 @@ export async function collectEvents() {
   }
   if (uniq.length) {
     const ph = uniq.map(() => '?').join(',');
-    await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph})`).run(...uniq.map(e => e.id));
+    // linhas 'fake' (dados demo semeados p/ prints/marketing) nunca saem
+    await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph}) AND COALESCE(source,'') != 'fake'`).run(...uniq.map(e => e.id));
   } else {
-    await db.prepare('DELETE FROM scheduled_events').run();
+    await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(source,'') != 'fake'`).run();
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)
