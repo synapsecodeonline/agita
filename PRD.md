@@ -2,10 +2,10 @@
 
 > App de rede social para descobrir **eventos e festas ao vivo** — shows, teatro, festas eletrônicas e rolês espontâneos, incluindo festas privadas — sem precisar de ninguém avisar que está rolando. Detecção automática por sinais dos próprios usuários, chat persistente por festa, eventos agendados no mapa, modo anônimo + login.
 >
-> **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, VPS Hostinger + Turso).
+> **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, VPS Hostinger + SQLite local no volume Docker — Turso suportado mas desligado).
 > Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
 > Node/Express/SQLite/Socket.IO — detalhes e estado atual em `README.md`.
-> **Última atualização**: 04/12/2026
+> **Última atualização**: 11/12/2026
 
 ---
 
@@ -121,8 +121,8 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ### MVP (v1) — ✅ IMPLEMENTADO
 
-- [x] Onboarding: login (Google/Apple) **ou** modo anônimo (device ID, sem conta)
-- [x] Modo anônimo: chat/reação/paquera/dado liberados; foto/voz/enquete/ponto bloqueados (servidor + UI)
+- [x] Onboarding: **login obrigatório** (Google/Apple) — modo anônimo **descontinuado na entrada** (IntroGate bloqueia até autenticar); o backend ainda entende `is_anon`/`claimAnonFor` pra migração de sessões antigas
+- [x] Permissões no APK: os 2 diálogos (**localização → notificação**) são pedidos na IntroGate, antes do login; registro do token FCM só depois, autenticado
 - [x] Check-in por geolocalização automático por GPS (auto-join só a ≤400m do centro, escolhendo o rolê mais próximo — ponto diferente cria festa nova; heartbeat 60s sempre emitido, server preserva última posição se GPS falha; kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
 - [x] **Tipos de rolê**: festa tem tipo **espontâneo** (Rolêzinho, After/Madrugada, Open Air, Rave/Festival, Estúdio/Sessão — só o que rola sem planejamento ou de última hora; ocasiões planejadas entram como evento agendado) com label/ícone/descrição/prompts via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
 - [x] **Eventos agendados de shows/festas** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF); cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`), mas **só categorias de entretenimento entram no mapa** (`MAP_CATEGORIES`: só eletrônica e shows (farra com bebida) — teatro/infantil/comédia/esportes/religioso/outros são classificados e descartados) e `RELIGIOUS_VETO` remove qualquer evento com termo religioso mesmo se classificar como show (nada de gospel/culto/igreja). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve os eventos do mapa e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
@@ -208,7 +208,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 
 ## 5. Modelo de permissão (importante pra aprovação nas stores)
 
-- **Localização**: pedir contextual — "permitir pra descobrir festas perto de você" DEPOIS do primeiro uso, não no onboarding. Usar `ACCESS_COARSE_LOCATION` + geofencing (background location só se justificar bem na review — Google Play é rigoroso com background location)
+- **Localização**: ~~pedir contextual depois do primeiro uso~~ → **implementado**: os 2 diálogos de permissão (localização + notificação) aparecem na IntroGate antes do login, em sequência; `ACCESS_COARSE_LOCATION` + geofencing (background location só se justificar bem na review — Google Play é rigoroso com background location)
 - **Microfone**: só quando festa detectada, com explicação clara ("identificar músicas tocando")
 - **Notificações**: categorias separadas — "festas perto de mim" vs "mensagens no chat"
 
@@ -304,6 +304,39 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   (modo "longe"), como rolê de evento — o link é a autorização
   (`party_access`)
 
+### 10–11/12/2026 — UX da Home, ciclo de vida dos bate-papos e login Android
+
+- **Home em 2 abas**: "🎉 Seu rolê" (criar rolê + mapa compacto dos
+  próprios + "Bate-Papo do seu rolê") × "🧭 Encontrar rolês" (mapa de
+  eventos + "Bate-Papo dos eventos que estão rolando"). Bate-papo de
+  evento (`event_id`) aparece **só** na aba Encontrar. Marcadores do mapa
+  só renderizam após o voo de zoom (`FitAll` → `moveend`)
+- **Bate-papo de evento expira no dia**: o engine encerra todo
+  `event_id` na virada do dia (0h, BRT) — vive só "no seu dia"
+- **Encerrar rolê expulsa todo mundo**: `POST /end` já emitia
+  `party:state`; `party:update` com `ENDED`/`ARCHIVED` agora navega pra
+  home em todos os participantes. Engine passou a emitir `party:update`
+  nas transições (antes só `party:state` — auto-end não expulsava ninguém)
+- **Fix engine — fim prematuro**: `minsSinceSignal` media `MAX(last_seen)`
+  só na janela de 45min → NULL → `Infinity` → COOLING→ENDED ~1min depois
+  de esfriar. Agora `lastSignal` mede sem janela; ENDED respeita os 120min
+- **Link morto/encerrado → home + aviso**: 404 ou status
+  `ENDED`/`ARCHIVED` no load redireciona pra `/` com toast "já foi
+  encerrado" (`sessionStorage agita_party_gone`). Arquivo abre recap via
+  `?resumo=1` (exceção proposital)
+- **Login Google no Android**: `agita://` é bloqueado pelo Chrome sem
+  gesto — callback guarda token em `pendingLogins` por `device_id`
+  (uso único, TTL 10min) e o app faz polling em `/api/auth/pending`;
+  `/auth-app-done` vigia com `?peek=1` e avisa quando o app consome
+- **Permissões antes do login**: IntroGate dispara localização → notificação
+  em sequência; `requestNotifPermissionOnly()` pede o diálogo sem
+  registrar FCM (endpoint exige auth — token registra no Home)
+- **Site institucional enxuto**: removido mock de celular redundante,
+  textos de Recursos/Eventos/Como-funciona encurtados
+- **Admin reset**: `scope` aceita `"logins"` (sessões + anônimos);
+  wipe total (usuários registrados inclusive) é manual no banco +
+  bump de `state_v` — apps recarregam a home sozinhos
+
 ## 9.3 Migração pra nuvem (07–08/12/2026)
 
 - [x] **Saiu do PC local**: Docker+ngrok desligados; produção 100% cloud
@@ -312,9 +345,11 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   migrou do Render em 09/12/2026 junto com Ofertaço Radar, Aquelainternet e Chatwoot
 - [x] **Turso free** (`agita` @ `aws-sa-east-1`): `@libsql/client` async
   substituiu `better-sqlite3` (~230 call sites + `express-async-errors`);
-  `db.js` aceita `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` ou `file:` local
+  `db.js` aceita `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` ou `file:` local —
+  **em produção hoje roda `file:` no volume Docker** (Turso desligado,
+  envs vazias no container)
 - [x] **Reset de dados de teste**: `POST /api/admin/reset` com header
-  `x-wipe-token` (=env `WIPE_TOKEN`), body `{"scope":"all"|"chats"|"payments"}`
+  `x-wipe-token` (=env `WIPE_TOKEN`), body `{"scope":"all"|"chats"|"payments"|"logins"}`
 - [x] **Motor de detecção**: promoção CANDIDATE→LIVE exige `MIN_AGE_MIN`
   (20min default, env configurável) — antes bastava 1 check-in e o rolê
   virava AO VIVO no primeiro tick
