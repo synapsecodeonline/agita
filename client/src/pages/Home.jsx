@@ -98,18 +98,19 @@ function startsIn(ts) {
 // ETA do evento até o usuário — TomTom via /api/route (trânsito real).
 // Atualiza a cada 5min enquanto o popup está aberto; some se falhar.
 function EventEta({ from, to }) {
-  const [eta, setEta] = useState(null);
+  const [eta, setEta] = useState(undefined); // undefined=carregando · null=sem ETA · obj=pronto
   const f0 = from?.[0], f1 = from?.[1], t0 = to?.[0], t1 = to?.[1];
   useEffect(() => {
-    if (f0 == null || t0 == null) return;
+    if (f0 == null || t0 == null) { setEta(null); return; }
     let alive = true;
     const load = () => api(`/api/route?from=${f0},${f1}&to=${t0},${t1}`)
       .then(r => { if (alive) setEta(r.ok && r.data?.minutes ? r.data : null); })
-      .catch(() => {});
+      .catch(() => { if (alive) setEta(null); });
     load();
     const iv = setInterval(load, 5 * 60e3);
     return () => { alive = false; clearInterval(iv); };
   }, [f0, f1, t0, t1]);
+  if (eta === undefined) return <><br />🚗 calculando…</>;
   if (!eta) return null;
   return <><br />🚗 ~{eta.minutes} min{eta.km ? ` · ${eta.km} km` : ''}</>;
 }

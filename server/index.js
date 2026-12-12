@@ -1204,6 +1204,7 @@ const ROUTE_TTL = 10 * 60e3;
 app.get('/api/route', auth, async (req, res) => {
   const key = process.env.TOMTOM_API_KEY;
   if (!key) return res.json({});
+  console.log(`🛣️ route ${req.query.from} -> ${req.query.to}`);
   const f = String(req.query.from || '').split(',').map(Number);
   const t = String(req.query.to || '').split(',').map(Number);
   const ok = a => a.length === 2 && a.every(n => isFinite(n) && Math.abs(n) <= 180);
