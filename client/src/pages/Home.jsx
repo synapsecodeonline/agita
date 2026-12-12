@@ -716,7 +716,9 @@ export default function Home() {
     });
   }
 
-  // chegando perto de uma festa (dentro de radius+200m) → notifica 1x a cada 6h por festa
+  // chegando perto de uma festa (dentro de radius+200m) → notifica 1x a
+  // cada 6h por festa. SÓ se tem gente no bate-papo (people>0 ou LIVE) e
+  // não é um rolê seu (you_in) — passar perto de rolê vazio não avisa.
   function checkNearParty(list) {
     if (!pos) return;
     const pings = JSON.parse(storeGet('agita_party_ping') || '{}');
@@ -724,14 +726,17 @@ export default function Home() {
     let dirty = false;
     list.forEach(p => {
       const d = haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000;
-      if (d <= (p.radius_m || 300) + 200 && now - (pings[p.id] || 0) > 6 * 3600e3) {
-        pings[p.id] = now; dirty = true;
-        const dist = d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`;
-        const title = '🎧 Rolê perto de você!';
-        const body = `${p.name} — a ${dist}. Vem sentir o grave.`;
-        if (isNative) nativeNotify(title, body);
-        else setToast(`${title} — ${p.name} a ${dist}`);
-      }
+      if (d > (p.radius_m || 300) + 200) return;
+      if (p.you_in) return;
+      const chatting = (p.people || 0) > 0 || p.status === 'LIVE';
+      if (!chatting) return;
+      if (now - (pings[p.id] || 0) <= 6 * 3600e3) return;
+      pings[p.id] = now; dirty = true;
+      const dist = d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`;
+      const title = '🎧 Rolê perto de você!';
+      const body = `${p.name} — a ${dist}. Tem gente no bate-papo.`;
+      if (isNative) nativeNotify(title, body);
+      else setToast(`${title} — ${p.name} a ${dist}`);
     });
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
