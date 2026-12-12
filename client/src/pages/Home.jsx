@@ -811,7 +811,7 @@ export default function Home() {
       <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos hoje'}</h2>
       <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
-          dragging={true} scrollWheelZoom={false} touchZoom={true} doubleClickZoom={false} boxZoom={false}
+          dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
           zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
