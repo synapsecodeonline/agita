@@ -619,7 +619,6 @@ export default function Home() {
   // aba "Seu rolê": meus bate-papos (criei ou fiz check-in — perto ou longe)
   // aba "Encontrar rolês": mapa de eventos + só bate-papos de eventos
   const isMine = p => p.created_by === user?.id || !!p.you_in;
-  const createdByMe = p => p.created_by === user?.id;
   // bate-papo de evento mora SÓ na aba Encontrar — na aba Seu rolê ficam
   // apenas os rolês que a pessoa criou ou entrou (check-in de verdade)
   const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
@@ -629,7 +628,11 @@ export default function Home() {
   const eventParties = sortedParties.filter(p => p.event_id);
   // memo: arrays novos a cada render re-disparariam o FitAll (re-enquadraria
   // o mapa sem motivo)
-  const mapParties = useMemo(() => parties.filter(p => !p.event_id && (tab === 'mine' ? isMine(p) : !createdByMe(p))),
+  // mapa da aba Encontrar = só eventos (mapEvents); bate-papo de evento
+  // abre pelo card na lista / popup do evento — nada de rolê orgânico aqui
+  const mapParties = useMemo(() => tab === 'mine'
+    ? parties.filter(p => !p.event_id && isMine(p))
+    : [],
     [parties, tab, user?.id]);
   const mapEvents = useMemo(() => tab === 'explore' ? visibleEvents : [], [tab, visibleEvents]);
   const partyRow = (p, mine) => {
