@@ -1204,8 +1204,12 @@ app.get('/api/events', auth, async (req, res) => {
     // rotas do fim do Promise.all voltavam vazias (popup sem ETA)
     for (let i = 0; i < visible.length; i += 3) {
       await Promise.all(visible.slice(i, i + 3).map(async e => {
-        const eta = await tomtomEta(userPos, [e.lat, e.lng]);
-        if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; }
+        let eta = await tomtomEta(userPos, [e.lat, e.lng]);
+        // venue dentro de parque/quadra pode não ter rota de carro —
+        // tenta a pé antes de desistir (popup mostra 🚶 nesse caso)
+        let walk = false;
+        if (!eta) { eta = await tomtomEta(userPos, [e.lat, e.lng], 'pedestrian'); walk = !!eta; }
+        if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; if (walk) e.eta_walk = 1; }
       }));
     }
   }
