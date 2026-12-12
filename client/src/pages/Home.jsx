@@ -238,7 +238,10 @@ export default function Home() {
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
     .filter(k => evCatCounts[k]);
-  const visibleEvents = useMemo(() => events.filter(e => evCat === 'all' || (e.category || 'outros') === evCat), [events, evCat]);
+  // categoria salva no localStorage pode ter morrido (ex.: 'eletronica'
+  // virou 'festa') — sem eventos dela hoje, volta pro "Todas"
+  const evCatActive = (evCat === 'all' || evCatCounts[evCat]) ? evCat : 'all';
+  const visibleEvents = useMemo(() => events.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive), [events, evCatActive]);
 
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
@@ -893,7 +896,7 @@ export default function Home() {
         )}
         {framed && tab === 'explore' && events.length > 0 && (
           <div className="evcat-bar" style={overlayStyle}>
-            <button className={`evcat-chip${evCat === 'all' ? ' sel' : ''}`}
+            <button className={`evcat-chip${evCatActive === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
               onClick={() => pickEvCat('all')}>
               Todos <b>{events.length}</b>
@@ -901,7 +904,7 @@ export default function Home() {
             {evCatKeys.map(k => {
               const ci = evCatInfo(k);
               return (
-                <button key={k} className={`evcat-chip${evCat === k ? ' sel' : ''}`}
+                <button key={k} className={`evcat-chip${evCatActive === k ? ' sel' : ''}`}
                   style={{ '--chip-c': ci.color }}
                   onClick={() => pickEvCat(k)}
                   title={ci.desc || ci.label}>

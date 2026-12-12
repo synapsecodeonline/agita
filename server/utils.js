@@ -134,7 +134,7 @@ export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PART
 export const EVENT_CATEGORIES = {
   eletronica: { label: 'Eletrônica', icon: '🎧', color: '#f59e0b', desc: 'Techno, house, rave, funk, bass' },
   shows:      { label: 'Shows', icon: '🎤', color: '#f59e0b', desc: 'Banda, sertanejo, MPB, rock, turnê' },
-  festa:      { label: 'Festas', icon: '🎉', color: '#f59e0b', desc: 'Balada, festa, confraternização, happy hour' },
+  festa:      { label: 'Festas', icon: '🎉', color: '#f59e0b', desc: 'Balada, música eletrônica, confraternização, happy hour' },
   comedia:    { label: 'Stand-up', icon: '🎤', color: '#f59e0b', desc: 'Comédia, stand-up, improviso' },
   teatro:     { label: 'Teatro', icon: '🎭', color: '#f59e0b', desc: 'Peça, musical, monólogo, ópera' },
   esportes:   { label: 'Esportes', icon: '⚽', color: '#f59e0b', desc: 'Futebol, corrida, ginástica, treino' },
@@ -156,10 +156,14 @@ const EVENT_CATEGORY_RULES = [
   // ambíguos (pop, rap, rock, metal, soul, trap, psy, techno, show) ficam
   // sem sufixo ou com s? — senão "popular", "showroom", "psychology",
   // "trapiche" e "technology" virariam eletrônica/shows.
+  // eletrônica FOI PROMOVIDA a "festa": música eletrônica (techno, house,
+  // rave, funk, bass...) é categoria 'festa' no mapa — não existe mais
+  // chip "Eletrônica" separado. A regra continua na posição dela (antes
+  // de shows/religioso) pra termos de gênero vencerem como antes.
   // 'house' SOLO com contexto musical — "Beer House", "Club House",
   // "Warehouse" são nomes de venue/bar, não gênero (bug real: a
   // Confraternização ACIC-DF no Beer House virava "eletrônica")
-  ['eletronica', catRE('techno|house music[\\p{L}\\p{N}]*|deep house[\\p{L}\\p{N}]*|tech house[\\p{L}\\p{N}]*|house festival[\\p{L}\\p{N}]*|noite de house[\\p{L}\\p{N}]*|house set[\\p{L}\\p{N}]*|house party[\\p{L}\\p{N}]*|festival house[\\p{L}\\p{N}]*|festival de house[\\p{L}\\p{N}]*|psy[-\\s]?trance[\\p{L}\\p{N}]*|psy|rave[\\p{L}\\p{N}]*|open[-\\s]?air[\\p{L}\\p{N}]*|drum\\s*(?:and|n\'?n?)\\s*bass[\\p{L}\\p{N}]*|dnb[\\p{L}\\p{N}]*|dubstep[\\p{L}\\p{N}]*|trance[\\p{L}\\p{N}]*|electro[\\p{L}\\p{N}]*|phonk[\\p{L}\\p{N}]*|baile funk[\\p{L}\\p{N}]*|funk 150[\\p{L}\\p{N}]*|hardstyle[\\p{L}\\p{N}]*|breakbeat[\\p{L}\\p{N}]*|synthwave[\\p{L}\\p{N}]*|future rave[\\p{L}\\p{N}]*|edm[\\p{L}\\p{N}]*|melodic[\\p{L}\\p{N}]*|festival de m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|eletr[oô]nic[ao]s?|bass[\\p{L}\\p{N}]*|trap|grave|hardgroove[\\p{L}\\p{N}]*|bass house[\\p{L}\\p{N}]*|afro ?house[\\p{L}\\p{N}]*|funk carioca[\\p{L}\\p{N}]*|mandelao[\\p{L}\\p{N}]*|tecnobrega[\\p{L}\\p{N}]*|piseiro[\\p{L}\\p{N}]*|arrocha[\\p{L}\\p{N}]*')],
+  ['festa', catRE('techno|house music[\\p{L}\\p{N}]*|deep house[\\p{L}\\p{N}]*|tech house[\\p{L}\\p{N}]*|house festival[\\p{L}\\p{N}]*|noite de house[\\p{L}\\p{N}]*|house set[\\p{L}\\p{N}]*|house party[\\p{L}\\p{N}]*|festival house[\\p{L}\\p{N}]*|festival de house[\\p{L}\\p{N}]*|psy[-\\s]?trance[\\p{L}\\p{N}]*|psy|rave[\\p{L}\\p{N}]*|open[-\\s]?air[\\p{L}\\p{N}]*|drum\\s*(?:and|n\'?n?)\\s*bass[\\p{L}\\p{N}]*|dnb[\\p{L}\\p{N}]*|dubstep[\\p{L}\\p{N}]*|trance[\\p{L}\\p{N}]*|electro[\\p{L}\\p{N}]*|phonk[\\p{L}\\p{N}]*|baile funk[\\p{L}\\p{N}]*|funk 150[\\p{L}\\p{N}]*|hardstyle[\\p{L}\\p{N}]*|breakbeat[\\p{L}\\p{N}]*|synthwave[\\p{L}\\p{N}]*|future rave[\\p{L}\\p{N}]*|edm[\\p{L}\\p{N}]*|melodic[\\p{L}\\p{N}]*|festival de m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|eletr[oô]nic[ao]s?|bass[\\p{L}\\p{N}]*|trap|grave|hardgroove[\\p{L}\\p{N}]*|bass house[\\p{L}\\p{N}]*|afro ?house[\\p{L}\\p{N}]*|funk carioca[\\p{L}\\p{N}]*|mandelao[\\p{L}\\p{N}]*|tecnobrega[\\p{L}\\p{N}]*|piseiro[\\p{L}\\p{N}]*|arrocha[\\p{L}\\p{N}]*')],
   // shows = música ao vivo de verdade. Termos de venue/promo (boteco,
   // bar de, happy hour) NÃO são tipo de evento — moram em 'festa'.
   ['shows', catRE('shows?|turn[eê]s?[\\p{L}\\p{N}]*|concert[\\p{L}\\p{N}]*|live music[\\p{L}\\p{N}]*|bandas?[\\p{L}\\p{N}]*|artistas?[\\p{L}\\p{N}]*|sertanejo[\\p{L}\\p{N}]*|forr[oó][\\p{L}\\p{N}]*|pagode[\\p{L}\\p{N}]*|samba[\\p{L}\\p{N}]*|ax[eé][\\p{L}\\p{N}]*|mpb|rocks?|pops?|souls?|reggae[\\p{L}\\p{N}]*|hip[- ]?hop[\\p{L}\\p{N}]*|rap|cover band[\\p{L}\\p{N}]*|karaok[eê][\\p{L}\\p{N}]*|festival de m[uú]sica[\\p{L}\\p{N}]*|feira de som[\\p{L}\\p{N}]*|mod[aã]o[\\p{L}\\p{N}]*|country|vanera[\\p{L}\\p{N}]*|ranchera[\\p{L}\\p{N}]*|samba-rock[\\p{L}\\p{N}]*|bossa nova[\\p{L}\\p{N}]*|jazz[\\p{L}\\p{N}]*|blues[\\p{L}\\p{N}]*|flamenco[\\p{L}\\p{N}]*|tango[\\p{L}\\p{N}]*|valsa[\\p{L}\\p{N}]*|chorinho[\\p{L}\\p{N}]*|orquestra de choro[\\p{L}\\p{N}]*|big band[\\p{L}\\p{N}]*|metals?|punk[\\p{L}\\p{N}]*|indie[\\p{L}\\p{N}]*|bailes?')],
