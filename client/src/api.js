@@ -235,17 +235,30 @@ export function liveServiceStop() {
 
 // picture-in-picture do Android: assistindo live de outra pessoa, sair do
 // app coloca o vídeo na telinha flutuante em vez de congelar em background
+function _piplog(ev, extra) {
+  try { api('/piplog', { method: 'POST', body: JSON.stringify({ ev, ...extra }) }).catch(() => {}); } catch {}
+}
 export function setLivePip(on) {
   if (!window.Capacitor?.isNativePlatform?.()) return;
+  _piplog('set', { on: !!on });
   import('@capacitor/core').then(({ registerPlugin }) => {
-    try { registerPlugin('AgitaPip').set({ enabled: !!on }).catch(() => {}); } catch {}
-  }).catch(() => {});
+    try {
+      registerPlugin('AgitaPip').set({ enabled: !!on })
+        .then(r => _piplog('set-ok', { enabled: r?.enabled }))
+        .catch(e => _piplog('set-err', { err: String(e?.message || e) }));
+    } catch (e) { _piplog('set-throw', { err: String(e) }); }
+  }).catch(e => _piplog('reg-err', { err: String(e) }));
 }
 export function enterLivePip() {
   if (!window.Capacitor?.isNativePlatform?.()) return;
+  _piplog('enter');
   import('@capacitor/core').then(({ registerPlugin }) => {
-    try { registerPlugin('AgitaPip').enter().catch(() => {}); } catch {}
-  }).catch(() => {});
+    try {
+      registerPlugin('AgitaPip').enter()
+        .then(() => _piplog('enter-ok'))
+        .catch(e => _piplog('enter-err', { err: String(e?.message || e) }));
+    } catch (e) { _piplog('enter-throw', { err: String(e) }); }
+  }).catch(e => _piplog('reg-err', { err: String(e) }));
 }
 
 // geofencing nativo: registra cercas nos rolês com gente no bate-papo —

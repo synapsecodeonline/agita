@@ -2479,6 +2479,14 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
   res.json({ ok: true });
 });
 
+// diagnóstico do PiP: o client loga cada chamada do plugin AgitaPip —
+// permite saber se o JS disparou e se o nativo respondeu, sem adb
+app.post('/api/piplog', async (req, res) => {
+  const b = req.body || {};
+  console.log(`[piplog] ${String(b.ev || '?').slice(0, 30)} ${JSON.stringify(b).slice(0, 200)}`);
+  res.json({ ok: true });
+});
+
 // ---------- confirmação de encontro (segurança) ----------
 function reqUser(u) {
   return u ? { id: u.id, display_name: u.display_name, avatar: u.avatar, is_anon: u.is_anon } : null;
