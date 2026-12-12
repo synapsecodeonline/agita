@@ -2254,8 +2254,18 @@ function sampleLiveFrame(partyId, dataUrl) {
 // chamado quando a live morre de qualquer jeito — costura o timelapse e
 // posta como mensagem de vídeo no chat (na posição cronológica do fim)
 async function finalizeLive(partyId, fallbackUid) {
-  const s = liveSessions.get(partyId);
+  let s = liveSessions.get(partyId);
   liveSessions.delete(partyId);
+  if (!s) {
+    // servidor reiniciou/deployou no meio da live — a sessão de frames
+    // ficou no disco; recupera a mais recente em vez de perder o recap
+    try {
+      const base = path.join(LIVE_DIR, partyId);
+      const sessions = fs.readdirSync(base).filter(d => d.startsWith('s_')).sort();
+      const last = sessions[sessions.length - 1];
+      if (last) s = { dir: path.join(base, last), closed: true };
+    } catch {}
+  }
   if (!s) return; // sem sessão gravada → nada a costurar
   s.closed = true; // frames atrasados do ex-transmissor não abrem sessão nova
   const dir = s.dir;
@@ -2310,6 +2320,25 @@ try {
     try { if (fs.statSync(p).mtimeMs < cutoff) fs.rmSync(p, { recursive: true, force: true }); } catch {}
   }
 } catch {}
+
+// live que morreu abrupta (app do transmissor fechou/travou/reiniciou):
+// os frames param → live_started expira → sem esse sweeper a live só
+// "sumia" da tela e o recap nunca era postado. A cada 60s varre lives
+// paradas há >90s, encerra e manda pro finalizeLive costurar o recap.
+setInterval(async () => {
+  try {
+    const stale = await db.prepare(
+      `SELECT id, live_by FROM parties WHERE live_by IS NOT NULL
+       AND live_started < datetime('now','-90 seconds')`).all();
+    for (const p of stale) {
+      liveFrameRun.delete(p.id);
+      await db.prepare(`UPDATE parties SET live_by=NULL, live_started=NULL, live_frame=NULL WHERE id=?`).run(p.id);
+      finalizeLive(p.id, p.live_by).catch(()=>{});
+      io.to('party:' + p.id).emit('party:live_state', { party_id: p.id, live_by: null });
+      console.log(`[live] sweeper encerrou live parada ${p.id}`);
+    }
+  } catch (e) { console.warn('[live] sweeper falhou:', e.message); }
+}, 60000);
 
 app.post('/api/parties/:id/live/start', auth, async (req, res) => {
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
