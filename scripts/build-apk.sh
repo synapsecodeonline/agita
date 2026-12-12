@@ -29,6 +29,9 @@ sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/" "$GRADLE_FILE"
 # versionName = semver do produto (client/package.json); versionCode segue
 # auto-incrementando — é ele que o Android exige crescente pra update
 VER_NAME=$(node -p "require('$ROOT/client/package.json').version" 2>/dev/null || echo "1.0.0")
+# versionName com o build no fim ("1.0.0 (42)") — APK é sideload, sem loja
+# pra mostrar versão; sem isso todo APK instalado parece "1.0.0" igual
+VER_NAME="$VER_NAME ($NEW_CODE)"
 sed -i "s/versionName \"[^\"]*\"/versionName \"$VER_NAME\"/" "$GRADLE_FILE"
 echo "versionCode -> $NEW_CODE (versionName $VER_NAME)"
 
