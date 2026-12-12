@@ -649,29 +649,17 @@ export default function Home() {
   const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && !p.event_id && partyFar(p));
   const myParties = [...hereParties, ...farParties];
-  // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id)
+  // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id) —
+  // rolê criado no app é "Seu rolê", não aparece aqui
   const eventParties = sortedParties.filter(p => p.event_id);
-  // rolês orgânicos perto de você (inclui os seus — o mapa do Explorar
-  // mostra tudo que existe na região) — /api/parties já mandava, mas a
-  // UI escondia: ninguém via o rolê que o amigo criou.
-  // memo p/ não re-disparar o FitAll do mapa a cada render
-  const nearParties = useMemo(() => {
-    if (!pos) return [];
-    return parties
-      .filter(p => !p.event_id)
-      .map(p => [haversineKm(pos[0], pos[1], p.lat, p.lng), p])
-      .filter(([d]) => d <= 25)
-      .sort((a, b) => a[0] - b[0])
-      .map(([, p]) => p);
-  }, [parties, pos, user?.id]);
   // memo: arrays novos a cada render re-disparariam o FitAll (re-enquadraria
   // o mapa sem motivo)
-  // mapa da aba Encontrar = eventos (mapEvents) + rolês de outras pessoas
-  // por perto (nearParties); mapa da aba Seu rolê = só os seus rolês
+  // mapa da aba Encontrar = só eventos (mapEvents); mapa da aba Seu rolê =
+  // só os seus rolês
   const mapParties = useMemo(() => tab === 'mine'
     ? parties.filter(p => !p.event_id && isMine(p))
-    : nearParties,
-    [parties, tab, user?.id, nearParties]);
+    : [],
+    [parties, tab, user?.id]);
   const mapEvents = useMemo(() => tab === 'explore' ? visibleEvents : [], [tab, visibleEvents]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
@@ -846,7 +834,7 @@ export default function Home() {
       </div>
       )}
 
-      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos e rolês hoje'}</h2>
+      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos hoje'}</h2>
       <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
@@ -1004,13 +992,6 @@ export default function Home() {
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
             <p className="chat-group-hint">Aqui é onde o rolê acontece — encontros, fotos e a conversa da noite.</p>
             {myParties.map(p => partyRow(p, true))}
-          </>
-        )}
-        {tab === 'explore' && nearParties.length > 0 && (
-          <>
-            <h2 className="chat-section">🎧 Rolês rolando por perto</h2>
-            <p className="chat-group-hint">Gente que tá em rolê agora — toque pra entrar no bate-papo.</p>
-            {nearParties.map(p => partyRow(p, isMine(p)))}
           </>
         )}
         {tab === 'explore' && eventParties.length > 0 && (
