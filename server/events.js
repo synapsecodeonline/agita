@@ -259,6 +259,19 @@ const VENUE_COORDS = [
   [/man[eé]\s*(garrincha|guarrincha)|arena brb|est[aá]dio man[eé]/i, -15.7869, -47.9058],
   // Parque da Cidade (ex-"Parque Municipal") — eventos ao ar livre
   [/parque da cidade/i, -15.8267, -47.9207],
+  // venues verificados via web/OSM (eram geocodificados a km de distância)
+  // CC Amazonas = SCS QD 5 Bl B Lt 74, Asa Sul (o geocoder jogava no SCES)
+  [/centro comercial amazonas|cc amazonas/i, -15.795127, -47.893461],
+  // Centro de Convenções Ulysses Guimarães, SBN
+  [/ulysses|centro de conven[cç][oõ]es/i, -15.79763, -47.88276],
+  // Clube de Engenharia de Brasília (CENB), SCES tr.2 conj.35
+  [/clube de engenharia|\bcenb\b/i, -15.819239, -47.834541],
+  // Iate Clube de Brasília, SCEN trech.2
+  [/iate clube/i, -15.7779107, -47.8599606],
+  // Mancha Verde (bar da torcida), Vicente Pires
+  [/mancha verde/i, -15.810313, -48.01376],
+  // Teatro Carmen Salles, SGAN 604 Asa Norte
+  [/carmen salles/i, -15.77472, -47.87413],
 ];
 function venueCoords(text) {
   for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false, trusted: true };
@@ -355,6 +368,23 @@ async function catalogGeo(name, venue, lat, lng) {
   const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
   if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: !!g.fallback };
   return { lat: DF_CENTER.lat, lng: DF_CENTER.lng, trusted: false, fallback: true };
+}
+
+// evento cujo LOCAL declarado é outro estado não entra no mapa do DF.
+// Fonte já filtra por estado, mas venue mal-formada passa — caso real:
+// "My Chemical Romance Cover" em Dourados-MS aparecia pinado no centro
+// de Brasília (a rua homônima existe no DF e o geocoder "resolveu").
+// Goiás fica de fora de propósito: Entorno (Luziânia, Valparaíso,
+// Águas Lindas, Formosa) é DF metro e nearDF já cobre.
+const OTHER_STATE_RE = new RegExp(
+  '(?<![\\p{L}\\p{N}])(?:acre|alagoas|amap[aá]|amazonas|bahia|cear[aá]|esp[ií]rito santo|maranh[aã]o|mato grosso|minas gerais|par[aá]|para[ií]ba|paran[aá]|pernambuco|piau[ií]|rio de janeiro|rio grande do (?:norte|sul)|rond[oô]nia|roraima|santa catarina|s[aã]o paulo|sergipe|tocantins|AC|AL|AP|AM|BA|CE|ES|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)(?![\\p{L}\\p{N}])',
+  'iu');
+// marca de "isso é DF mesmo" — salva falsos positivos tipo
+// "Centro Comercial Amazonas" (nome de venue, não o estado)
+const DF_MARKER_RE = /(brasil[ií]a|distrito federal|\bdf\b|asa (?:sul|norte)|taguatinga|ceil[aâ]ndia|guar[aá]|[aá]guas claras|gama\b|sobradinho|planaltina|brazl[aâ]ndia|santa maria|cruzeiro|lago (?:sul|norte)|sudoeste|noroeste|park ?way|n[uú]cleo bandeirante|riacho fundo|recanto das emas|s[aã]o sebasti[aã]o|itapo[aã]|varj[aã]o|parano[aá]|jardim bot[aâ]nico|vicente pires|luzi[aâ]nia|valpara[ií]so|[aá]guas lindas|setor|quadra|conjunto|comercial (?:sul|norte)|\b(?:sbs|sbn|scs|scn|shcs?|smhs?|sqs|sqn|sqsw|cls|cln|saan|sia|sig|stag|sres|crs|sas)\b)/i;
+function foreignVenue(venue) {
+  const v = venue || '';
+  return OTHER_STATE_RE.test(v) && !DF_MARKER_RE.test(v);
 }
 
 function eventDates(ev) {
@@ -753,7 +783,7 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(mapEventVisible);
+  }).filter(e => !foreignVenue(e.venue)).filter(mapEventVisible);
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando
