@@ -22,6 +22,7 @@ import com.google.android.gms.location.LocationServices;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -81,7 +82,7 @@ public class GeofencePlugin extends Plugin {
         Set<String> newIds = new HashSet<>();
         try {
             for (int i = 0; i < arr.length(); i++) {
-                JSObject o = arr.getJSONObject(i);
+                JSONObject o = arr.getJSONObject(i);
                 String id = o.getString("id");
                 double lat = o.getDouble("lat"), lng = o.getDouble("lng");
                 float radius = (float) o.optDouble("radius", 400);
