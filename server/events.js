@@ -680,12 +680,16 @@ let lastCatalogRun = 0;
 
 // catálogo multi-dia: Ingresse + Bilheteria Digital + Meu Bilhete → event_catalog.
 // Roda ~2x ao dia (11h de intervalo); scheduled_events só mostra hoje.
-async function refreshCatalog() {
+export async function refreshCatalog() {
   const all = [];
   try { all.push(...await collectIngresse()); } catch (e) { console.error('events ingresse:', e.message); }
   try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
   try { all.push(...await collectMeuBilhete()); } catch (e) { console.error('events meubilhete:', e.message); }
+  let skippedForeign = 0;
   for (const e of all) {
+    // mesmo funil do mapa do dia: venue declarando outro estado não
+    // entra no catálogo — correção vale pra TODA gravação, sempre
+    if (foreignVenue(e.venue)) { skippedForeign++; continue; }
     await db.prepare(`
       INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, geo_fallback, trusted, fetched_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
@@ -699,7 +703,7 @@ async function refreshCatalog() {
   // limpa eventos passados do catálogo (mantém os que ainda não começaram
   // ou que estão acontecendo agora)
   await db.prepare(`DELETE FROM event_catalog WHERE start_at IS NOT NULL AND start_at < datetime('now','-2 days')`).run();
-  console.log(`📅 catálogo: ${all.length} eventos multi-dia atualizados`);
+  console.log(`📅 catálogo: ${all.length} eventos multi-dia atualizados${skippedForeign ? ` (${skippedForeign} fora do DF ignorados)` : ''}`);
 }
 
 // eventos do catálogo que acontecem HOJE (America/Sao_Paulo) — entram
