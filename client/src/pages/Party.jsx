@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { api, getToken, getInstallId, requestNativeGeoPermission, liveServiceStart, liveServiceStop, setLivePip } from '../api.js';
+import { api, getToken, getInstallId, requestNativeGeoPermission, liveServiceStart, liveServiceStop, setLivePip, enterLivePip } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
@@ -1473,6 +1473,10 @@ export default function Party() {
   useEffect(() => {
     const onVis = () => {
       if (document.hidden) {
+        // última cartada pro PiP: se autoEnter/onUserLeaveHint falharem,
+        // tenta entrar direto — pode não pegar se a activity já pausou.
+        // pipOn.current já reflete "live && liveOpen" sem closure velha
+        if (pipOn.current) enterLivePip();
         // live de outra pessoa rolando → notificação "tá ao vivo" pra voltar
         const lv = liveRef.current;
         const liveOther = lv && lv.by && !lv.is_me ? lv.by.display_name || 'Alguém' : null;
@@ -1560,7 +1564,9 @@ export default function Party() {
   // rodando em vez de congelar em background
   const pipOn = useRef(false);
   useEffect(() => {
-    const watching = !!(live && liveOpen && !live.is_me);
+    // qualquer live aberta em tela cheia: assistindo mostra o vídeo do
+    // outro, transmitindo mostra o preview da própria câmera
+    const watching = !!(live && liveOpen);
     if (watching === pipOn.current) return;
     pipOn.current = watching;
     setLivePip(watching);

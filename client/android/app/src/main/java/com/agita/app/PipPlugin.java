@@ -40,4 +40,24 @@ public class PipPlugin extends Plugin {
         out.put("enabled", enabled);
         call.resolve(out);
     }
+
+    // última cartada: JS chama ao detectar saída do app — se o autoEnter/
+    // onUserLeaveHint falharem, tenta entrar em PiP direto (pode falhar
+    // se a activity já pausou, por isso é só fallback)
+    @PluginMethod
+    public void enter(PluginCall call) {
+        if (!enabled || Build.VERSION.SDK_INT < 26 || getActivity() == null) {
+            call.resolve(); return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!getActivity().isInPictureInPictureMode()) {
+                    getActivity().enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(16, 9)).build());
+                }
+            } catch (Exception ignored) {}
+            JSObject out = new JSObject();
+            call.resolve(out);
+        });
+    }
 }

@@ -241,6 +241,12 @@ export function setLivePip(on) {
     try { registerPlugin('AgitaPip').set({ enabled: !!on }).catch(() => {}); } catch {}
   }).catch(() => {});
 }
+export function enterLivePip() {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  import('@capacitor/core').then(({ registerPlugin }) => {
+    try { registerPlugin('AgitaPip').enter().catch(() => {}); } catch {}
+  }).catch(() => {});
+}
 
 // geofencing nativo: registra cercas nos rolês com gente no bate-papo —
 // o Android acorda o app quando o usuário entra, mesmo fechado.
