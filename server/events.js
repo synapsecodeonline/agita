@@ -189,7 +189,12 @@ function enqueueGeo(fn) {
   return p;
 }
 
+// retorna TODOS os candidatos inBrazil (Nominatim limit=5, Photon limit=5)
+// — o caller escolhe o mais próximo da âncora regional. Pegar só o 1º
+// resultado aceitava homônimo de outra cidade ("Villa Country" em SP
+// ganhava do real no DF).
 async function geocodeQuery(q) {
+  const out = [];
   // Nominatim primeiro (melhor em endereço BR); Photon/komoot como
   // fallback. Retry 1x em 429/5xx — rate-limit de datacenter é
   // transitório e o evento não pode morrer por isso
@@ -198,7 +203,7 @@ async function geocodeQuery(q) {
     for (let attempt = 0; attempt < 2 && !j; attempt++) {
       try {
         j = JSON.parse(await fetchText(
-          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=br&limit=1&accept-language=pt-BR`,
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=br&limit=5&addressdetails=0&accept-language=pt-BR`,
           6000));
       } catch (e) {
         if (attempt === 0 && /HTTP (429|5\d\d)/.test(e.message)) {
@@ -209,21 +214,24 @@ async function geocodeQuery(q) {
         break;
       }
     }
-    if (j?.[0]) {
-      const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
+    for (const r of j || []) {
+      const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
       // geocoder às vezes resolve o nome num lugar de outro estado —
-      // resultado fora do Brasil é descartado e cai pro próximo fallback
-      if (inBrazil(lat, lng)) return { lat, lng };
+      // resultado fora do Brasil é descartado
+      if (inBrazil(lat, lng)) out.push({ lat, lng, imp: parseFloat(r.importance) || 0 });
     }
+    if (out.length) return out;
   } catch (e) { console.error('events geocode nominatim:', e.message); }
   try {
     const j = JSON.parse(await fetchText(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default&lat=-15.79&lon=-47.88`,
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lang=default&lat=-15.79&lon=-47.88&bbox=-48.35,-16.55,-47.15,-15.35`,
       6000));
-    const c = j?.features?.[0]?.geometry?.coordinates;
-    if (c && inBrazil(c[1], c[0])) return { lat: c[1], lng: c[0] };
+    for (const f of j?.features || []) {
+      const c = f?.geometry?.coordinates;
+      if (c && inBrazil(c[1], c[0])) out.push({ lat: c[1], lng: c[0], imp: 0 });
+    }
   } catch (e) { console.error('events geocode photon:', e.message); }
-  return null;
+  return out;
 }
 
 // venues recorrentes do DF com coordenada verificada no OSM — match por
@@ -290,16 +298,28 @@ async function geocodeAddress(loc, locality) {
   if (firstSeg && firstSeg !== raw) candidates.push(`${firstSeg}, ${locality || 'Brasília'}, Brasil`);
   if (locality && raw) candidates.push(`${raw.split(',').pop().trim()}, ${locality}, Brasil`);
 
-  // âncora: se o endereço cita uma região do DF, o resultado tem que
-  // cair perto dela — geocoder errando de cidade punha o marcador a
-  // centenas de km ("de vez em quando no lugar errado")
-  const anchor = dfAreaFallback(`${raw} ${locality || ''}`);
-  const nearAnchor = (r) => !anchor || haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= 50000;
+  // âncora: região do DF citada no endereço → resultado tem que cair
+  // perto dela (geocoder errando de cidade punha o marcador a centenas
+  // de km). Sem região citada, âncora = centro do DF — fonte é agenda
+  // do DF, resultado a >150km é errado com certeza.
+  const areaHit = dfAreaFallback(`${raw} ${locality || ''}`);
+  const anchor = areaHit || { lat: DF_CENTER.lat, lng: DF_CENTER.lng };
+  // raio: ~60km cobre DF + Entorno mesmo ancorado num bairro; 150km só
+  // pro centróide (aceita Luziânia/Formosa, rejeita outro estado)
+  const anchorKm = areaHit ? 60 : 150;
+  const nearAnchor = (r) => haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= anchorKm * 1000;
 
   let result = null;
   for (const q of candidates) {
-    const r = await enqueueGeo(() => geocodeQuery(q));
-    if (r && nearAnchor(r)) { result = { ...r, fallback: false }; break; }
+    const rs = await enqueueGeo(() => geocodeQuery(q));
+    const ok = (rs || []).filter(nearAnchor);
+    if (!ok.length) continue;
+    // entre os candidatos válidos, o mais perto da âncora vence —
+    // homônimo na cidade certa ganha do primeiro da lista
+    ok.sort((a, b) => haversineM(a.lat, a.lng, anchor.lat, anchor.lng)
+                   - haversineM(b.lat, b.lng, anchor.lat, anchor.lng));
+    result = { lat: ok[0].lat, lng: ok[0].lng, fallback: false };
+    break;
   }
   // geocoders fora do ar/rate-limit → centroide da região do DF.
   // Melhor um marcador ~2km do venue que evento nenhum no mapa —
@@ -316,7 +336,22 @@ async function geocodeAddress(loc, locality) {
 // nome+local; sem resultado → centróide do DF marcado como fallback
 // (melhor um ponto aproximado que um lugar errado).
 async function catalogGeo(name, venue, lat, lng) {
-  if (nearDF(lat, lng)) return { lat, lng, trusted: true, fallback: false };
+  // venue curado (VENUE_COORDS) vence qualquer pin de fonte — coordenada
+  // verificada no OSM nunca é errada; pin de ticketeira pode ser o
+  // default da sede quando o local é "A definir"
+  const v = venueCoords(`${name || ''} ${venue || ''}`);
+  if (v) return { lat: v.lat, lng: v.lng, trusted: true, fallback: false };
+  if (nearDF(lat, lng)) {
+    // pin dentro do DF mas contradiz a região citada no texto ("Asa Sul"
+    // com marcador a 25km+ — ticketeira mandou pin da sede/loja errada):
+    // tenta geocodificar; sem resultado confiável, mantém o pin da fonte
+    const anchor = dfAreaFallback(`${name || ''} ${venue || ''}`);
+    if (anchor && haversineM(lat, lng, anchor.lat, anchor.lng) > 25000) {
+      const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
+      if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
+    }
+    return { lat, lng, trusted: true, fallback: false };
+  }
   const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
   if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: !!g.fallback };
   return { lat: DF_CENTER.lat, lng: DF_CENTER.lng, trusted: false, fallback: true };
