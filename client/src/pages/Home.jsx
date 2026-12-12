@@ -882,9 +882,9 @@ export default function Home() {
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
+                  {ev.eta_min ? <><br />🚗 ~{ev.eta_min} min{ev.eta_km ? ` · ${ev.eta_km} km` : ''}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
                   {ev.description ? <><br /><small>{clipDesc(ev.description)}</small></> : null}
-                  {ev.eta_min ? <><br />🚗 ~{ev.eta_min} min{ev.eta_km ? ` · ${ev.eta_km} km` : ''}</> : null}
                   <br />
                   <button className="btn-primary"
                     onClick={() => openEvent(ev)}>
