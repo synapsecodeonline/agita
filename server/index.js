@@ -1251,7 +1251,9 @@ app.get('/api/traffic/:z/:x/:y.png', async (req, res) => {
     return res.send(hit.buf);
   }
   try {
-    const url = `https://api.tomtom.com/traffic/map/4/tile/flow/relative0/${z}/${x}/${y}.png?key=${key}&tileSize=256`;
+    // absolute = TODAS as ruas coloridas por velocidade — relative só
+    // pinta congestionamento e de madrugada o mapa ficava "sem trânsito"
+    const url = `https://api.tomtom.com/traffic/map/4/tile/flow/absolute/${z}/${x}/${y}.png?key=${key}&tileSize=256`;
     const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return res.status(502).end();
     const buf = Buffer.from(await r.arrayBuffer());

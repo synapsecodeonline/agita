@@ -197,6 +197,26 @@ function enqueueGeo(fn) {
 // ganhava do real no DF).
 async function geocodeQuery(q) {
   const out = [];
+  // TomTom Search primeiro — geocoding BR mais preciso que OSM e a
+  // mesma key do ETA/trânsito. radius=150km ancorado no DF reproduz a
+  // regra do anchorKm (aceita Entorno, rejeita outro estado). Sem
+  // resultado → cai no Nominatim/Photon abaixo como antes.
+  const ttKey = process.env.TOMTOM_API_KEY;
+  if (ttKey) {
+    try {
+      const j = JSON.parse(await fetchText(
+        `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json` +
+        `?key=${ttKey}&lat=-15.79&lon=-47.88&radius=150000&countrySet=BR&language=pt-BR&limit=5`,
+        6000));
+      for (const r of j?.results || []) {
+        const lat = parseFloat(r?.position?.lat), lng = parseFloat(r?.position?.lon);
+        if (isFinite(lat) && isFinite(lng) && inBrazil(lat, lng)) {
+          out.push({ lat, lng, imp: parseFloat(r.score) || 0 });
+        }
+      }
+      if (out.length) return out;
+    } catch (e) { console.error('events geocode tomtom:', e.message); }
+  }
   // Nominatim primeiro (melhor em endereço BR); Photon/komoot como
   // fallback. Retry 1x em 429/5xx — rate-limit de datacenter é
   // transitório e o evento não pode morrer por isso
