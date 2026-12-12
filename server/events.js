@@ -272,6 +272,9 @@ const VENUE_COORDS = [
   [/mancha verde/i, -15.810313, -48.01376],
   // Teatro Carmen Salles, SGAN 604 Asa Norte
   [/carmen salles/i, -15.77472, -47.87413],
+  // Modesto = casa de show dentro do complexo do Mané Garrincha
+  // (after oficial do Vintage Culture rola lá)
+  [/\bmodesto\b/i, -15.7869, -47.9058],
 ];
 function venueCoords(text) {
   for (const [re, lat, lng] of VENUE_COORDS) if (re.test(text)) return { lat, lng, fallback: false, trusted: true };
