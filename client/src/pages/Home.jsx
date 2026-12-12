@@ -95,6 +95,15 @@ function startsIn(ts) {
   return null; // multi-dia: a data absoluta já aparece na linha de cima
 }
 
+// descrição de evento: colapsa whitespace (fontes mandam texto com
+// quebras/markdown) e corta no limite de PALAVRA — slice(0,160) cortava
+// "INFORMAÇÕES:" no meio e poluía o popup
+function clipDesc(d, max = 180) {
+  const t = (d || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  return t.slice(0, max).replace(/\s+\S*$/, '') + '…';
+}
+
 // ETA do evento até o usuário — TomTom via /api/route (trânsito real).
 // Atualiza a cada 5min enquanto o popup está aberto; some se falhar.
 function EventEta({ from, to }) {
@@ -890,7 +899,7 @@ export default function Home() {
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
-                  {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
+                  {ev.description ? <><br /><small>{clipDesc(ev.description)}</small></> : null}
                   <EventEta from={pos} to={[ev.lat, ev.lng]} />
                   <br />
                   <button className="btn-primary"

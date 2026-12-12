@@ -229,6 +229,11 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .leaflet-popup-content {
   margin: 12px 14px; font-size: .85rem; line-height: 1.5;
 }
+/* popup de evento tem descrição longa — sem teto ele crescia além da
+   tela e cortava o fim (ETA/botão). 65vh + scroll só quando precisa */
+.leaflet-popup.ev-popup .leaflet-popup-content {
+  max-height: 65vh; overflow-y: auto;
+}
 .leaflet-control-attribution { font-size: 9px !important; }
 
 .party-list { padding: 0 16px; }
