@@ -37,7 +37,7 @@ function nearDF(lat, lng, maxKm = 150) {
 // comédia/stand-up, esportes, religioso, político/jurídico/educação/
 // governo e "outros" — é classificado mas não aparece. O filtro é aqui
 // no servidor: vale pra todo cliente.
-const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'festa']);
+const MAP_CATEGORIES = new Set(['eletronica', 'shows', 'festa', 'bares']);
 // veto religioso: gospel/culto/igreja NUNCA aparece no mapa, mesmo que o
 // evento também tenha cara de show ("show gospel", "missaShow")
 const RELIGIOUS_VETO = new RegExp(
@@ -58,6 +58,8 @@ const NON_PARTY_VETO = new RegExp(
   'formatura|apresenta[cç][aã]o\\s+(?:dos?\\s+)?alunos|espet[aá]culo\\s+(?:de|dos)\\s+alunos|alunos\\s+da\\s+escola|escola\\s+(?:municipal|estadual|particular|privada|p[uú]blica|bil[ií]ngue)|ensino\\s+(?:fundamental|m[eé]dio|infantil)|creche|' +
   // governo / oficial
   'prefeitura|prefeit\\w*|governo\\w*|c[aâ]mara\\w*|assembleia legislativa|ministerio|secretaria\\w*|vereador\\w*|deputad\\w*|senador\\w*|inaugura\\w*|posse\\b|' +
+  // lixo de fonte (Bilheteria manda "Ambiente de Testes")
+  'ambiente de testes|' +
   // feira / exposição / formal
   'mostra\\b|feira\\b|expo\\w*|exposi\\w*|cerim[oó]nia|conclave)(?![\\p{L}\\p{N}])',
   'iu');

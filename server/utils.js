@@ -140,6 +140,7 @@ export const EVENT_CATEGORIES = {
   esportes:   { label: 'Esportes', icon: '⚽', color: '#f59e0b', desc: 'Futebol, corrida, ginástica, treino' },
   infantil:   { label: 'Infantil', icon: '🧸', color: '#f59e0b', desc: 'Teatro infantil, circo, festa kids' },
   religioso:  { label: 'Religioso', icon: '⛪', color: '#f59e0b', desc: 'Culto, missa, louvor, gospel' },
+  bares:      { label: 'Bares', icon: '🍻', color: '#f59e0b', desc: 'Boteco, bar, pub, chope, transmissão de jogo' },
   outros:     { label: 'Outros', icon: '🎪', color: '#f59e0b', desc: 'Feiras, workshops, eventos diversos' },
 };
 
@@ -171,21 +172,29 @@ const EVENT_CATEGORY_RULES = [
   ['festa', ELECTRONIC_RE],
   // shows = música ao vivo de verdade. Termos de venue/promo (boteco,
   // bar de, happy hour) NÃO são tipo de evento — moram em 'festa'.
-  ['shows', catRE('shows?|turn[eê]s?[\\p{L}\\p{N}]*|concert[\\p{L}\\p{N}]*|live music[\\p{L}\\p{N}]*|bandas?[\\p{L}\\p{N}]*|artistas?[\\p{L}\\p{N}]*|sertanejo[\\p{L}\\p{N}]*|forr[oó][\\p{L}\\p{N}]*|pagode[\\p{L}\\p{N}]*|samba[\\p{L}\\p{N}]*|ax[eé][\\p{L}\\p{N}]*|mpb|rocks?|pops?|souls?|reggae[\\p{L}\\p{N}]*|hip[- ]?hop[\\p{L}\\p{N}]*|rap|cover band[\\p{L}\\p{N}]*|karaok[eê][\\p{L}\\p{N}]*|festival de m[uú]sica[\\p{L}\\p{N}]*|feira de som[\\p{L}\\p{N}]*|mod[aã]o[\\p{L}\\p{N}]*|country|vanera[\\p{L}\\p{N}]*|ranchera[\\p{L}\\p{N}]*|samba-rock[\\p{L}\\p{N}]*|bossa nova[\\p{L}\\p{N}]*|jazz[\\p{L}\\p{N}]*|blues[\\p{L}\\p{N}]*|flamenco[\\p{L}\\p{N}]*|tango[\\p{L}\\p{N}]*|valsa[\\p{L}\\p{N}]*|chorinho[\\p{L}\\p{N}]*|orquestra de choro[\\p{L}\\p{N}]*|big band[\\p{L}\\p{N}]*|metals?|punk[\\p{L}\\p{N}]*|indie[\\p{L}\\p{N}]*|bailes?')],
+  ['shows', catRE('shows?|turn[eê]s?[\\p{L}\\p{N}]*|concert[\\p{L}\\p{N}]*|live music[\\p{L}\\p{N}]*|bandas?[\\p{L}\\p{N}]*|artistas?[\\p{L}\\p{N}]*|sertanejo[\\p{L}\\p{N}]*|forr[oó][\\p{L}\\p{N}]*|pagode[\\p{L}\\p{N}]*|samba[\\p{L}\\p{N}]*|ax[eé][\\p{L}\\p{N}]*|mpb|rocks?|pops?|souls?|reggae[\\p{L}\\p{N}]*|hip[- ]?hop[\\p{L}\\p{N}]*|rap|cover band[\\p{L}\\p{N}]*|karaok[eê][\\p{L}\\p{N}]*|festival de m[uú]sica[\\p{L}\\p{N}]*|feira de som[\\p{L}\\p{N}]*|mod[aã]o[\\p{L}\\p{N}]*|country|vanera[\\p{L}\\p{N}]*|ranchera[\\p{L}\\p{N}]*|samba-rock[\\p{L}\\p{N}]*|bossa nova[\\p{L}\\p{N}]*|jazz[\\p{L}\\p{N}]*|blues[\\p{L}\\p{N}]*|flamenco[\\p{L}\\p{N}]*|tango[\\p{L}\\p{N}]*|valsa[\\p{L}\\p{N}]*|chorinho[\\p{L}\\p{N}]*|orquestra de choro[\\p{L}\\p{N}]*|big band[\\p{L}\\p{N}]*|metals?|punk[\\p{L}\\p{N}]*|indie[\\p{L}\\p{N}]*|bailes?|choro|centro de conven[cç][oõ]es|ulisses')],
   ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel|par[oó]quia|igreja|templo|liturgia|eucaristia|missa do galo|pastoral|di[aá]cono|bispo|cardeal|vaticano|romaria|peregrina[cç][aã]o|retiro espiritual|encontro de jovens|culto jovem|desperta|show gospel|espet[aá]culo gospel')],
   // festa = evento de confraternização/pista sem artista nomeado —
   // última antes do 'outros' pra não roubar show/eletrônica já casados.
   // SÓ tipo de evento aqui — venue (boteco, clube, bar) NÃO entra,
   // senão "Clube do Choro" virava festa.
   ['festa', catRE('festa[\\p{L}\\p{N}]*|balada[\\p{L}\\p{N}]*|boate[\\p{L}\\p{N}]*|danceteria[\\p{L}\\p{N}]*|sextou[\\p{L}\\p{N}]*|confraterniza[\\p{L}\\p{N}]*|happy ?hours?[\\p{L}\\p{N}]*|arrasta|seresta[\\p{L}\\p{N}]*|reveillon[\\p{L}\\p{N}]*|trio el[eé]trico[\\p{L}\\p{N}]*|arrai[aá][\\p{L}\\p{N}]*|quadrilha[\\p{L}\\p{N}]*|s[aã]o jo[aã]o[\\p{L}\\p{N}]*|vaquejada[\\p{L}\\p{N}]*|rodeio[\\p{L}\\p{N}]*|carnaval[\\p{L}\\p{N}]*|bloco de|bloco afro|after party|after\\s*(?:oficial|p[óo]s[- ]?(?:show|festa|evento)|do show|da festa)|afterparty|quermesse[\\p{L}\\p{N}]*|junina[\\p{L}\\p{N}]*|pr[eé][- ]carnaval[\\p{L}\\p{N}]*|samba de enredo[\\p{L}\\p{N}]*|desfile de bloco[\\p{L}\\p{N}]*|botecagem[\\p{L}\\p{N}]*|churrasco[\\p{L}\\p{N}]*|piquenique[\\p{L}\\p{N}]*|degusta[cç][aã]o[\\p{L}\\p{N}]*')],
+  // bares = ÚLTIMA antes do 'outros': venue/bar + programa de TV.
+  // Depois de festa/shows/religioso pra termo explícito sempre vencer
+  // ("festa no bar" é festa; "happy hour" já caiu em festa antes).
+  ['bares', catRE('boteco|buteco|choperia|cervejaria|brewpub|brewery|growler|adega|barzinho|\\bbar\\b|\\bpub\\b|lounge|irish|chopp|chope|vinho|open bar|mundial|libertadores|champions league|brasileir[aã]o|copa do brasil|olimp[ií]ada|cop[a] do mundo|jogo do|partida|transmiss[aã]o|tel[aã]o|vingamento|derby|cl[aá]ssico')],
 ];
 
 // devolve a chave da categoria dominante do texto (nome+desc+venue+org).
 // Sem match → 'outros'. Usado por TODOS os coletores (Sympla, Rolebom,
 // Ingresse, Bilheteria) — texto já vem concatenado pelo chamador.
 export function eventCategory(text) {
+  // normaliza acentos ANTES de casar: "RÉVEILLON" não casa 'reveillon' e o
+  // evento inteiro sumia do mapa. Todos os padrões usam classes [eé]/[aã]
+  // que casam nos dois formatos — flat nunca quebra match existente.
+  const t = (text || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
   for (const [cat, re] of EVENT_CATEGORY_RULES) {
-    if (re.test(text || '')) return cat;
+    if (re.test(t)) return cat;
   }
   return 'outros';
 }

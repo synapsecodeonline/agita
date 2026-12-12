@@ -38,7 +38,7 @@ const EVENT_COLOR = '#f59e0b';
 const EVENT_CAT_COLORS = {
   eletronica: EVENT_COLOR, shows: EVENT_COLOR, festa: EVENT_COLOR, comedia: EVENT_COLOR,
   teatro: EVENT_COLOR, esportes: EVENT_COLOR, infantil: EVENT_COLOR, religioso: EVENT_COLOR,
-  outros: EVENT_COLOR,
+  bares: EVENT_COLOR, outros: EVENT_COLOR,
 };
 const eventColor = (cat) => EVENT_CAT_COLORS[cat || 'outros'] || EVENT_COLOR;
 // metadados de fallback caso /api/config não carregue (offline etc.)
@@ -47,7 +47,7 @@ const EVENT_CAT_META = {
   festa: { icon: '🎉', label: 'Festas', color: EVENT_COLOR },
   comedia: { icon: '🎭', label: 'Stand-up', color: EVENT_COLOR }, teatro: { icon: '🎭', label: 'Teatro', color: EVENT_COLOR },
   esportes: { icon: '⚽', label: 'Esportes' }, infantil: { icon: '🧸', label: 'Infantil' },
-  religioso: { icon: '⛪', label: 'Religioso' }, outros: { icon: '🎪', label: 'Outros' },
+  religioso: { icon: '⛪', label: 'Religioso' }, bares: { icon: '🍻', label: 'Bares', color: EVENT_COLOR }, outros: { icon: '🎪', label: 'Outros' },
 };
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
