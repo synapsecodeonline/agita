@@ -204,6 +204,15 @@ export default function Home() {
   const [evCat, setEvCat] = useState(() => {
     try { return localStorage.getItem('agita:evcat') || 'all'; } catch { return 'all'; }
   });
+  // camada de trânsito TomTom — preferência salva; '0' = desligado
+  const [traffic, setTraffic] = useState(() => {
+    try { return localStorage.getItem('agita:traffic') !== '0'; } catch { return true; }
+  });
+  const toggleTraffic = () => setTraffic(t => {
+    const v = !t;
+    try { localStorage.setItem('agita:traffic', v ? '1' : '0'); } catch {}
+    return v;
+  });
   const { user } = useAuth();
   const navigate = useNavigate();
   const mapRef = useRef(null);
@@ -825,8 +834,9 @@ export default function Home() {
           zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
-          {/* trânsito TomTom via proxy /api/traffic — key fica no server */}
-          <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />
+          {/* trânsito TomTom via proxy /api/traffic — key fica no server;
+              toggle no botão 🚦 do mapa (preferência persiste) */}
+          {traffic && <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />}
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
           {framed && !mapFlying && mapParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
@@ -897,6 +907,13 @@ export default function Home() {
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
+        {framed && (
+          <button className={`map-traffic${traffic ? ' on' : ''}`}
+            title={traffic ? 'Trânsito ligado — tocar pra desligar' : 'Trânsito desligado — tocar pra ligar'}
+            onClick={toggleTraffic}>
+            🚦
+          </button>
+        )}
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
             onClick={flyHome}>

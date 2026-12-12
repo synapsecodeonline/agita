@@ -170,6 +170,21 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   -webkit-tap-highlight-color: transparent;
 }
 .map-recenter:active { transform: scale(.92); }
+/* toggle de trânsito — mesmo canto do 📍, um pouco acima */
+.map-traffic {
+  position: absolute; bottom: 52px; right: 10px; z-index: 500;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: rgba(15, 10, 8, .72); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #fff; font-size: 15px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  opacity: .55; transition: opacity .15s, border-color .15s;
+}
+.map-traffic.on { opacity: 1; border-color: #4ade80; }
+.map-traffic:active { transform: scale(.92); }
+.map-wrap.small .map-traffic { bottom: 46px; right: 8px; }
 /* chips de filtro de categoria dos eventos — faixa no topo do mapa */
 .evcat-bar {
   position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500;
