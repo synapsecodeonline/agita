@@ -1473,6 +1473,11 @@ export default function Party() {
   useEffect(() => {
     const onVis = () => {
       if (document.hidden) {
+        // viewer de live: pausa de verdade ao sair do app — sem isso o
+        // WebRTC segue decodificando vídeo e tocando áudio em 2º plano
+        const vv0 = rtcVideoRef.current;
+        if (vv0 && rtcStreamRef.current) vv0.pause();
+        viewerStream.current?.getTracks().forEach(t => { t.enabled = false; });
         // live de outra pessoa rolando → notificação "tá ao vivo" pra voltar
         const lv = liveRef.current;
         const liveOther = lv && lv.by && !lv.is_me ? lv.by.display_name || 'Alguém' : null;
@@ -1534,7 +1539,10 @@ export default function Party() {
         // o WebView pausa o <video> em background e não retoma sozinho —
         // sem esse play() a imagem fica congelada com cara de "play"
         const vv = rtcVideoRef.current;
-        if (vv && rtcStreamRef.current) vv.play().catch(() => {});
+        if (vv && rtcStreamRef.current) {
+          viewerStream.current?.getTracks().forEach(t => { t.enabled = true; });
+          vv.play().catch(() => {});
+        }
         // mesmo pro vídeo oculto que alimenta os frames JPEG da transmissão
         if (videoRef.current) videoRef.current.play().catch(() => {});
         if (stayNotifId.current != null || liveNotifId.current != null || liveOwnerNotifId.current != null) {
