@@ -776,10 +776,6 @@ export default function Home() {
           🧭 Encontrar rolês
         </button>
       </div>
-      {tab === 'explore' && (
-        <p className="explore-hint">Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Toque num evento do mapa e entre na conversa.</p>
-      )}
-
       {tab === 'mine' ? (
       <div className="hero">
         <div className="hero-top">
@@ -829,6 +825,7 @@ export default function Home() {
         <div className="hero-top">
           <h1>Encontre seu rolê.</h1>
           <p>Eventos e rolês marcados no mapa. Toque em cima dos pontos para ver a descrição do evento.</p>
+          <p className="explore-hint">Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Toque num evento do mapa e entre na conversa.</p>
         </div>
         {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
           ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
