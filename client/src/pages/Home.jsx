@@ -641,14 +641,16 @@ export default function Home() {
   const partyFar = p => pos
     ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
     : false;
-  // aba "Seu rolê": meus bate-papos (criei ou fiz check-in — perto ou longe)
+  // aba "Seu rolê": meus bate-papos em cima + rolês de outras pessoas embaixo
   // aba "Encontrar rolês": mapa de eventos + só bate-papos de eventos
   const isMine = p => p.created_by === user?.id || !!p.you_in;
-  // bate-papo de evento mora SÓ na aba Encontrar — na aba Seu rolê ficam
-  // apenas os rolês que a pessoa criou ou entrou (check-in de verdade)
+  // bate-papo de evento mora SÓ na aba Encontrar
   const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && !p.event_id && partyFar(p));
   const myParties = [...hereParties, ...farParties];
+  // aba "Seu rolê" mostra TUDO: seus rolês em cima, e embaixo os criados
+  // por outras pessoas (rolês de evento ficam só no Explorar)
+  const othersParties = sortedParties.filter(p => !p.event_id && !isMine(p));
   // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id) —
   // rolê criado no app é "Seu rolê", não aparece aqui
   const eventParties = sortedParties.filter(p => p.event_id);
@@ -992,6 +994,13 @@ export default function Home() {
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
             <p className="chat-group-hint">Aqui é onde o rolê acontece — encontros, fotos e a conversa da noite.</p>
             {myParties.map(p => partyRow(p, true))}
+          </>
+        )}
+        {tab === 'mine' && othersParties.length > 0 && (
+          <>
+            <h2 className="chat-section">🎧 Rolês rolando por aí</h2>
+            <p className="chat-group-hint">Bate-papos criados por outras pessoas — toque pra entrar na conversa.</p>
+            {othersParties.map(p => partyRow(p, false))}
           </>
         )}
         {tab === 'explore' && eventParties.length > 0 && (
