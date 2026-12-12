@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LiveServicePlugin.class);
         registerPlugin(GeofencePlugin.class);
         registerPlugin(PlayBillingPlugin.class);
+        registerPlugin(PipPlugin.class);
         super.onCreate(savedInstanceState);
         handleIntent(getIntent());
         // ponte pro JS abrir a tela "Abrir links compatíveis" do Android
@@ -67,6 +68,22 @@ public class MainActivity extends BridgeActivity {
                 }
             }, "AgitaNative");
         }
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        // assistindo live de outra pessoa → picture-in-picture: o vídeo
+        // continua na telinha flutuante em vez de congelar em background
+        if (PipPlugin.enabled && android.os.Build.VERSION.SDK_INT >= 26
+                && !isInPictureInPictureMode()) {
+            try {
+                enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(new android.util.Rational(16, 9))
+                        .build());
+                return;
+            } catch (Exception ignored) {}
+        }
+        super.onUserLeaveHint();
     }
 
     @Override

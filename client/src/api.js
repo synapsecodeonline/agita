@@ -233,6 +233,15 @@ export function liveServiceStop() {
   }).catch(() => {});
 }
 
+// picture-in-picture do Android: assistindo live de outra pessoa, sair do
+// app coloca o vídeo na telinha flutuante em vez de congelar em background
+export function setLivePip(on) {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  import('@capacitor/core').then(({ registerPlugin }) => {
+    try { registerPlugin('AgitaPip').set({ enabled: !!on }).catch(() => {}); } catch {}
+  }).catch(() => {});
+}
+
 // geofencing nativo: registra cercas nos rolês com gente no bate-papo —
 // o Android acorda o app quando o usuário entra, mesmo fechado.
 // Só roda no APK; no-op fora dele. Dedup por assinatura: sync idêntica
