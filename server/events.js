@@ -6,7 +6,7 @@
 // O app só expõe os eventos de HOJE (scheduled_events), reconstruída a
 // cada coleta — evento de ontem some sozinho.
 import db from './db.js';
-import { eventCategory, inBrazil, haversineM } from './utils.js';
+import { eventCategory, isElectronicText, inBrazil, haversineM } from './utils.js';
 
 const CITY = 'brasilia';
 const UA = { 'User-Agent': 'agita-events/1.0 (+https://agitaweb.tech; contato@agitaweb.tech)' };
@@ -660,7 +660,10 @@ async function refreshCatalog() {
       INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, geo_fallback, trusted, fetched_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
     `).run(e.id, e.name, e.description || '', e.start_at, e.end_at, e.lat, e.lng, e.radius_m, e.url, e.venue,
-      e.category === 'eletronica' ? 1 : 0, e.category || 'outros', e.source,
+      // flag electronic = "é rolê de música eletrônica" (categoria já é
+      // 'festa' pra todo mundo — a flag só marca o sub-gênero)
+      isElectronicText(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`) ? 1 : 0,
+      e.category || 'outros', e.source,
       e.geo_fallback || 0, e.trusted ? 1 : 0);
   }
   // limpa eventos passados do catálogo (mantém os que ainda não começaram
@@ -685,7 +688,8 @@ async function catalogToday() {
     return s && en && s < dayEnd && en > dayStart;
   }).map(e => ({
     id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
-    category: e.category || (e.electronic ? 'eletronica' : 'outros'),
+    // fallback sem categoria: eletrônico também é 'festa' agora
+    category: e.category || (e.electronic ? 'festa' : 'outros'),
     start_at: e.start_at, end_at: e.end_at, lat: e.lat, lng: e.lng,
     radius_m: e.radius_m, url: e.url, venue: e.venue,
     geo_fallback: e.geo_fallback || 0, trusted: !!e.trusted
