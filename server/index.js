@@ -1196,9 +1196,10 @@ app.get('/api/events', auth, async (req, res) => {
   const visible = reclassified.filter(mapEventVisible);
   // ETA por evento quando o client manda a posição (?lat&lon) — o popup
   // lê ev.eta_min direto, sem fetch extra por popup. Cache de 10min no
-  // tomtomEta torna o refetch barato.
+  // tomtomEta torna o refetch barato. Sem GPS, cai na posição do IP
+  // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
-  const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : null;
+  const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
   if (userPos) {
     // lotes de 3 — a cota free da TomTom estrangula rajada maior e as
     // rotas do fim do Promise.all voltavam vazias (popup sem ETA)
@@ -1215,6 +1216,25 @@ app.get('/api/events', auth, async (req, res) => {
   }
   res.json({ events: visible });
 });
+
+// posição aproximada por IP (ip-api.com free, sem key) — fallback de
+// ETA pra quem não compartilha GPS. Cache 30min por IP de cliente.
+const ipGeoCache = new Map();
+const IP_PRIVATE = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|::1|fc|fd|fe80)/i;
+async function ipGeo(ip) {
+  if (!ip || IP_PRIVATE.test(ip)) return null;
+  const hit = ipGeoCache.get(ip);
+  if (hit && Date.now() - hit.at < 30 * 60e3) return hit.pos;
+  try {
+    const r = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,lat,lon`,
+      { signal: AbortSignal.timeout(5000) });
+    const j = r.ok ? await r.json() : {};
+    const pos = j.status === 'success' && isFinite(j.lat) && isFinite(j.lon) ? [j.lat, j.lon] : null;
+    if (ipGeoCache.size > 2000) ipGeoCache.clear();
+    ipGeoCache.set(ip, { at: Date.now(), pos });
+    return pos;
+  } catch { return null; }
+}
 
 // ETA com trânsito real via TomTom — usada por /api/route e por
 // /api/events (que já devolve eta_min/eta_km por evento quando o

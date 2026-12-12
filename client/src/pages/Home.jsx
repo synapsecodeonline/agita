@@ -388,6 +388,11 @@ export default function Home() {
   const stateVRef = useRef(null); // state_v do servidor — reset admin dispara reload
   const loadInFlight = useRef(false);
   const pendingLoad = useRef(false);
+  // load() é registrada UMA vez nos sockets com a closure do mount —
+  // sem ref, todo evento de socket rebuscava '/events' com pos=null e
+  // APAGAVA o eta_min que o load do intervalo tinha trazido
+  const posRef = useRef(null);
+  posRef.current = pos;
   const load = (force = false) => {
     const now = Date.now();
     if (loadInFlight.current || (!force && now - lastLoadAt.current < 4000)) {
@@ -396,12 +401,13 @@ export default function Home() {
     }
     lastLoadAt.current = now;
     loadInFlight.current = true;
+    const p = posRef.current;
     // NUNCA esperar o GPS pra buscar: sem posição o servidor devolve o
     // fallback global + os rolês onde a pessoa já fez check-in — a lista
     // pinta na hora e o posKey refaz a busca com raio quando o GPS chega.
     // Antes o fetch ficava bloqueado até pos/geoErr (permissão nativa
     // podia levar ~60s) = "rolês não carregam / demora muito".
-    const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}&radius_km=150` : '';
+    const qs = p ? `?lat=${p[0]}&lng=${p[1]}&radius_km=150` : '';
     const p1 = api('/parties' + qs).then(r => {
       if (r.ok) {
         // reset admin zerou chats/pagamentos/logins → state_v mudou →
@@ -417,7 +423,7 @@ export default function Home() {
     // Bilheteria) — marcadores por categoria no mapa. Manda a posição
     // quando tem: o server já devolve eta_min/eta_km por evento (o
     // posKey refaz o load quando o GPS refina, então o ETA atualiza).
-    const evQ = pos ? `/events?lat=${pos[0]}&lon=${pos[1]}` : '/events';
+    const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
     const p2 = api(evQ).then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
