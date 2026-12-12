@@ -38,7 +38,7 @@ export const STYLES = [
 export const PARTY_TYPES = {
   festinha: {
     label: 'Rolêzinho', icon: '🎉', radius: 300,
-    desc: 'Casa, quintal, roda de amigos — o rolê mais próximo',
+    desc: 'Casa, quintal ou confraternização entre amigos — o rolê mais próximo e espontâneo',
     prompts: [
       '🏠 Casa cheia: quem é da família e quem é visita?',
       '🎧 O rolê mais insano que essa casa já copiou?',
@@ -53,7 +53,7 @@ export const PARTY_TYPES = {
   },
   after: {
     label: 'After / Madrugada', icon: '🌙', radius: 400,
-    desc: 'Depois do evento, alta madrugada',
+    desc: 'Continuação da noite: after de evento, boteco ou casa — quando a festa não acaba às 2h',
     prompts: [
       '🌙 Madrugada viva: quem aguenta até o sol nascer?',
       '☕ Esquenta pro after ou direto pro drop?',
@@ -67,7 +67,7 @@ export const PARTY_TYPES = {
   },
   openair: {
     label: 'Open Air', icon: '🌳', radius: 800,
-    desc: 'Evento ao ar livre, parque, praia',
+    desc: 'Evento ao ar livre: parque, praia, camping ou festival de rua',
     prompts: [
       '🌳 Sol na cara e grave no peito: status do rolê?',
       '📍 Ponto de encontro marcado com a galera?',
@@ -81,7 +81,7 @@ export const PARTY_TYPES = {
   },
   rave: {
     label: 'Festival', icon: '🎆', radius: 1500,
-    desc: 'Festival, rave grande, evento com estrutura',
+    desc: 'Festival, rave ou evento grande com estrutura — multidão, palco e som alto',
     prompts: [
       '🎆 Festival mode: qual palco é o teu hoje?',
       '🎧 Set que vai ser lembrado daqui 10 anos?',
@@ -95,7 +95,7 @@ export const PARTY_TYPES = {
   },
   eletrônica: {
     label: 'Eletrônica', icon: '🎧', radius: 600,
-    desc: 'Set, groove, música eletrônica rolando',
+    desc: 'Noite de música eletrônica: set ao vivo, groove, club ou festa de techno/house',
     prompts: [
       '🎧 O set que tá segurando essa noite?',
       '⚡ Techno, house ou bass — qual tá no comando?',
@@ -109,7 +109,7 @@ export const PARTY_TYPES = {
   },
   estudio: {
     label: 'Estúdio / Sessão', icon: '🎛️', radius: 200,
-    desc: 'Produção, DJ set, sessão de som',
+    desc: 'Produção musical: sessão de DJ, ensaio de banda ou estúdio caseiro',
     prompts: [
       '🎛️ O que tá saindo do forno hoje?',
       '🎧 Estilo da sessão — techno, house, drum?',
