@@ -651,13 +651,14 @@ export default function Home() {
   const myParties = [...hereParties, ...farParties];
   // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id)
   const eventParties = sortedParties.filter(p => p.event_id);
-  // rolês orgânicos de OUTRAS pessoas perto de você — /api/parties já
-  // mandava, mas a UI escondia: ninguém via o rolê que o amigo criou.
+  // rolês orgânicos perto de você (inclui os seus — o mapa do Explorar
+  // mostra tudo que existe na região) — /api/parties já mandava, mas a
+  // UI escondia: ninguém via o rolê que o amigo criou.
   // memo p/ não re-disparar o FitAll do mapa a cada render
   const nearParties = useMemo(() => {
     if (!pos) return [];
     return parties
-      .filter(p => !p.event_id && p.created_by !== user?.id && !p.you_in)
+      .filter(p => !p.event_id)
       .map(p => [haversineKm(pos[0], pos[1], p.lat, p.lng), p])
       .filter(([d]) => d <= 25)
       .sort((a, b) => a[0] - b[0])
@@ -1009,7 +1010,7 @@ export default function Home() {
           <>
             <h2 className="chat-section">🎧 Rolês rolando por perto</h2>
             <p className="chat-group-hint">Gente que tá em rolê agora — toque pra entrar no bate-papo.</p>
-            {nearParties.map(p => partyRow(p, false))}
+            {nearParties.map(p => partyRow(p, isMine(p)))}
           </>
         )}
         {tab === 'explore' && eventParties.length > 0 && (
