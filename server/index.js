@@ -969,7 +969,13 @@ app.post('/api/checkin', auth, async (req, res) => {
     party = await db.prepare(`SELECT * FROM parties WHERE event_id = ? AND status NOT IN ('ENDED','ARCHIVED')`).get(ev.id);
     if (!party) {
       const id = uuid();
-      const ptype = ev.radius_m >= 1200 ? 'rave' : ev.radius_m >= 600 ? 'openair' : 'festinha';
+      // tipo do rolê do evento segue a CATEGORIA quando ela é
+      // eletrônica (o chat vira "Eletrônica 🎧", não "Rolêzinho");
+      // festival de eletrônica gigante continua "Festival".
+      // Demais categorias caem na heurística de raio.
+      const ptype = ev.category === 'eletronica'
+        ? (ev.radius_m >= 1200 ? 'rave' : 'eletronica')
+        : ev.radius_m >= 1200 ? 'rave' : ev.radius_m >= 600 ? 'openair' : 'festinha';
       const partyName_ = cleanPartyName(ev.name, 80) || 'Rolê agora';
       await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, event_id) VALUES (?,?,?,?,?,?,?,?,?)`)
         .run(id, partyName_, ev.lat, ev.lng, req.user.id, 0, ptype, ev.radius_m, ev.id);
