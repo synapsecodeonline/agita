@@ -775,6 +775,9 @@ export default function Home() {
           🧭 Encontrar rolês
         </button>
       </div>
+      {tab === 'explore' && (
+        <p className="explore-hint">Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Toque num evento do mapa e entre na conversa.</p>
+      )}
 
       {tab === 'mine' ? (
       <div className="hero">

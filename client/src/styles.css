@@ -1106,6 +1106,8 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .map-title { margin: 26px 16px 8px; font-size: .95rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; }
 .chat-group-hint { color: var(--muted); font-size: .8rem; text-align: left; padding: 0 2px 10px; margin: -8px 0 0; line-height: 1.4; }
+/* subtítulo da aba Encontrar rolês — bate-papo como centro do rolê */
+.explore-hint { color: var(--muted); font-size: .85rem; text-align: center; padding: 4px 20px 10px; margin: 0; line-height: 1.45; }
 .chat-list .chat-row { margin-bottom: 8px; }
 .empty-sm { color: var(--muted); font-size: .85rem; text-align: center; padding: 10px 0 4px; }
 /* rolê que eu criei: destaque na seção "Suas conversas" */
