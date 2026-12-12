@@ -775,7 +775,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Sem rolê?</h1>
-          <p>Crie o seu e chame seus amigos com ajuda do bate-papo!</p>
+          <p>Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Crie o seu e chame quem você quiser.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
@@ -975,15 +975,15 @@ export default function Home() {
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && myParties.length === 0 && (
-          <p className="empty">Você ainda não criou seu rolê com bate-papo.</p>
+          <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
         {tab === 'explore' && pos && eventParties.length === 0 && (
-          <p className="empty">Nenhum bate-papo dos eventos rolando agora.<br /><b>Toque nos rolês no mapa e comece a conversar.</b></p>
+          <p className="empty">Nenhum bate-papo de evento rolando agora.<br /><b>Os eventos de hoje estão no mapa — toque num deles e entre na conversa.</b></p>
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
-            <p className="chat-group-hint">Use para compartilhar momentos dentro ou longe.</p>
+            <p className="chat-group-hint">Aqui é onde o rolê acontece — encontros, fotos e a conversa da noite.</p>
             {myParties.map(p => partyRow(p, true))}
           </>
         )}

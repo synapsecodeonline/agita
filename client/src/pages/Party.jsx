@@ -2287,6 +2287,7 @@ export default function Party() {
               👑 {mediator.avatar ? mediator.avatar + ' ' : ''}{mediator.display_name}
             </p>
           )}
+          <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>
         </div>
         <div className="party-actions">
           <div className="menu-wrap">
