@@ -98,24 +98,15 @@ function startsIn(ts) {
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
 // aberto — o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
-function PopupSync({ onPopup, onEventPopupClose }) {
+function PopupSync({ onPopup }) {
   const map = useMap();
-  const lastClass = useRef('');
   useEffect(() => {
-    const open = (e) => {
-      lastClass.current = e.popup?.options?.className || '';
-      onPopup(true);
-    };
-    const close = () => {
-      onPopup(false);
-      // fechou popup de EVENTO → avisa pra recentralizar no usuário
-      if (lastClass.current.includes('ev-popup')) onEventPopupClose?.();
-      lastClass.current = '';
-    };
+    const open = () => onPopup(true);
+    const close = () => onPopup(false);
     map.on('popupopen', open);
     map.on('popupclose', close);
     return () => { map.off('popupopen', open); map.off('popupclose', close); };
-  }, [map, onPopup, onEventPopupClose]);
+  }, [map, onPopup]);
   return null;
 }
 
@@ -717,8 +708,8 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
-  // "voltar pra mim": usado pelo botão 📍 e ao fechar popup de evento.
-  // navLock impede o FitAll de re-enquadrar tudo por cima do gesto.
+  // "voltar pra mim": botão 📍. navLock impede o FitAll de re-enquadrar
+  // tudo por cima do gesto.
   function flyHome() {
     const m = mapRef.current;
     if (!m || !pos) return;
@@ -879,7 +870,7 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <PopupSync onPopup={setPopupOpen} onEventPopupClose={flyHome} />
+          <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={mapParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef}
             onFlight={setMapFlying}
