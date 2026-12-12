@@ -1228,6 +1228,40 @@ app.get('/api/route', auth, async (req, res) => {
   } catch { res.json({}); }
 });
 
+// proxy de tiles de trânsito TomTom — a key fica no server (Leaflet não
+// manda auth header em tile). Cache 60s: trânsito atualiza ~1x/min mesmo.
+// Rate limit por IP: endpoint aberto, sem ele alguém queima a cota free.
+const trafficCache = new Map();
+const trafficHits = new Map();
+app.get('/api/traffic/:z/:x/:y.png', async (req, res) => {
+  const key = process.env.TOMTOM_API_KEY;
+  if (!key) return res.status(404).end();
+  const { z, x, y } = req.params;
+  if (!/^\d{1,2}$/.test(z) || !/^\d{1,9}$/.test(x) || !/^\d{1,9}$/.test(y)) return res.status(400).end();
+  const ip = req.ip || req.socket?.remoteAddress || '?';
+  const now = Date.now();
+  const hits = (trafficHits.get(ip) || []).filter(t => now - t < 60e3);
+  if (hits.length > 600) return res.status(429).end();
+  hits.push(now); trafficHits.set(ip, hits);
+  if (trafficHits.size > 5000) trafficHits.clear();
+  const ck = `${z}/${x}/${y}`;
+  const hit = trafficCache.get(ck);
+  if (hit && now - hit.at < 60e3) {
+    res.set('Content-Type', 'image/png').set('Cache-Control', 'public, max-age=60');
+    return res.send(hit.buf);
+  }
+  try {
+    const url = `https://api.tomtom.com/traffic/map/4/tile/flow/relative0/${z}/${x}/${y}.png?key=${key}&tileSize=256`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return res.status(502).end();
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (trafficCache.size > 2000) trafficCache.clear();
+    trafficCache.set(ck, { at: now, buf });
+    res.set('Content-Type', 'image/png').set('Cache-Control', 'public, max-age=60');
+    res.send(buf);
+  } catch { res.status(502).end(); }
+});
+
 app.get('/api/parties/:id', auth, async (req, res) => {
   refreshMediator(req.params.id, io).catch(() => {});
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);

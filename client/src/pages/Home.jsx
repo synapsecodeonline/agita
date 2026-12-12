@@ -825,6 +825,8 @@ export default function Home() {
           zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
+          {/* trânsito TomTom via proxy /api/traffic — key fica no server */}
+          <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
           {framed && !mapFlying && mapParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
