@@ -1193,26 +1193,33 @@ app.get('/api/events', auth, async (req, res) => {
     ...e,
     category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`),
   }));
-  res.json({ events: reclassified.filter(mapEventVisible) });
+  const visible = reclassified.filter(mapEventVisible);
+  // ETA por evento quando o client manda a posição (?lat&lon) — o popup
+  // lê ev.eta_min direto, sem fetch extra por popup. Cache de 10min no
+  // tomtomEta torna o refetch barato.
+  const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
+  const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : null;
+  if (userPos) {
+    await Promise.all(visible.map(async e => {
+      const eta = await tomtomEta(userPos, [e.lat, e.lng]);
+      if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; }
+    }));
+  }
+  res.json({ events: visible });
 });
 
-// ETA com trânsito real via TomTom — proxy server-side pra não vazar a
-// key no client. Cache 10min por par de coords (~110m de precisão) —
+// ETA com trânsito real via TomTom — usada por /api/route e por
+// /api/events (que já devolve eta_min/eta_km por evento quando o
+// client manda ?lat&lon). Cache 10min por par de coords (~110m) —
 // popup abre/fecha o tempo todo e a cota free é ~2.5k req/dia.
 const routeCache = new Map();
 const ROUTE_TTL = 10 * 60e3;
-app.get('/api/route', auth, async (req, res) => {
+async function tomtomEta(f, t, mode = 'car') {
   const key = process.env.TOMTOM_API_KEY;
-  if (!key) return res.json({});
-  console.log(`🛣️ route ${req.query.from} -> ${req.query.to}`);
-  const f = String(req.query.from || '').split(',').map(Number);
-  const t = String(req.query.to || '').split(',').map(Number);
-  const ok = a => a.length === 2 && a.every(n => isFinite(n) && Math.abs(n) <= 180);
-  if (!ok(f) || !ok(t)) return res.status(400).json({ error: 'coords' });
-  const mode = req.query.mode === 'pedestrian' ? 'pedestrian' : 'car';
+  if (!key || !f || !t) return null;
   const ck = [f[0].toFixed(3), f[1].toFixed(3), t[0].toFixed(3), t[1].toFixed(3), mode].join('|');
   const hit = routeCache.get(ck);
-  if (hit && Date.now() - hit.at < ROUTE_TTL) return res.json(hit.data);
+  if (hit && Date.now() - hit.at < ROUTE_TTL) return hit.data;
   try {
     const url = `https://api.tomtom.com/routing/1/calculateRoute/${f[0]},${f[1]}:${t[0]},${t[1]}/json` +
       `?key=${key}&traffic=true&travelMode=${mode}&routeType=fastest`;
@@ -1222,11 +1229,18 @@ app.get('/api/route', auth, async (req, res) => {
     const data = s.travelTimeInSeconds ? {
       minutes: Math.max(1, Math.round(s.travelTimeInSeconds / 60)),
       km: Math.round((s.lengthInMeters || 0) / 100) / 10
-    } : {};
+    } : null;
     if (routeCache.size > 500) routeCache.clear();
     routeCache.set(ck, { at: Date.now(), data });
-    res.json(data);
-  } catch { res.json({}); }
+    return data;
+  } catch { return null; }
+}
+app.get('/api/route', auth, async (req, res) => {
+  const f = String(req.query.from || '').split(',').map(Number);
+  const t = String(req.query.to || '').split(',').map(Number);
+  const ok = a => a.length === 2 && a.every(n => isFinite(n) && Math.abs(n) <= 180);
+  if (!ok(f) || !ok(t)) return res.status(400).json({ error: 'coords' });
+  res.json((await tomtomEta(f, t, req.query.mode === 'pedestrian' ? 'pedestrian' : 'car')) || {});
 });
 
 // proxy de tiles de trânsito TomTom — a key fica no server (Leaflet não

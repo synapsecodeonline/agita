@@ -104,26 +104,6 @@ function clipDesc(d, max = 180) {
   return t.slice(0, max).replace(/\s+\S*$/, '') + '…';
 }
 
-// ETA do evento até o usuário — TomTom via /api/route (trânsito real).
-// Atualiza a cada 5min enquanto o popup está aberto; some se falhar.
-function EventEta({ from, to }) {
-  const [eta, setEta] = useState(undefined); // undefined=carregando · null=sem ETA · obj=pronto
-  const f0 = from?.[0], f1 = from?.[1], t0 = to?.[0], t1 = to?.[1];
-  useEffect(() => {
-    if (f0 == null || t0 == null) { setEta(null); return; }
-    let alive = true;
-    const load = () => api(`/api/route?from=${f0},${f1}&to=${t0},${t1}`)
-      .then(r => { if (alive) setEta(r.ok && r.data?.minutes ? r.data : null); })
-      .catch(() => { if (alive) setEta(null); });
-    load();
-    const iv = setInterval(load, 5 * 60e3);
-    return () => { alive = false; clearInterval(iv); };
-  }, [f0, f1, t0, t1]);
-  if (eta === undefined) return <><br />🚗 calculando…</>;
-  if (!eta) return null;
-  return <><br />🚗 ~{eta.minutes} min{eta.km ? ` · ${eta.km} km` : ''}</>;
-}
-
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
 // aberto — o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
@@ -214,13 +194,14 @@ export default function Home() {
   const [evCat, setEvCat] = useState(() => {
     try { return localStorage.getItem('agita:evcat') || 'all'; } catch { return 'all'; }
   });
-  // camada de trânsito TomTom — preferência salva; '0' = desligado
+  // camada de trânsito TomTom — DESLIGADA por padrão a cada abertura do
+  // mapa (visual polui); usuário liga no botão 🚦 e a escolha persiste
   const [traffic, setTraffic] = useState(() => {
-    try { return localStorage.getItem('agita:traffic') !== '0'; } catch { return true; }
+    try { return sessionStorage.getItem('agita:traffic') === '1'; } catch { return false; }
   });
   const toggleTraffic = () => setTraffic(t => {
     const v = !t;
-    try { localStorage.setItem('agita:traffic', v ? '1' : '0'); } catch {}
+    try { sessionStorage.setItem('agita:traffic', v ? '1' : '0'); } catch {}
     return v;
   });
   const { user } = useAuth();
@@ -433,8 +414,11 @@ export default function Home() {
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
-    // Bilheteria) — marcadores por categoria no mapa
-    const p2 = api('/events').then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
+    // Bilheteria) — marcadores por categoria no mapa. Manda a posição
+    // quando tem: o server já devolve eta_min/eta_km por evento (o
+    // posKey refaz o load quando o GPS refina, então o ETA atualiza).
+    const evQ = pos ? `/events?lat=${pos[0]}&lon=${pos[1]}` : '/events';
+    const p2 = api(evQ).then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
       setBooted(true);
@@ -900,7 +884,7 @@ export default function Home() {
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
                   {ev.description ? <><br /><small>{clipDesc(ev.description)}</small></> : null}
-                  <EventEta from={pos} to={[ev.lat, ev.lng]} />
+                  {ev.eta_min ? <><br />🚗 ~{ev.eta_min} min{ev.eta_km ? ` · ${ev.eta_km} km` : ''}</> : null}
                   <br />
                   <button className="btn-primary"
                     onClick={() => openEvent(ev)}>
