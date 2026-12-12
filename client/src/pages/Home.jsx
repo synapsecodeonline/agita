@@ -95,6 +95,25 @@ function startsIn(ts) {
   return null; // multi-dia: a data absoluta já aparece na linha de cima
 }
 
+// ETA do evento até o usuário — TomTom via /api/route (trânsito real).
+// Atualiza a cada 5min enquanto o popup está aberto; some se falhar.
+function EventEta({ from, to }) {
+  const [eta, setEta] = useState(null);
+  const f0 = from?.[0], f1 = from?.[1], t0 = to?.[0], t1 = to?.[1];
+  useEffect(() => {
+    if (f0 == null || t0 == null) return;
+    let alive = true;
+    const load = () => api(`/api/route?from=${f0},${f1}&to=${t0},${t1}`)
+      .then(r => { if (alive) setEta(r.ok && r.data?.minutes ? r.data : null); })
+      .catch(() => {});
+    load();
+    const iv = setInterval(load, 5 * 60e3);
+    return () => { alive = false; clearInterval(iv); };
+  }, [f0, f1, t0, t1]);
+  if (!eta) return null;
+  return <><br />🚗 ~{eta.minutes} min{eta.km ? ` · ${eta.km} km` : ''}</>;
+}
+
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
 // aberto — o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
@@ -859,7 +878,7 @@ export default function Home() {
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
                   {ev.description ? <><br /><small>{ev.description.length > 160 ? ev.description.slice(0, 160) + '…' : ev.description}</small></> : null}
-                  {pos ? <><br />a {haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km</> : null}
+                  <EventEta from={pos} to={[ev.lat, ev.lng]} />
                   <br />
                   <button className="btn-primary"
                     onClick={() => openEvent(ev)}>

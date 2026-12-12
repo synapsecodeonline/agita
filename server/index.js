@@ -1196,6 +1196,38 @@ app.get('/api/events', auth, async (req, res) => {
   res.json({ events: reclassified.filter(mapEventVisible) });
 });
 
+// ETA com trânsito real via TomTom — proxy server-side pra não vazar a
+// key no client. Cache 10min por par de coords (~110m de precisão) —
+// popup abre/fecha o tempo todo e a cota free é ~2.5k req/dia.
+const routeCache = new Map();
+const ROUTE_TTL = 10 * 60e3;
+app.get('/api/route', auth, async (req, res) => {
+  const key = process.env.TOMTOM_API_KEY;
+  if (!key) return res.json({});
+  const f = String(req.query.from || '').split(',').map(Number);
+  const t = String(req.query.to || '').split(',').map(Number);
+  const ok = a => a.length === 2 && a.every(n => isFinite(n) && Math.abs(n) <= 180);
+  if (!ok(f) || !ok(t)) return res.status(400).json({ error: 'coords' });
+  const mode = req.query.mode === 'pedestrian' ? 'pedestrian' : 'car';
+  const ck = [f[0].toFixed(3), f[1].toFixed(3), t[0].toFixed(3), t[1].toFixed(3), mode].join('|');
+  const hit = routeCache.get(ck);
+  if (hit && Date.now() - hit.at < ROUTE_TTL) return res.json(hit.data);
+  try {
+    const url = `https://api.tomtom.com/routing/1/calculateRoute/${f[0]},${f[1]}:${t[0]},${t[1]}/json` +
+      `?key=${key}&traffic=true&travelMode=${mode}&routeType=fastest`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const j = r.ok ? await r.json() : {};
+    const s = j?.routes?.[0]?.summary || {};
+    const data = s.travelTimeInSeconds ? {
+      minutes: Math.max(1, Math.round(s.travelTimeInSeconds / 60)),
+      km: Math.round((s.lengthInMeters || 0) / 100) / 10
+    } : {};
+    if (routeCache.size > 500) routeCache.clear();
+    routeCache.set(ck, { at: Date.now(), data });
+    res.json(data);
+  } catch { res.json({}); }
+});
+
 app.get('/api/parties/:id', auth, async (req, res) => {
   refreshMediator(req.params.id, io).catch(() => {});
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);

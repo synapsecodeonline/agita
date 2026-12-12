@@ -35,6 +35,8 @@ services:
       # banco remoto opcional (Turso) — vazio = SQLite local no volume
       TURSO_DATABASE_URL: ${TURSO_DATABASE_URL:-}
       TURSO_AUTH_TOKEN: ${TURSO_AUTH_TOKEN:-}
+      # ETA de eventos no mapa (proxy /api/route) — vazio = sem ETA
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
     volumes:
       - agita-data:/app/server/data
       # site institucional bind-mounted: edições em site/ sobem sem rebuild
