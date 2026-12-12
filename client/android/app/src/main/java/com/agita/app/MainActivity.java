@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MicPermissionPlugin.class);
         registerPlugin(CameraPermissionPlugin.class);
         registerPlugin(LiveServicePlugin.class);
+        registerPlugin(GeofencePlugin.class);
         registerPlugin(PlayBillingPlugin.class);
         super.onCreate(savedInstanceState);
         handleIntent(getIntent());

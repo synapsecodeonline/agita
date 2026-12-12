@@ -233,6 +233,30 @@ export function liveServiceStop() {
   }).catch(() => {});
 }
 
+// geofencing nativo: registra cercas nos rolês com gente no bate-papo —
+// o Android acorda o app quando o usuário entra, mesmo fechado.
+// Só roda no APK; no-op fora dele. Dedup por assinatura: sync idêntica
+// não chama o plugin de novo (load() roda a cada 15s).
+let _geoSig = '';
+export function syncGeofences(parties) {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  const list = (parties || [])
+    .filter(p => !p.you_in && ((p.people || 0) > 0 || p.status === 'LIVE') && p.lat && p.lng)
+    .slice(0, 90)
+    .map(p => ({ id: String(p.id), name: p.name, lat: p.lat, lng: p.lng,
+      radius: Math.min((p.radius_m || 300) + 150, 800) }));
+  const sig = list.map(f => f.id).sort().join(',');
+  if (sig === _geoSig) return;
+  _geoSig = sig;
+  import('@capacitor/core').then(({ registerPlugin }) => {
+    try {
+      const g = registerPlugin('Geofence');
+      g.ensurePermissions?.().catch(() => {});
+      g.sync({ fences: list }).catch(() => { _geoSig = ''; });
+    } catch {}
+  }).catch(() => {});
+}
+
 // depois do login social: some com o participante anônimo deste aparelho
 export async function claimDevice() {
   if (!getToken()) return;

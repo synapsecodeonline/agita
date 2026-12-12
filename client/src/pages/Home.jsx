@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker, Tooltip } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
-import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission } from '../api.js';
+import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission, syncGeofences } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
@@ -417,6 +417,7 @@ export default function Home() {
           stateVRef.current = r.data.state_v;
         }
         setParties(r.data.parties); checkNewLive(r.data.parties); checkNearParty(r.data.parties);
+        syncGeofences(r.data.parties); // APK: cercas de proximidade com app fechado
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,

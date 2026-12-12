@@ -60,6 +60,8 @@ dependencies {
     implementation "com.google.firebase:firebase-messaging:24.1.0"
     // Play Billing — assinatura Premium dentro do app da Play Store
     implementation "com.android.billingclient:billing-ktx:8.0.0"
+    // Geofencing — aviso de rolê perto com o app fechado
+    implementation "com.google.android.gms:play-services-location:21.3.0"
 }
 
 apply from: 'capacitor.build.gradle'
