@@ -93,6 +93,20 @@ export const PARTY_TYPES = {
       '✨ O que te fez vir nesse rolê?',
     ],
   },
+  eletrônica: {
+    label: 'Eletrônica', icon: '🎧', radius: 600,
+    desc: 'Set, groove, música eletrônica rolando',
+    prompts: [
+      '🎧 O set que tá segurando essa noite?',
+      '⚡ Techno, house ou bass — qual tá no comando?',
+      '🎶 Reference track do momento — manda o nome',
+      '💧 Hidratação check: o drop não perdoa',
+      '🔥 Melhor festa de eletrônica que você já viveu?',
+      '🎚️ Esse groove tá mais rápido ou mais pesado hoje?',
+      '✨ O que te fez vir nesse rolê?',
+      '🤠 E aí, candango: quem aqui é do DF nessa noite?',
+    ],
+  },
   estudio: {
     label: 'Estúdio / Sessão', icon: '🎛️', radius: 200,
     desc: 'Produção, DJ set, sessão de som',

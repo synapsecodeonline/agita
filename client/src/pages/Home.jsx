@@ -27,6 +27,7 @@ const TYPE_COLORS = {
   after: '#a78bfa',
   openair: '#06b6d4',
   rave: '#ec4899',
+  eletrônica: '#f97316',
   estudio: '#3b82f6',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
@@ -211,6 +212,7 @@ export default function Home() {
     after: { label: 'After / Madrugada', icon: '🌙' },
     openair: { label: 'Open Air', icon: '🌳' },
     rave: { label: 'Festival', icon: '🎆' },
+    eletrônica: { label: 'Eletrônica', icon: '🎧' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
