@@ -1200,10 +1200,14 @@ app.get('/api/events', auth, async (req, res) => {
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
   const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : null;
   if (userPos) {
-    await Promise.all(visible.map(async e => {
-      const eta = await tomtomEta(userPos, [e.lat, e.lng]);
-      if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; }
-    }));
+    // lotes de 3 — a cota free da TomTom estrangula rajada maior e as
+    // rotas do fim do Promise.all voltavam vazias (popup sem ETA)
+    for (let i = 0; i < visible.length; i += 3) {
+      await Promise.all(visible.slice(i, i + 3).map(async e => {
+        const eta = await tomtomEta(userPos, [e.lat, e.lng]);
+        if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; }
+      }));
+    }
   }
   res.json({ events: visible });
 });
@@ -1223,15 +1227,34 @@ async function tomtomEta(f, t, mode = 'car') {
   try {
     const url = `https://api.tomtom.com/routing/1/calculateRoute/${f[0]},${f[1]}:${t[0]},${t[1]}/json` +
       `?key=${key}&traffic=true&travelMode=${mode}&routeType=fastest`;
-    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    const j = r.ok ? await r.json() : {};
+    let j = null;
+    for (let attempt = 0; attempt < 2 && !j; attempt++) {
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        if (r.ok) { j = await r.json(); break; }
+        // 429/5xx = throttle transitório — 1 retry resolve a maioria
+        if (attempt === 0 && (r.status === 429 || r.status >= 500)) {
+          await new Promise(r2 => setTimeout(r2, 1200));
+          continue;
+        }
+        console.error(`route tomtom HTTP ${r.status}`);
+        break;
+      } catch (e) {
+        if (attempt === 0) { await new Promise(r2 => setTimeout(r2, 1200)); continue; }
+        throw e;
+      }
+    }
     const s = j?.routes?.[0]?.summary || {};
     const data = s.travelTimeInSeconds ? {
       minutes: Math.max(1, Math.round(s.travelTimeInSeconds / 60)),
       km: Math.round((s.lengthInMeters || 0) / 100) / 10
     } : null;
-    if (routeCache.size > 500) routeCache.clear();
-    routeCache.set(ck, { at: Date.now(), data });
+    // falha/sem-rota NÃO cacheia — um blip de rate-limit não pode deixar
+    // o evento sem ETA por 10min (era a causa dos popups "sem ETA")
+    if (data) {
+      if (routeCache.size > 500) routeCache.clear();
+      routeCache.set(ck, { at: Date.now(), data });
+    }
     return data;
   } catch { return null; }
 }
