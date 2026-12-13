@@ -42,14 +42,16 @@ echo "{\"versionCode\":$NEW_CODE,\"versionName\":\"$VER_NAME\"}" \
 cp "$ROOT/client/public/app-version.json" "$ROOT/client/dist/app-version.json" 2>/dev/null || true
 
 cd "$ROOT/client/android"
-# RELEASE (não debug): assinatura vem do agita-upload.keystore via
-# keystore.properties — estável e independente do debug.keystore, que o
-# Android pode regerar e quebrar updates silenciosamente (foi a causa do
-# "erro de ngrok": APK velho de outra assinatura nunca era substituído)
-./gradlew assembleRelease 2>&1 | tee "$ROOT/scripts/apk-build.log" | tail -15
+# DEBUG (não release): a assinatura TEM que ser a mesma dos APKs já
+# instalados — todos foram feitos com assembleDebug + o debug.keystore
+# desta máquina. Um APK release (agita-upload.keystore) tem assinatura
+# diferente e o Android recusa o update com "Aplicativo não instalado".
+# Estabilidade do debug.keystore: ele só é regerado se ~/.android for
+# apagado — risco baixo e já custou um ciclo de reinstalação.
+./gradlew assembleDebug 2>&1 | tee "$ROOT/scripts/apk-build.log" | tail -15
 
 echo "== 4/5 copiando APK =="
-APK="$ROOT/client/android/app/build/outputs/apk/release/app-release.apk"
+APK="$ROOT/client/android/app/build/outputs/apk/debug/app-debug.apk"
 cp "$APK" "$ROOT/client/Agita.apk"
 
 echo "== 5/5 docker rebuild (serve /Agita.apk novo) =="
