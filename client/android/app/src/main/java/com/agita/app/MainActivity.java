@@ -1,16 +1,21 @@
 package com.agita.app;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "AgitaDeepLink";
+    private static final String PROD_BASE = "https://agitaweb.tech";
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -26,6 +31,7 @@ public class MainActivity extends BridgeActivity {
         // ponte pro JS abrir a tela "Abrir links compatíveis" do Android
         WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
         if (wv != null) {
+            installDeadHostGuard(wv);
             // WebView servia index.html/JS velhos do cache mesmo após deploy novo
             // (update-install mantém os dados do app) → abria versão antiga.
             // Limpa o cache na abertura fria: assets têm hash imutável, então
@@ -67,6 +73,65 @@ public class MainActivity extends BridgeActivity {
                     });
                 }
             }, "AgitaNative");
+        }
+    }
+
+    // Guarda contra config/URL morta: APKs antigos apontavam pra hosts que
+    // não existem mais (ngrok de dev, onrender, localhost). Se o server.url
+    // ou uma navegação tocar num host morto, redireciona pra produção —
+    // o app nunca mais mostra tela de erro feia de domínio extinto.
+    // Subclass do BridgeWebViewClient preserva TODO o comportamento do
+    // Capacitor (bridge JS, local server, intents) — só intercepta host morto.
+    private void installDeadHostGuard(WebView wv) {
+        try {
+            wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                private boolean deadHost(String url) {
+                    if (url == null) return false;
+                    String h = Uri.parse(url).getHost();
+                    if (h == null) return false;
+                    h = h.toLowerCase();
+                    return h.endsWith("ngrok-free.dev") || h.endsWith("ngrok.app")
+                            || h.endsWith("ngrok.io") || h.endsWith("onrender.com")
+                            || h.equals("localhost") || h.equals("127.0.0.1")
+                            || h.equals("10.0.2.2");
+                }
+                private String prodUrl(String url) {
+                    try {
+                        Uri u = Uri.parse(url);
+                        String path = u.getPath() != null ? u.getPath() : "/app";
+                        String q = u.getQuery() != null ? "?" + u.getQuery() : "";
+                        return PROD_BASE + (path.startsWith("/app") ? path : "/app" + path) + q;
+                    } catch (Exception e) { return PROD_BASE + "/app"; }
+                }
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    if (request != null && request.isForMainFrame() && deadHost(request.getUrl().toString())) {
+                        view.loadUrl(prodUrl(request.getUrl().toString()));
+                        return true;
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
+                }
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    if (deadHost(url)) {
+                        view.loadUrl(prodUrl(url));
+                        return true;
+                    }
+                    return super.shouldOverrideUrlLoading(view, url);
+                }
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    // cobre o load INICIAL do server.url (não passa por
+                    // shouldOverrideUrlLoading): host morto → vai pra prod
+                    if (request != null && request.isForMainFrame() && deadHost(request.getUrl().toString())) {
+                        view.loadUrl(prodUrl(request.getUrl().toString()));
+                        return;
+                    }
+                    super.onReceivedError(view, request, error);
+                }
+            });
+        } catch (Exception e) {
+            Log.w(TAG, "dead-host guard falhou (seguindo sem ele): " + e.getMessage());
         }
     }
 

@@ -185,6 +185,15 @@ export default function Home() {
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState('mine'); // 'mine' = Crie seu rolê · 'explore' = Encontre seu rolê
+  // mapa recolhido por padrão (1ª vez); depois lembra a última escolha
+  const [mapOpen, setMapOpen] = useState(() => {
+    try { return localStorage.getItem('agita-map-open') === '1'; } catch { return false; }
+  });
+  const toggleMap = () => setMapOpen(o => {
+    const v = !o;
+    try { localStorage.setItem('agita-map-open', v ? '1' : '0'); } catch {}
+    return v;
+  });
   const [events, setEvents] = useState([]);
   const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
   const [toast, setToast] = useState(null);
@@ -838,6 +847,23 @@ export default function Home() {
       )}
 
       <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos hoje'}</h2>
+      {!mapOpen ? (
+        // mapa recolhido: barra evidenciada — mostra o que tem dentro e
+        // convida a abrir; tocar expande e lembra a escolha
+        <button className="map-collapsed" onClick={toggleMap}>
+          <span className="map-collapsed-icon">🗺️</span>
+          <span className="map-collapsed-text">
+            <b>{tab === 'mine' ? 'Seu rolê no mapa' : 'Eventos no mapa'}</b>
+            <small>
+              {(tab === 'mine' ? mapParties.length : mapEvents.length) > 0
+                ? `${tab === 'mine' ? mapParties.length : mapEvents.length} ponto${(tab === 'mine' ? mapParties.length : mapEvents.length) > 1 ? 's' : ''} marcado${(tab === 'mine' ? mapParties.length : mapEvents.length) > 1 ? 's' : ''}`
+                : 'toque pra ver'}
+              {' · tocar pra abrir'}
+            </small>
+          </span>
+          <span className="map-collapsed-chev">▾</span>
+        </button>
+      ) : (
       <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
@@ -993,7 +1019,11 @@ export default function Home() {
             </div>
           );
         })()}
+        {/* recolher o mapa — sempre visível no canto, mesmo antes do
+            primeiro enquadramento (framed) */}
+        <button className="map-collapse-btn" title="Recolher mapa" onClick={toggleMap}>▴</button>
       </div>
+      )}
 
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}

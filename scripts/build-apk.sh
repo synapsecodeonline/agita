@@ -19,7 +19,7 @@ node node_modules/vite/bin/vite.js build
 echo "== 2/5 cap sync =="
 node node_modules/@capacitor/cli/bin/capacitor sync android
 
-echo "== 3/5 bump versionCode + gradle assembleDebug =="
+echo "== 3/5 bump versionCode + gradle assembleRelease =="
 # Android só instala por cima se versionCode for MAIOR — sem isso dá
 # "App não instalado". Incrementa a cada build = sempre instala limpo.
 GRADLE_FILE="$ROOT/client/android/app/build.gradle"
@@ -42,10 +42,14 @@ echo "{\"versionCode\":$NEW_CODE,\"versionName\":\"$VER_NAME\"}" \
 cp "$ROOT/client/public/app-version.json" "$ROOT/client/dist/app-version.json" 2>/dev/null || true
 
 cd "$ROOT/client/android"
-./gradlew assembleDebug 2>&1 | tee "$ROOT/scripts/apk-build.log" | tail -15
+# RELEASE (não debug): assinatura vem do agita-upload.keystore via
+# keystore.properties — estável e independente do debug.keystore, que o
+# Android pode regerar e quebrar updates silenciosamente (foi a causa do
+# "erro de ngrok": APK velho de outra assinatura nunca era substituído)
+./gradlew assembleRelease 2>&1 | tee "$ROOT/scripts/apk-build.log" | tail -15
 
 echo "== 4/5 copiando APK =="
-APK="$ROOT/client/android/app/build/outputs/apk/debug/app-debug.apk"
+APK="$ROOT/client/android/app/build/outputs/apk/release/app-release.apk"
 cp "$APK" "$ROOT/client/Agita.apk"
 
 echo "== 5/5 docker rebuild (serve /Agita.apk novo) =="

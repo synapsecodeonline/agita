@@ -285,6 +285,18 @@ export default function Party() {
   };
   const { user, openAuth } = useAuth();
   const [party, setParty] = useState(null);
+  // dica "o rolê é o bate-papo": aparece 1x por rolê por aparelho —
+  // explica o conceito sem ocupar o topo do chat pra sempre
+  const [showBpHint, setShowBpHint] = useState(false);
+  useEffect(() => {
+    if (!party?.id) return;
+    let seen = new Set();
+    try { seen = new Set(JSON.parse(localStorage.getItem('agita-bp-hint') || '[]')); } catch {}
+    if (seen.has(party.id)) { setShowBpHint(false); return; }
+    seen.add(party.id);
+    try { localStorage.setItem('agita-bp-hint', JSON.stringify([...seen].slice(-200))); } catch {}
+    setShowBpHint(true);
+  }, [party?.id]);
   const [messages, setMessages] = useState([]);
   const [people, setPeople] = useState(0);
   const [peopleList, setPeopleList] = useState([]);
@@ -2305,7 +2317,7 @@ export default function Party() {
               👑 {mediator.avatar ? mediator.avatar + ' ' : ''}{mediator.display_name}
             </p>
           )}
-          <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>
+          {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
         <div className="party-actions">
           <div className="menu-wrap">
