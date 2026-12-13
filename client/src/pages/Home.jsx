@@ -651,27 +651,25 @@ export default function Home() {
   const partyFar = p => pos
     ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
     : false;
-  // aba "Seu rolê": meus bate-papos em cima + rolês de outras pessoas embaixo
-  // aba "Encontrar rolês": mapa de eventos + só bate-papos de eventos
+  // aba "Seu rolê": SÓ os rolês do usuário — sem mapa
+  // aba "Encontrar rolês": mapa com eventos + todos os rolês rolando
+  // (inclusive os seus — "seu rolê no mapa") + listas de eventos e de
+  // rolês criados por outras pessoas
   const isMine = p => p.created_by === user?.id || !!p.you_in;
   // bate-papo de evento mora SÓ na aba Encontrar
   const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
   const farParties = sortedParties.filter(p => isMine(p) && !p.event_id && partyFar(p));
   const myParties = [...hereParties, ...farParties];
-  // aba "Seu rolê" mostra TUDO: seus rolês em cima, e embaixo os criados
-  // por outras pessoas (rolês de evento ficam só no Explorar)
+  // aba Encontrar: rolês de OUTRAS pessoas (rolê de evento fica na
+  // seção de eventos; os seus ficam em "Seu rolê")
   const othersParties = sortedParties.filter(p => !p.event_id && !isMine(p));
-  // aba Encontrar: só bate-papos de EVENTOS (party vinculada a event_id) —
-  // rolê criado no app é "Seu rolê", não aparece aqui
   const eventParties = sortedParties.filter(p => p.event_id);
-  // memo: arrays novos a cada render re-disparariam o FitAll (re-enquadraria
-  // o mapa sem motivo)
-  // mapa da aba Encontrar = só eventos (mapEvents); mapa da aba Seu rolê =
-  // só os seus rolês
-  const mapParties = useMemo(() => tab === 'mine'
-    ? parties.filter(p => !p.event_id && isMine(p))
+  // mapa da aba Encontrar = eventos + todos os rolês orgânicos (seus e
+  // dos outros) — memo evita re-disparar o FitAll a cada render
+  const mapParties = useMemo(() => tab === 'explore'
+    ? parties.filter(p => !p.event_id)
     : [],
-    [parties, tab, user?.id]);
+    [parties, tab]);
   const mapEvents = useMemo(() => tab === 'explore' ? visibleEvents : [], [tab, visibleEvents]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
@@ -846,17 +844,18 @@ export default function Home() {
       </div>
       )}
 
-      <h2 className="chat-section map-title">{tab === 'mine' ? '🗺️ Sua localização' : '🗺️ Eventos hoje'}</h2>
+      {tab === 'explore' && (
+      <>
+      <h2 className="chat-section map-title">Eventos hoje</h2>
       {!mapOpen ? (
         // mapa recolhido: barra evidenciada — mostra o que tem dentro e
         // convida a abrir; tocar expande e lembra a escolha
         <button className="map-collapsed" onClick={toggleMap}>
-          <span className="map-collapsed-icon">🗺️</span>
           <span className="map-collapsed-text">
-            <b>{tab === 'mine' ? 'Seu rolê no mapa' : 'Eventos no mapa'}</b>
+            <b>Eventos hoje</b>
             <small>
-              {(tab === 'mine' ? mapParties.length : mapEvents.length) > 0
-                ? `${tab === 'mine' ? mapParties.length : mapEvents.length} ponto${(tab === 'mine' ? mapParties.length : mapEvents.length) > 1 ? 's' : ''} marcado${(tab === 'mine' ? mapParties.length : mapEvents.length) > 1 ? 's' : ''}`
+              {mapEvents.length + mapParties.length > 0
+                ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''} · ${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}`
                 : 'toque pra ver'}
               {' · tocar pra abrir'}
             </small>
@@ -864,7 +863,7 @@ export default function Home() {
           <span className="map-collapsed-chev">▾</span>
         </button>
       ) : (
-      <div className={`map-wrap${tab === 'mine' ? ' small' : ''}`}>
+      <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
           zoomControl={false} attributionControl={false}>
@@ -1024,14 +1023,16 @@ export default function Home() {
         <button className="map-collapse-btn" title="Recolher mapa" onClick={toggleMap}>▴</button>
       </div>
       )}
+      </>
+      )}
 
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
-        {tab === 'explore' && pos && eventParties.length === 0 && (
-          <p className="empty">Nenhum bate-papo de evento rolando agora.<br /><b>Os eventos de hoje estão no mapa — toque num deles e entre na conversa.</b></p>
+        {tab === 'explore' && pos && othersParties.length === 0 && eventParties.length === 0 && (
+          <p className="empty">Nada rolando por perto agora.<br /><b>Os eventos de hoje estão no mapa — toque num deles e entre na conversa.</b></p>
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
@@ -1040,7 +1041,7 @@ export default function Home() {
             {myParties.map(p => partyRow(p, true))}
           </>
         )}
-        {tab === 'mine' && othersParties.length > 0 && (
+        {tab === 'explore' && othersParties.length > 0 && (
           <>
             <h2 className="chat-section">🎧 Rolês rolando por aí</h2>
             <p className="chat-group-hint">Bate-papos criados por outras pessoas — toque pra entrar na conversa.</p>
