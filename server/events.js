@@ -406,11 +406,18 @@ const OTHER_STATE_RE = new RegExp(
   'iu');
 // marca de "isso é DF mesmo" — salva falsos positivos tipo
 // "Centro Comercial Amazonas" (nome de venue, não o estado)
-const DF_MARKER_RE = /(brasil[ií]a|distrito federal|\bdf\b|asa (?:sul|norte)|taguatinga|ceil[aâ]ndia|guar[aá]|[aá]guas claras|gama\b|sobradinho|planaltina|brazl[aâ]ndia|santa maria|cruzeiro|lago (?:sul|norte)|sudoeste|noroeste|park ?way|n[uú]cleo bandeirante|riacho fundo|recanto das emas|s[aã]o sebasti[aã]o|itapo[aã]|varj[aã]o|parano[aá]|jardim bot[aâ]nico|vicente pires|luzi[aâ]nia|valpara[ií]so|[aá]guas lindas|setor|quadra|conjunto|comercial (?:sul|norte)|\b(?:sbs|sbn|scs|scn|shcs?|smhs?|sqs|sqn|sqsw|cls|cln|saan|sia|sig|stag|sres|crs|sas)\b)/i;
+const DF_MARKER_RE = /(brasil[ií]a|distrito federal|\bdf\b|asa (?:sul|norte)|taguatinga|ceil[aâ]ndia|guar[aá](?![a-zA-ZÀ-ÖØ-öø-ÿ])|[aá]guas claras|gama\b|sobradinho|planaltina|brazl[aâ]ndia|santa maria|cruzeiro|lago (?:sul|norte)|sudoeste|noroeste|park ?way|n[uú]cleo bandeirante|riacho fundo|recanto das emas|s[aã]o sebasti[aã]o|itapo[aã]|varj[aã]o|parano[aá]|jardim bot[aâ]nico|vicente pires|luzi[aâ]nia|valpara[ií]so|[aá]guas lindas|setor|quadra|conjunto|comercial (?:sul|norte)|\b(?:sbs|sbn|scs|scn|shcs?|smhs?|sqs|sqn|sqsw|cls|cln|saan|sia|sig|stag|sres|crs|sas)\b)/i;
+// NB: "guará" tem fronteira (?!letra) — sem ela "Guarajuba" (BA) casava
+// como se fosse o bairro Guará-DF e o evento baiano passava no filtro
 function foreignVenue(venue) {
   const v = venue || '';
   return OTHER_STATE_RE.test(v) && !DF_MARKER_RE.test(v);
 }
+
+// nomes de CIDADES fora do DF — o filtro de estados não pega "em
+// Florianópolis"/"em Salvador" (são cidades, não estados). Usado só
+// pelo coletor Funwave, que agrega eventos de várias cidades.
+const OTHER_CITY_RE = /(salvador|florian[oó]polis|s[aã]o paulo|curitiba|campinas|porto alegre|fortaleza|recife|natal|macei[oó]|s[aã]o lu[ií]s|bel[eé]m|manaus|rio de janeiro|belo horizonte|joinville|itaja[ií]|jurere|guarajuba|porto seguro|cuiab[aá]|campo grande|dourados|aracaju|teresina|juiz de fora|uberlandia|guarulhos|osasco|ribeir[aã]o preto|sorocaba|santos|ilhabela|ubatuba|caraguatatuba|paraty|arraial|b[uú]zios|balne[aá]rio cambori[uú]|navegantes|itapema|praia do rosa|ilha grande|angra dos reis|cabo frio|trancoso|penha|piçarras|imbituba|torres|gramado|canela|florianópolis)/i;
 
 function eventDates(ev) {
   const start = ev.startDate ? new Date(ev.startDate) : null;
@@ -700,6 +707,75 @@ async function collectMeuBilhete() {
   return rows.filter(Boolean);
 }
 
+// ---------- Funwave (funwave.com.br — WP/JetEngine, schema.org Event) ----------
+// A home lista ~40 eventos de várias cidades do Brasil; cada página tem
+// JSON-LD Event com nome/descrição/data/local (sem lat/lng). Coletamos
+// todos — o funil padrão (foreignVenue + geocoder ancorado no DF) filtra.
+function funwaveEvent(html) {
+  for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    try {
+      const data = JSON.parse(m[1]);
+      const graph = Array.isArray(data?.['@graph']) ? data['@graph'] : [data];
+      for (const node of graph) {
+        if (node?.['@type'] !== 'Event') continue;
+        // location vem malformado: [[], {Place}] — pega o objeto Place
+        // de verdade (o [] vazio também é typeof 'object', por isso
+        // filtra por @type/name em vez de só typeof)
+        const loc = node.location;
+        const place = Array.isArray(loc)
+          ? loc.find(x => x && typeof x === 'object' && !Array.isArray(x) && (x['@type'] || x.name))
+          : loc;
+        const venue = place?.name || (typeof loc === 'string' ? loc : '');
+        return {
+          name: node.name || '',
+          description: node.description || '',
+          start_at: node.startDate || null,
+          end_at: node.endDate || null,
+          venue: String(venue || ''),
+          url: node.url || null,
+        };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+async function collectFunwave() {
+  const html = await fetchText('https://funwave.com.br', 15000);
+  const slugs = [...new Set(
+    [...html.matchAll(/href="https:\/\/funwave\.com\.br\/eventos\/([a-z0-9\-]+)\/"/g)].map(m => m[1])
+  )];
+  const rows = await mapPool(slugs, CONCURRENCY, async (slug) => {
+    try {
+      const page = await fetchText(`https://funwave.com.br/eventos/${slug}/`, 10000);
+      const ev = funwaveEvent(page);
+      if (!ev?.name || !ev.start_at) return null;
+      const desc = (ev.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+      const venueTxt = ev.venue || '';
+      // venue/nome/slug declarando outro estado ou outra cidade nunca
+      // entra — o funil de estados não pega "em Florianópolis" (cidade,
+      // não estado), por isso o OTHER_CITY_RE extra só aqui
+      const foreignTxt = `${slug} ${ev.name} ${venueTxt} ${desc.slice(0, 200)}`;
+      if (foreignVenue(foreignTxt) ||
+          (OTHER_CITY_RE.test(foreignTxt) && !DF_MARKER_RE.test(foreignTxt))) return null;
+      const geo = await catalogGeo(ev.name, venueTxt, null, null);
+      if (!geo) return null;
+      return {
+        id: `funwave-${slug}`, name: ev.name.slice(0, 140), description: desc,
+        source: 'funwave', category: eventCategory(`${ev.name} ${desc} ${venueTxt}`),
+        start_at: ev.start_at, end_at: ev.end_at,
+        lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, desc),
+        geo_fallback: geo.fallback ? 1 : 0,
+        url: ev.url || `https://funwave.com.br/eventos/${slug}/`,
+        venue: venueTxt.slice(0, 200), trusted: geo.trusted
+      };
+    } catch { return null; }
+  });
+  const ok = rows.filter(Boolean);
+  console.log(`📅 funwave: ${slugs.length} eventos na home, ${ok.length} coletados`);
+  return ok;
+}
+
 // ---------- coleta ----------
 let lastCatalogRun = 0;
 
@@ -710,6 +786,7 @@ export async function refreshCatalog() {
   try { all.push(...await collectIngresse()); } catch (e) { console.error('events ingresse:', e.message); }
   try { all.push(...await collectBilheteria()); } catch (e) { console.error('events bilheteria:', e.message); }
   try { all.push(...await collectMeuBilhete()); } catch (e) { console.error('events meubilhete:', e.message); }
+  try { all.push(...await collectFunwave()); } catch (e) { console.error('events funwave:', e.message); }
   let skippedForeign = 0;
   for (const e of all) {
     // mesmo funil do mapa do dia: venue declarando outro estado não

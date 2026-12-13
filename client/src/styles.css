@@ -234,6 +234,11 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .leaflet-popup.ev-popup .leaflet-popup-content {
   max-height: 65vh; overflow-y: auto;
 }
+/* botão "link do rolê" no popup do evento — secundário, abaixo do CTA */
+.ev-popup .ev-link-btn {
+  display: block; width: 100%; margin-top: 8px;
+  padding: 8px 10px; font-size: .8rem;
+}
 .leaflet-control-attribution { font-size: 9px !important; }
 
 .party-list { padding: 0 16px; }

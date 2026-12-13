@@ -186,6 +186,7 @@ export default function Home() {
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState('mine'); // 'mine' = Crie seu rolê · 'explore' = Encontre seu rolê
   const [events, setEvents] = useState([]);
+  const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
@@ -905,6 +906,19 @@ export default function Home() {
                     onClick={() => openEvent(ev)}>
                     💬 Entrar no bate-papo
                   </button>
+                  {ev.linked_party_id && (
+                    <button className="btn-secondary ev-link-btn"
+                      onClick={e => {
+                        e.stopPropagation();
+                        const url = window.location.origin + '/app/festa/' + ev.linked_party_id;
+                        navigator.clipboard?.writeText(url).then(() => {
+                          setCopiedLink(ev.id);
+                          setTimeout(() => setCopiedLink(c => c === ev.id ? null : c), 2000);
+                        }).catch(() => {});
+                      }}>
+                      {copiedLink === ev.id ? '✅ link copiado!' : '🔗 link do rolê'}
+                    </button>
+                  )}
                 </Popup>
               </Marker>
             </React.Fragment>
