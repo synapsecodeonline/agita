@@ -303,10 +303,12 @@ function venueCoords(text) {
   return null;
 }
 
-async function geocodeAddress(loc, locality) {
+async function geocodeAddress(loc, locality, anchor) {
+  // anchor: {lat,lng,km} explícito | null = sem âncora (aceita qualquer
+  // resultado no Brasil) | undefined = comportamento DF de sempre
   const raw = (loc || '').trim();
   if (!raw && !locality) return null;
-  const key = `${raw}|${locality || ''}`.toLowerCase();
+  const key = `${raw}|${locality || ''}|${anchor === null ? 'BR' : anchor ? `${anchor.lat},${anchor.lng}` : 'DF'}`.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
 
   // venue conhecido → exato, sem geocoder
@@ -340,12 +342,15 @@ async function geocodeAddress(loc, locality) {
   // perto dela (geocoder errando de cidade punha o marcador a centenas
   // de km). Sem região citada, âncora = centro do DF — fonte é agenda
   // do DF, resultado a >150km é errado com certeza.
-  const areaHit = dfAreaFallback(`${raw} ${locality || ''}`);
-  const anchor = areaHit || { lat: DF_CENTER.lat, lng: DF_CENTER.lng };
+  // anchor explícito (eventos nacionais) substitui a lógica DF;
+  // anchor=null aceita o 1º resultado válido no Brasil.
+  const areaHit = anchor === undefined ? dfAreaFallback(`${raw} ${locality || ''}`) : null;
+  const anchorPt = anchor === null ? null : (anchor || areaHit || { lat: DF_CENTER.lat, lng: DF_CENTER.lng });
   // raio: ~60km cobre DF + Entorno mesmo ancorado num bairro; 150km só
   // pro centróide (aceita Luziânia/Formosa, rejeita outro estado)
-  const anchorKm = areaHit ? 60 : 150;
-  const nearAnchor = (r) => haversineM(r.lat, r.lng, anchor.lat, anchor.lng) <= anchorKm * 1000;
+  const anchorKm = anchor ? (anchor.km || 80) : (areaHit ? 60 : 150);
+  const nearAnchor = anchorPt === null ? () => true
+    : (r) => haversineM(r.lat, r.lng, anchorPt.lat, anchorPt.lng) <= anchorKm * 1000;
 
   let result = null;
   for (const q of candidates) {
@@ -354,15 +359,16 @@ async function geocodeAddress(loc, locality) {
     if (!ok.length) continue;
     // entre os candidatos válidos, o mais perto da âncora vence —
     // homônimo na cidade certa ganha do primeiro da lista
-    ok.sort((a, b) => haversineM(a.lat, a.lng, anchor.lat, anchor.lng)
-                   - haversineM(b.lat, b.lng, anchor.lat, anchor.lng));
+    if (anchorPt) {
+      ok.sort((a, b) => haversineM(a.lat, a.lng, anchorPt.lat, anchorPt.lng)
+                     - haversineM(b.lat, b.lng, anchorPt.lat, anchorPt.lng));
+    }
     result = { lat: ok[0].lat, lng: ok[0].lng, fallback: false };
     break;
   }
-  // geocoders fora do ar/rate-limit → centroide da região do DF.
-  // Melhor um marcador ~2km do venue que evento nenhum no mapa —
-  // marcado como fallback pro client sinalizar "localização aproximada"
-  if (!result) result = anchor ? { ...anchor, fallback: true } : null;
+  // geocoders fora do ar/rate-limit → centroide da âncora (ou nada,
+  // quando anchor=null). Melhor um marcador aproximado que evento nenhum.
+  if (!result && anchorPt) result = { lat: anchorPt.lat, lng: anchorPt.lng, fallback: true };
   geoCache.set(key, result);
   return result;
 }
@@ -393,6 +399,27 @@ async function catalogGeo(name, venue, lat, lng) {
   const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
   if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: !!g.fallback };
   return { lat: DF_CENTER.lat, lng: DF_CENTER.lng, trusted: false, fallback: true };
+}
+
+// ---------- geo pra fontes NACIONAIS ----------
+// Diferente do catalogGeo (ancorado no DF), aqui a fonte já diz a cidade
+// do evento (Sympla "Cidade, UF", Rolebom slug, Ingresse place.city) —
+// pin de fonte só é confiável se cair no Brasil; se contradizer a cidade
+// (>150km do centro dela), geocodifica; sem geo → centro da cidade com
+// fallback (melhor um pin aproximado que um lugar errado).
+async function catalogGeoNat(name, venue, lat, lng, cityLabel) {
+  const v = venueCoords(`${name || ''} ${venue || ''}`);
+  if (v) return { lat: v.lat, lng: v.lng, trusted: true, fallback: false };
+  const cg = cityLabel ? await cityGeo(cityLabel) : null;
+  const anchor = cg ? { lat: cg.lat, lng: cg.lng, km: 80 } : null;
+  const srcOk = typeof lat === 'number' && Number.isFinite(lat)
+    && inBrazil(lat, lng)
+    && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000);
+  if (srcOk) return { lat, lng, trusted: true, fallback: false };
+  const g = await geocodeAddress(`${name || ''} ${venue || ''}`, cityLabel || '', anchor);
+  if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
+  if (cg) return { lat: cg.lat, lng: cg.lng, trusted: false, fallback: true };
+  return null; // sem cidade nem geo → evento sem pin, descartado
 }
 
 // evento cujo LOCAL declarado é outro estado não entra no mapa do DF.
@@ -500,59 +527,88 @@ function overlapsTodaySP(startISO, endISO) {
   return s && e && s < dayEnd && e > dayStart;
 }
 
+// ---------- Sympla nacional ----------
+// A Sympla migrou pra React Router: /eventos.data?city=all&page=N devolve
+// a base inteira (~15k eventos) com {id,title,path,location:"Cidade, UF",
+// startsAt,endsAt}. Pagina até passar de hoje; detalhe de cada evento de
+// hoje vem do hydration da página (venue + coords exatas), com cache
+// eterno em event_detail — sem cache seriam ~200 fetches a cada 30min.
 async function collectSympla() {
-  const html = await fetchText('https://www.sympla.com.br/eventos/brasilia-df', 15000);
-  const all = symplaEvents(html);
-  const rows = [];
-  for (const e of all) {
-    const loc = e.location || {};
-    if ((loc.state || '').toUpperCase() !== 'DF') continue;
-    if (!overlapsTodaySP(e.start_date, e.end_date)) continue;
-    const lat = parseFloat(loc.lat), lng = parseFloat(loc.lon);
-    // a listagem não traz descrição — busca a página do evento pra
-    // classificar em nome + descrição + organizador + performer.
-    // Só eventos de hoje no DF passam por aqui.
-    let description = '', pageEv = null;
-    try {
-      const page = await fetchText(e.url || `https://www.sympla.com.br/evento/x/${e.id}`, 8000);
-      pageEv = extractEvent(page);
-      description = (pageEv?.description || '').slice(0, 500);
-    } catch { /* sem página */ }
-    const text = `${e.name} ${description} ${e.organizer?.name || ''} ${pageEv?.performer ? JSON.stringify(pageEv.performer) : ''}`;
-    const venueTxt = loc.name || loc.address || '';
-    const geo = await catalogGeo(e.name, venueTxt, lat, lng);
-    rows.push({
-      id: `sympla-${e.id}`, name: (e.name || '').slice(0, 140), description, source: 'sympla',
-      category: eventCategory(text),
-      start_at: e.start_date || null, end_at: e.end_date || null,
-      lat: geo.lat, lng: geo.lng, radius_m: eventRadius(e.name, description),
-      geo_fallback: geo.fallback ? 1 : 0,
-      url: e.url || `https://www.sympla.com.br/evento/x/${e.id}`,
-      venue: venueTxt.slice(0, 200), trusted: geo.trusted
-    });
+  const { y, m, d } = todaySP();
+  const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
+  const dayEnd = dayStart.getTime() + 86400e3;
+  const items = [];
+  for (let page = 1; page <= 15; page++) {
+    const json = await fetchText(`https://www.sympla.com.br/eventos.data?city=all&page=${page}`, 15000, BROWSER_UA);
+    const ev = symplaEventsData(symplaDecode(JSON.parse(json)));
+    if (!ev?.items?.length) break;
+    items.push(...ev.items);
+    // ordenado por data: o startsAt mais antigo da página já passou de
+    // hoje → não tem mais evento de hoje adiante
+    const oldest = Math.min(...ev.items.map(i => (i.startsAt || Infinity) * 1000));
+    if (oldest > dayEnd || !ev.hasMore) break;
   }
-  console.log(`📅 sympla: ${all.length} eventos na página, ${rows.length} de hoje`);
-  return rows;
+  // só os que acontecem hoje + veto barato no título ANTES do fetch de
+  // detalhe (museu/circo/congresso morre aqui sem gastar request)
+  const today = items.filter(i => {
+    const s = i.startsAt ? i.startsAt * 1000 : null;
+    const e = i.endsAt ? i.endsAt * 1000 : s;
+    if (!s || s >= dayEnd || e <= dayStart.getTime()) return false;
+    const t = `${i.title || ''} ${i.location || ''}`;
+    return !RELIGIOUS_VETO.test(t) && !NON_PARTY_VETO.test(t);
+  });
+  console.log(`📅 sympla: ${items.length} listados, ${today.length} de hoje candidatos`);
+  const rows = await mapPool(today, CONCURRENCY, async (i) => {
+    try {
+      const det = await symplaDetail(i.id);
+      const name = (det?.name || i.title || '').slice(0, 140);
+      if (!name) return null;
+      const desc = det?.description || '';
+      const venueTxt = det?.venue || i.location || '';
+      const cityLabel = det?.city ? `${det.city}${det.state ? ', ' + det.state : ''}` : (i.location || '');
+      const text = `${name} ${desc} ${venueTxt} ${i.location || ''}`;
+      const geo = await catalogGeoNat(name, venueTxt, det?.lat, det?.lng, cityLabel);
+      if (!geo) return null;
+      const sIso = det?.start_at || (i.startsAt ? new Date(i.startsAt * 1000).toISOString() : null);
+      const eIso = det?.end_at || (i.endsAt ? new Date(i.endsAt * 1000).toISOString() : null);
+      return {
+        id: `sympla-${i.id}`, name, description: desc, source: 'sympla',
+        category: eventCategory(text),
+        start_at: sIso, end_at: eIso && eIso !== sIso ? eIso : null,
+        lat: geo.lat, lng: geo.lng, radius_m: eventRadius(name, desc),
+        geo_fallback: geo.fallback ? 1 : 0,
+        url: i.path || `https://www.sympla.com.br/evento/x/${i.id}`,
+        venue: venueTxt.slice(0, 200), trusted: geo.trusted
+      };
+    } catch { return null; }
+  });
+  const ok = rows.filter(Boolean);
+  console.log(`📅 sympla: ${ok.length} eventos de hoje coletados`);
+  return ok;
 }
 
 // ---------- Ingresse (API pública de busca — todos os dias) ----------
 // event-search.ingresse.com/{companyId} — companyId=1 é a Ingresse.
 // Cloudflare exige UA de browser; Node fetch com headers passa.
-async function collectIngresse() {
+// state= aceita qualquer UF — loop nos 27 estados cobre o país todo.
+const BR_UFS = ['ac','al','am','ap','ba','ce','df','es','go','ma','mt','ms','mg','pa','pb','pr','pe','pi','rj','rn','rs','ro','rr','sc','sp','se','to'];
+const UF_NAMES = { ac:'AC',al:'AL',am:'AM',ap:'AP',ba:'BA',ce:'CE',df:'DF',es:'ES',go:'GO',ma:'MA',mt:'MT',ms:'MS',mg:'MG',pa:'PA',pb:'PB',pr:'PR',pe:'PE',pi:'PI',rj:'RJ',rn:'RN',rs:'RS',ro:'RO',rr:'RR',sc:'SC',sp:'SP',se:'SE',to:'TO' };
+
+async function collectIngresseState(state) {
   const rows = [];
   for (let offset = 0; offset < 400; offset += 100) {
-    const url = `https://event-search.ingresse.com/1?state=df&size=100&from=now-2d&to=now+120d&offset=${offset}`;
+    const url = `https://event-search.ingresse.com/1?state=${state}&size=100&from=now-2d&to=now+120d&offset=${offset}`;
     const r = await fetch(url, {
       headers: { ...BROWSER_UA, Accept: 'application/json' },
       signal: AbortSignal.timeout(15000)
     });
-    if (!r.ok) throw new Error(`ingresse HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`ingresse ${state} HTTP ${r.status}`);
     const d = await r.json();
     const hits = d?.data?.hits || [];
     for (const h of hits) {
       const s = h._source || {};
       const place = s.place || {};
-      if ((place.state || '').toUpperCase() !== 'DF') continue;
+      if ((place.state || '').toUpperCase() !== state.toUpperCase()) continue;
       const lat = parseFloat(place.latitude), lng = parseFloat(place.longitude);
       const sessions = (s.sessions || []).filter(x => x?.dateTime);
       if (!sessions.length) continue;
@@ -562,7 +618,9 @@ async function collectIngresse() {
       const cats = (s.categories || []).map(c => c?.name || c || '').join(' ');
       const text = `${s.title || ''} ${desc} ${cats}`;
       const venueTxt = place.name || `${place.city || ''} - ${place.state || ''}`;
-      const geo = await catalogGeo(s.title, venueTxt, lat, lng);
+      const cityLabel = place.city ? `${place.city}, ${UF_NAMES[state] || state.toUpperCase()}` : null;
+      const geo = await catalogGeoNat(s.title, venueTxt, lat, lng, cityLabel);
+      if (!geo) continue;
       rows.push({
         id: `ingresse-${s.id}`, name: (s.title || '').slice(0, 140), description: desc,
         category: eventCategory(text),
@@ -576,7 +634,16 @@ async function collectIngresse() {
     }
     if (hits.length < 100) break;
   }
-  console.log(`📅 ingresse: ${rows.length} eventos (todos os dias)`);
+  return rows;
+}
+
+async function collectIngresse() {
+  const rows = [];
+  for (const st of BR_UFS) {
+    try { rows.push(...await collectIngresseState(st)); }
+    catch (e) { console.error(`events ingresse ${st}:`, e.message); }
+  }
+  console.log(`📅 ingresse: ${rows.length} eventos (todos os dias, ${BR_UFS.length} estados)`);
   return rows;
 }
 
@@ -752,13 +819,10 @@ async function collectFunwave() {
       if (!ev?.name || !ev.start_at) return null;
       const desc = (ev.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
       const venueTxt = ev.venue || '';
-      // venue/nome/slug declarando outro estado ou outra cidade nunca
-      // entra — o funil de estados não pega "em Florianópolis" (cidade,
-      // não estado), por isso o OTHER_CITY_RE extra só aqui
-      const foreignTxt = `${slug} ${ev.name} ${venueTxt} ${desc.slice(0, 200)}`;
-      if (foreignVenue(foreignTxt) ||
-          (OTHER_CITY_RE.test(foreignTxt) && !DF_MARKER_RE.test(foreignTxt))) return null;
-      const geo = await catalogGeo(ev.name, venueTxt, null, null);
+      // Funwave é nacional: sem filtro de estado/cidade — a coordenada
+      // (ou o centro da cidade detectada) decide onde o evento aparece.
+      // Quem está no DF não vê evento de SC; quem está em SC vê.
+      const geo = await catalogGeoNat(ev.name, venueTxt, null, null, null);
       if (!geo) return null;
       return {
         id: `funwave-${slug}`, name: ev.name.slice(0, 140), description: desc,
@@ -776,6 +840,141 @@ async function collectFunwave() {
   return ok;
 }
 
+// ---------- Sympla nacional (React Router single-fetch) ----------
+// /eventos.data?city=all&page=N devolve TODA a base da Sympla (~15k
+// eventos) num JSON "flattened": array denso onde objetos usam chaves
+// "_N" (índice da chave no array) e valores inteiros (índice do valor).
+// Decodifica pra estrutura normal {items:[{id,title,path,location,
+// startsAt,...}]}.
+function symplaDecode(flat) {
+  const val = (v) => {
+    if (typeof v === 'number') {
+      if (v < 0) return undefined; // sentinela do formato (undefined/hole)
+      return elem(flat[v]);
+    }
+    if (typeof v === 'string' && v[0] === '_' && /^\d+$/.test(v.slice(1))) {
+      return elem(flat[+v.slice(1)]);
+    }
+    return v;
+  };
+  const elem = (x) => {
+    if (Array.isArray(x)) return x.map(val);
+    if (x && typeof x === 'object') {
+      const o = {};
+      for (const [k, vv] of Object.entries(x)) {
+        const key = (typeof k === 'string' && k[0] === '_' && /^\d+$/.test(k.slice(1)))
+          ? flat[+k.slice(1)] : k;
+        const value = val(vv);
+        if (value !== undefined) o[key] = value;
+      }
+      return o;
+    }
+    return x;
+  };
+  return elem(flat[0]);
+}
+
+// acha o objeto {items,total,page,...} dentro do payload decodificado
+function symplaEventsData(decoded) {
+  let found = null;
+  const walk = (x, depth) => {
+    if (found || depth > 8 || !x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { for (const i of x) walk(i, depth + 1); return; }
+    if (Array.isArray(x.items) && typeof x.total === 'number') { found = x; return; }
+    for (const v of Object.values(x)) walk(v, depth + 1);
+  };
+  walk(decoded, 0);
+  return found;
+}
+
+// centro da cidade/município — fallback de pin quando a fonte não traz
+// coords de venue. Cache em city_geo (label normalizado → lat/lng) com
+// Nominatim como geocoder de cidade (1x por cidade, pra sempre).
+async function cityGeo(label) {
+  const key = (label || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!key) return null;
+  if (geoCache.has('city:' + key)) return geoCache.get('city:' + key);
+  try {
+    const row = await db.prepare('SELECT lat,lng FROM city_geo WHERE label=?').get(key);
+    if (row) { const r = { lat: row.lat, lng: row.lng }; geoCache.set('city:' + key, r); return r; }
+  } catch { /* tabela pode não existir ainda */ }
+  try {
+    const rs = await enqueueGeo(() => geocodeQuery(`${label}, Brasil`));
+    const ok = (rs || []).find(r => inBrazil(r.lat, r.lng));
+    if (ok) {
+      const r = { lat: ok.lat, lng: ok.lng };
+      geoCache.set('city:' + key, r);
+      try {
+        await db.prepare(`CREATE TABLE IF NOT EXISTS city_geo (label TEXT PRIMARY KEY, lat REAL, lng REAL)`).run();
+        await db.prepare('INSERT OR REPLACE INTO city_geo (label,lat,lng) VALUES (?,?,?)').run(key, ok.lat, ok.lng);
+      } catch {}
+      return r;
+    }
+  } catch {}
+  geoCache.set('city:' + key, null);
+  return null;
+}
+
+// detail pages da Sympla ficam em cache eterno — o venue/geo de um
+// evento não muda; sem isso cada refresh de 30min re-baixaria ~200
+// páginas e a Sympla derrubaria a gente por rate-limit
+async function symplaDetail(id) {
+  const ck = 'sympla:' + id;
+  if (detailCache.has(ck)) return detailCache.get(ck);
+  let out = null;
+  try {
+    const row = await db.prepare('SELECT payload FROM event_detail WHERE id=?').get(ck);
+    if (row) out = JSON.parse(row.payload);
+  } catch {}
+  if (!out) {
+    try {
+      // www.sympla.com.br/evento/x/{id} resolve pro slug certo e traz o
+      // hydration com eventsAddress.geolocation (coords EXATAS do venue)
+      const html = await fetchText(`https://www.sympla.com.br/evento/x/${id}`, 10000, BROWSER_UA);
+      out = parseSymplaDetail(html);
+      try {
+        await db.prepare(`CREATE TABLE IF NOT EXISTS event_detail (id TEXT PRIMARY KEY, payload TEXT, fetched_at TEXT)`).run();
+        await db.prepare('INSERT OR REPLACE INTO event_detail (id,payload,fetched_at) VALUES (?,?,datetime(\'now\'))').run(ck, JSON.stringify(out));
+      } catch {}
+    } catch { out = null; }
+  }
+  detailCache.set(ck, out);
+  return out;
+}
+const detailCache = new Map();
+
+function parseSymplaDetail(html) {
+  const i = html.indexOf('"eventHydration"');
+  if (i < 0) return null;
+  const j = html.indexOf('{', i);
+  let depth = 0, end = -1;
+  for (let k = j; k < html.length; k++) {
+    const c = html[k];
+    if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) { end = k + 1; break; } }
+  }
+  if (end < 0) return null;
+  try {
+    const d = JSON.parse(html.slice(j, end));
+    const ev = d?.event || {};
+    const a = ev.eventsAddress || {};
+    const g = a.geolocation || {};
+    const lat = parseFloat(g.latitude), lng = parseFloat(g.longitude);
+    const desc = (ev.detail || ev.strippedDetail || ev.details || '')
+      .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    const venueParts = [a.name, a.address, a.addressNum, a.neighborhood, a.city, a.state]
+      .map(x => (x || '').trim()).filter(Boolean);
+    return {
+      name: ev.name || '', description: desc,
+      venue: venueParts.join(', ').slice(0, 200),
+      city: a.city || '', state: a.state || '',
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
+      start_at: ev.startDate || null, end_at: ev.endDate || null,
+    };
+  } catch { return null; }
+}
+
 // ---------- coleta ----------
 let lastCatalogRun = 0;
 
@@ -789,9 +988,9 @@ export async function refreshCatalog() {
   try { all.push(...await collectFunwave()); } catch (e) { console.error('events funwave:', e.message); }
   let skippedForeign = 0;
   for (const e of all) {
-    // mesmo funil do mapa do dia: venue declarando outro estado não
-    // entra no catálogo — correção vale pra TODA gravação, sempre
-    if (foreignVenue(e.venue)) { skippedForeign++; continue; }
+    // venue declarando outro estado só é veto quando o pin cai no DF —
+    // evento nacional de SP/RJ/etc. tem "SP"/"RJ" no venue legitimamente
+    if (nearDF(e.lat, e.lng) && foreignVenue(e.venue)) { skippedForeign++; continue; }
     await db.prepare(`
       INSERT OR REPLACE INTO event_catalog (slug, name, description, start_at, end_at, lat, lng, radius_m, url, venue, electronic, category, source, geo_fallback, trusted, fetched_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
@@ -832,47 +1031,98 @@ async function catalogToday() {
   }));
 }
 
-export async function collectEvents() {
-  const { y, m, d } = todaySP();
-  const calUrl = `https://rolebom.com/pt-br/${CITY}/calendar/${y}/${parseInt(m)}/${parseInt(d)}`;
+// texto de página com cache eterno em event_detail — evento é one-off,
+// os dados não mudam; sem isso cada refresh re-baixaria centenas de
+// páginas das mesmas fontes e tomaríamos rate-limit/ban
+async function detailText(key, url) {
+  const ck = 'page:' + key;
+  if (detailCache.has(ck)) return detailCache.get(ck);
+  let out = null;
+  try {
+    const row = await db.prepare('SELECT payload FROM event_detail WHERE id=?').get(ck);
+    if (row) out = row.payload;
+  } catch {}
+  if (out == null) {
+    try {
+      out = await fetchText(url, 10000, BROWSER_UA);
+      try {
+        await db.prepare(`CREATE TABLE IF NOT EXISTS event_detail (id TEXT PRIMARY KEY, payload TEXT, fetched_at TEXT)`).run();
+        await db.prepare('INSERT OR REPLACE INTO event_detail (id,payload,fetched_at) VALUES (?,?,datetime(\'now\'))').run(ck, out.slice(0, 200000));
+      } catch {}
+    } catch { out = null; }
+  }
+  detailCache.set(ck, out);
+  return out;
+}
+
+// páginas que o Rolebom cobre (nav do site) — slug → nome de exibição
+// pro geocoder/fallback de cidade
+const ROLEBOM_CITIES = [
+  'brasilia', 'sao-paulo', 'rio-de-janeiro', 'belo-horizonte', 'curitiba',
+  'porto-alegre', 'recife', 'salvador', 'fortaleza', 'sao-luis', 'natal',
+  'joao-pessoa', 'vitoria', 'goiania', 'cuiaba', 'florianopolis',
+  'joinville', 'blumenau', 'balneario-camboriu', 'londrina', 'maringa',
+  'cascavel', 'campo-mourao', 'foz-do-iguacu', 'sorocaba', 'santos',
+  'campinas', 'sao-jose-dos-campos', 'pelotas', 'belem', 'ipatinga',
+];
+const rolebomCityName = slug => slug.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+async function collectRolebomCity(citySlug, y, m, d) {
+  const calUrl = `https://rolebom.com/pt-br/${citySlug}/calendar/${y}/${parseInt(m)}/${parseInt(d)}`;
   const html = await fetchText(calUrl, 15000);
   const slugs = calendarSlugs(html);
-  console.log(`📅 events: ${slugs.length} eventos no calendário de hoje (${y}-${m}-${d})`);
-
+  if (!slugs.length) return [];
+  const cityName = rolebomCityName(citySlug);
   const rows = await mapPool(slugs, CONCURRENCY, async (slug) => {
-    const url = `https://rolebom.com/pt-br/${CITY}/events/${slug}`;
-    const page = await fetchText(url, 8000);
-    const ev = extractEvent(page);
-    if (!ev) return null;
-    // nome+descrição do JSON-LD + tags de categoria + organizador —
-    // descrições do Rolebom são pobres ("confira X em Brasília"), as
-    // tags/org ajudam a classificar certo sem keyword no título
-    const org = ev.organizer?.name || '';
-    const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
-    const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
-    const { start, end } = eventDates(ev);
-    if (!start && !end) return null;
-    const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
-    const locality = ev.location?.address?.addressLocality || 'Brasília';
-    const geo = await geocodeAddress(loc, locality);
-    if (!geo) return null;
-    return {
-      slug, name: ev.name.slice(0, 140), description: (ev.description || '').slice(0, 500),
-      category: eventCategory(text),
-      start_at: start?.toISOString() || null, end_at: end?.toISOString() || null,
-      lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, ev.description),
-      geo_fallback: geo.fallback ? 1 : 0, trusted: !!geo.trusted,
-      url: ev.url || url, venue: (loc || '').slice(0, 200)
-    };
+    try {
+      const url = `https://rolebom.com/pt-br/${citySlug}/events/${slug}`;
+      const page = await detailText(`rolebom-${citySlug}-${slug}`, url);
+      if (!page) return null;
+      const ev = extractEvent(page);
+      if (!ev) return null;
+      const org = ev.organizer?.name || '';
+      const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
+      const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
+      const { start, end } = eventDates(ev);
+      if (!start && !end) return null;
+      const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
+      const locality = ev.location?.address?.addressLocality || cityName;
+      // pin de fonte (JSON-LD às vezes traz geo) → valida contra a cidade
+      const gl = ev.location?.geo || {};
+      const lat = parseFloat(gl.latitude ?? ev.location?.latitude);
+      const lng = parseFloat(gl.longitude ?? ev.location?.longitude);
+      const geo = await catalogGeoNat(ev.name, loc, lat, lng, locality);
+      if (!geo) return null;
+      return {
+        id: `rolebom-${citySlug}-${slug}`, name: ev.name.slice(0, 140),
+        description: (ev.description || '').slice(0, 500),
+        category: eventCategory(text),
+        start_at: start?.toISOString() || null, end_at: end?.toISOString() || null,
+        lat: geo.lat, lng: geo.lng, radius_m: eventRadius(ev.name, ev.description),
+        geo_fallback: geo.fallback ? 1 : 0, trusted: !!geo.trusted,
+        url: ev.url || url, venue: (loc || '').slice(0, 200), source: 'rolebom'
+      };
+    } catch { return null; }
   });
+  return rows.filter(Boolean);
+}
 
+export async function collectEvents() {
+  const { y, m, d } = todaySP();
   // Sympla primeiro: coordenada exata do local (sem geocode) e cobre
-  // festinhas que o Rolebom não agrega. Falha nela não derruba o Rolebom.
+  // festinhas que o Rolebom não agrega. Falha nela não derruba o resto.
   let symplaRows = [];
   try { symplaRows = await collectSympla(); }
   catch (e) { console.error('events sympla:', e.message); }
 
-  const rolebomRows = rows.filter(Boolean).map(r => ({ ...r, id: r.slug, source: 'rolebom' }));
+  // Rolebom: ~30 cidades, cada calendário + páginas de evento (cache
+  // eterno em event_detail — primeira passada é pesada, depois é local)
+  const rolebomRows = [];
+  for (const city of ROLEBOM_CITIES) {
+    try { rolebomRows.push(...await collectRolebomCity(city, y, m, d)); }
+    catch (e) { console.error(`events rolebom ${city}:`, e.message); }
+  }
+  console.log(`📅 events: ${rolebomRows.length} eventos rolebom em ${ROLEBOM_CITIES.length} cidades`);
   // catálogo multi-dia (Ingresse + Bilheteria Digital): renova ~2x ao dia,
   // mas os eventos de HOJE entram no mapa em toda coleta
   if (Date.now() - lastCatalogRun > CATALOG_EVERY_MS) {
@@ -889,7 +1139,7 @@ export async function collectEvents() {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => !foreignVenue(e.venue)).filter(mapEventVisible);
+  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible);
 
   // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
   // nunca fica vazia no meio da reconstrução (evita marcador piscando

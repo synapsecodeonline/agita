@@ -1200,11 +1200,24 @@ app.get('/api/events', auth, async (req, res) => {
   // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
   const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
+  // agenda é nacional: sem filtro de distância o client receberia
+  // ~1-2 mil eventos do Brasil inteiro (mapa inutilizável + ETA estouraria
+  // a cota do TomTom). Só eventos a <=200km do usuário, mais perto primeiro.
+  let near = visible;
+  if (userPos) {
+    near = visible
+      .map(e => ({ ...e, _d: haversineM(e.lat, e.lng, userPos[0], userPos[1]) }))
+      .filter(e => e._d <= 200000)
+      .sort((a, b) => a._d - b._d)
+      .slice(0, 100);
+  } else {
+    near = visible.slice(0, 200); // sem posição: amostra por data, sem ETA
+  }
   if (userPos) {
     // lotes de 3 — a cota free da TomTom estrangula rajada maior e as
     // rotas do fim do Promise.all voltavam vazias (popup sem ETA)
-    for (let i = 0; i < visible.length; i += 3) {
-      await Promise.all(visible.slice(i, i + 3).map(async e => {
+    for (let i = 0; i < near.length; i += 3) {
+      await Promise.all(near.slice(i, i + 3).map(async e => {
         let eta = await tomtomEta(userPos, [e.lat, e.lng]);
         // venue dentro de parque/quadra pode não ter rota de carro —
         // tenta a pé antes de desistir (popup mostra 🚶 nesse caso)
@@ -1214,7 +1227,7 @@ app.get('/api/events', auth, async (req, res) => {
       }));
     }
   }
-  res.json({ events: visible });
+  res.json({ events: near });
 });
 
 // posição aproximada por IP (ip-api.com free, sem key) — fallback de
