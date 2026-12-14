@@ -334,13 +334,16 @@ export default function Home() {
              desc: (cfg || fb).desc || '', color: EVENT_COLOR };
   };
   const pickEvCat = (c) => setEvCat(c);
-  // eventos que sobrepõem HOJE (America/Sao_Paulo) — base do mapa E dos
-  // chips de categoria: chip só aparece se tiver evento visível no mapa
-  // (defesa em profundidade: o server já manda só hoje, mas filtra de
-  // novo — "evento de hoje" = o período SOBREPÕE o dia, então festival
-  // multi-dia que começou ontem e segue hoje continua aparecendo)
+  const [viewCenter, setViewCenter] = useState(null); // centro do mapa — chips/legenda contam o que está NA VISTA
+  // eventos que sobrepõem HOJE (America/Sao_Paulo) E estão no raio de
+  // 80km da vista atual — base do mapa E dos chips: chip só aparece se
+  // tiver evento visível no mapa (defesa em profundidade: o server já
+  // manda só hoje+raio, mas filtra de novo — "evento de hoje" = o
+  // período SOBREPÕE o dia, então festival multi-dia que começou ontem
+  // e segue hoje continua aparecendo)
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
+    const anchor = viewCenter || pos;
     // en-CA devolve "2026-12-14,  21:00" — vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
@@ -351,10 +354,13 @@ export default function Home() {
     return events.filter(e => {
       const s = e.starts_at ? fmt(e.starts_at) : null;
       const en = e.ends_at ? fmt(e.ends_at) : s;
-      if (!s) return true; // sem data: servidor já garantiu hoje
-      return s <= dayEnd && (en || s) >= dayStart;
+      if (s && !(s <= dayEnd && (en || s) >= dayStart)) return false;
+      // raio da vista: sem posição não dá pra provar que tá no raio →
+      // some (melhor ausente que pin de outra cidade parecendo local)
+      if (anchor && e.lat != null && haversineKm(anchor[0], anchor[1], e.lat, e.lng) > 80) return false;
+      return true;
     });
-  }, [tab, events]);
+  }, [tab, events, viewCenter, pos]);
   // contagem por categoria só das que TEM evento hoje no mapa — chip
   // some quando não tem evento daquele tipo (sem filtro morto)
   const evCatCounts = {};
@@ -564,6 +570,7 @@ export default function Home() {
   const handleMapMove = useCallback((c) => {
     const p = posRef.current;
     viewCenterRef.current = c;
+    setViewCenter(c); // chips/legenda reagem na hora pro novo centro
     const evQ = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
     navLockRef.current = Date.now();
     camHoldRef.current = true; // a partir daqui a câmera é do usuário
@@ -1264,7 +1271,7 @@ export default function Home() {
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
-        {framed && tab === 'explore' && events.length > 0 && (
+        {framed && tab === 'explore' && !syncing && todayEvents.length > 0 && (
           <div className="evcat-bar" style={overlayStyle}>
             <button className={`evcat-chip${evCatActive === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
@@ -1288,9 +1295,14 @@ export default function Home() {
           const items = [];
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: typeInfo(t).label }));
-          // eventos = UMA entrada só na legenda (todos laranja — categoria
-          // é detalhe do popup/chips, não da legenda)
-          if (mapEvents.length) items.push({ c: EVENT_COLOR, label: 'Eventos' });
+          // eventos = UMA entrada por categoria REALMENTE no mapa (com
+          // contagem) — legenda condizente com os chips e com os pins
+          const evLg = {};
+          mapEvents.forEach(e => { const c = e.category || 'outros'; evLg[c] = (evLg[c] || 0) + 1; });
+          Object.keys(evLg).forEach(c => {
+            const ci = evCatInfo(c);
+            items.push({ c: ci.color, label: `${ci.icon} ${ci.label} ×${evLg[c]}` });
+          });
           if (pos) items.push({ c: '#7c3aed', label: 'Você' });
           // 1 entrada por tipo/cor presente no mapa — fontes diferentes
           // com a mesma cor+rótulo não duplicam a legenda
