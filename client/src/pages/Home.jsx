@@ -184,8 +184,8 @@ function MapMoveSync({ onMove, autoCamUntil }) {
 function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
-  const flewOnceRef = useRef(false); // a câmera automática voa NO MÁXIMO 1x por sessão
-  const hadWorldRef = useRef(false); // já existiu ponto de mundo no enquadramento
+  const flewOnceRef = useRef(false); // a câmera automática voa no máximo 1x por sessão
+  const lastFlyWorld = useRef(0); // qtd de pontos de mundo no último voo — re-voa se chegar +5
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
@@ -224,12 +224,12 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
-    // a câmera automática voa UMA vez só (e uma 2ª se a 1ª foi sem
-    // pontos de mundo e eles chegaram depois). GPS spoofando de
-    // cidade, eventos chegando em lotes, coleta publicando — NADA
-    // disso pode mais arrancar a câmera do lugar onde o usuário está
-    const canFly = !flewOnceRef.current || (!hadWorldRef.current && worldPts.length > 0);
-    hadWorldRef.current = hadWorldRef.current || worldPts.length > 0;
+    // a câmera automática voa 1x na abertura e UMA vez mais se muitos
+    // pontos novos aparecerem depois (coleta publicando). GPS spoofando,
+    // eventos chegando em lotes pequenos, arraste do usuário — NADA
+    // disso arranca a câmera do lugar
+    const grew = worldPts.length >= lastFlyWorld.current + 5;
+    const canFly = !flewOnceRef.current || grew;
     // usuário comandou a câmera (arrastou o mapa / apertou 📍) — a
     // atualização de eventos NUNCA pode sequestrar a vista de volta;
     // camHold só sai quando ele aperta 📍 de novo
@@ -238,22 +238,22 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     // por ponto novo não pode sequestrar o retorno pra posição dele
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
     flewOnceRef.current = true;
+    lastFlyWorld.current = worldPts.length;
     const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
     const mark = () => { if (autoCamUntil) { map.once('moveend', markAuto); setTimeout(markAuto, 2500); } };
     flew = true;
     onFlight?.(true);
-    if (pos) {
-      // REGRA: o mapa ABRE focado na localização atual — zoom de cidade
-      // (~11), não abraçado em todos os pontos (antes o flyToBounds
-      // mostrava Brasília inteira e eventos de longe pareciam "daqui")
-      map.flyTo(pos, 11, { duration: 0.9 });
-    } else if (pts.length === 1) {
-      map.flyTo(pts[0], 10, { duration: 0.9 });
+    if (pts.length === 1) {
+      // um ponto só (você sem eventos/roles por perto): zoom de cidade
+      map.flyTo(pts[0], 12, { duration: 0.9 });
     } else {
-      // sem GPS: única vez que vale enquadrar os pontos do mundo
+      // enquadra TUDO que está no mapa: sua posição + todos os eventos
+      // e roles do raio — o flyToBounds calcula o zoom que faz todos
+      // os marcadores caberem; maxZoom limita a aproximação quando os
+      // pontos estão colados (não pode virar pin de quarteirão)
       map.flyToBounds(pts, {
-        padding: [40, 40],
-        maxZoom: smartMaxZoom(pts.length),
+        padding: [50, 50],
+        maxZoom: Math.min(smartMaxZoom(pts.length), 13),
         duration: 0.9,
       });
     }
