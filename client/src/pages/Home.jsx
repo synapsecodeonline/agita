@@ -469,7 +469,11 @@ export default function Home() {
         //    travar mudança real de cidade
         //  - um fix de GPS na cidade atual cancela o salto pendente
         //    (os fixes não se revezam confirmando um ao outro)
-        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) { logFix('rej-netfresh'); return; }
+        // rede nunca dá salto de cidade enquanto o GPS está vivo —
+        // janela de 10min (fake GPS manda fix esparso; com 30s a rede
+        // reportando a cidade REAL roubava a cidade de volta depois de
+        // meio minuto = oscilação de job Brasília↔cidade do mock)
+        if (lowQuality && Date.now() - gpsFreshAt.t < 600000) { logFix('rej-netfresh'); return; }
         const pend = jumpRef.pending;
         const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
           haversineKm(pend[0], pend[1], lat, lng) < 20;
@@ -493,7 +497,11 @@ export default function Home() {
         setPos([lat, lng]);
         saveGeo(lat, lng, acc);
       }
-      setPosLive(true); // fix real confirmado — a partir daqui a posição é confiável
+      // posLive = posição CONFIRMADA por GPS real. Fix de rede sozinho
+      // NÃO marca live enquanto o GPS está vivo (janela de 10min) —
+      // senão o Wi-Fi/cell da cidade real registrava a cidade errada
+      // quando o usuário estava com a posição mudada (mock/GPS novo)
+      if (!lowQuality || Date.now() - gpsFreshAt.t > 600000) setPosLive(true);
       setPosAcc(acc);
       setGeoErr(''); setGeoStale(false);
       logFix('accept');
