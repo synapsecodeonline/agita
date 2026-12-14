@@ -49,7 +49,7 @@ export default function EventPage() {
     const res = await api('/checkin', {
       method: 'POST',
       body: JSON.stringify({
-        ...(ev.linked_party_id ? { party_id: ev.linked_party_id } : { event_id: ev.id }),
+        ...(ev.linked_party_id ? { party_id: ev.linked_party_id } : { event_id: ev.id, create: true }),
         install_id: getInstallId(),
         ...(g ? { lat: g.lat, lng: g.lng, acc: g.acc ?? undefined } : {})
       })

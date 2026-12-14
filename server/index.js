@@ -968,6 +968,13 @@ app.post('/api/checkin', auth, async (req, res) => {
     if (!ev) return res.status(404).json({ error: 'esse evento não existe mais' });
     party = await db.prepare(`SELECT * FROM parties WHERE event_id = ? AND status NOT IN ('ENDED','ARCHIVED')`).get(ev.id);
     if (!party) {
+      // CRIAÇÃO SÓ COM create:true — a página /evento manda a flag no
+      // botão "Começar o bate-papo". Client antigo (bundle em cache)
+      // que só abria o evento NÃO cria mais chat fantasma: recebe
+      // needs_create e mostra aviso em vez de nascer um bate-papo
+      // que ninguém pediu + push "Novo rolê" pra todo mundo.
+      if (req.body?.create !== true)
+        return res.status(409).json({ error: 'Abre o evento e toca em "Começar o bate-papo" pra criar o chat', needs_create: true });
       const id = uuid();
       // tipo do rolê do evento segue a CATEGORIA quando ela é
       // eletrônica (o chat vira "Eletrônica 🎧", não "Rolêzinho");
