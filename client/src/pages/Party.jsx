@@ -460,7 +460,7 @@ export default function Party() {
     if (party && pos && distance !== null) {
       const acc = Math.min((pos?.acc ?? posRef.current?.acc) || 0, 500);
       if (distance > (party.radius_m + 200 + acc)) {
-        flash('📡 Live é rolê presencial — chega no rolê que eu libero a transmissão 🔴');
+        flash('📡 Você tá longe do rolê — live só transmite de dentro do rolê. Chega mais perto 🔴');
         return;
       }
     }
@@ -2209,7 +2209,7 @@ export default function Party() {
   // dentro do raio + tolerância de accuracy — MESMA régua do tooFar.
   // Sem GPS não dá pra provar que tá longe → libera (mesma filosofia do canPost)
   const inRange = !tooFar;
-  const farFeatureMsg = '📍 Isso é coisa de rolê presencial — chega no rolê que eu destravo pra você 😘';
+  const farFeatureMsg = '📍 Você tá longe do rolê — chega no rolê pra usar esse recurso. Não libera nem sendo premium 😉';
   // canPost espelha o servidor: texto/reply/eta/prompt/reaction passam
   // mesmo de longe (FAR_OK). Só trava enquanto dá pra provar que a
   // pessoa está DENTRO do raio aguardando o auto-check-in — longe ou
@@ -2353,7 +2353,7 @@ export default function Party() {
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
           {pos && distance !== null && (
-            <p className="party-styles-line">📍 você tá a {(distance / 1000).toFixed(1)} km desse rolê</p>
+            <p className="party-styles-line">📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</p>
           )}
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
@@ -2432,7 +2432,7 @@ export default function Party() {
           quem só abriu a página sem check-in não vê esse aviso */}
       {tooFar && youParticipant && (
         <div className="chat-notice geo">
-          📍 Você tá a {(distance / 1000).toFixed(1)} km desse rolê — chat liberado de longe · só a live é presencial
+          📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início · paquera, carona e live são presenciais
         </div>
       )}
 
@@ -2449,7 +2449,7 @@ export default function Party() {
               ))}
               {peopleList.length > 4 && <span className="people-toggle-more">+{peopleList.length - 4}</span>}
             </span>
-            👥 {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui {peopleOpen ? '▾' : '▸'}
+            👥 Participantes · {people} {people === 1 ? 'pessoa' : 'pessoas'} {peopleOpen ? '▾' : '▸'}
           </button>
           {peopleOpen && (
         <div className="people-panel">
