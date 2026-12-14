@@ -233,10 +233,9 @@ export default function Home() {
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
   const [eventCats, setEventCats] = useState({});
-  // filtro de categoria dos eventos do mapa — preferência salva no aparelho
-  const [evCat, setEvCat] = useState(() => {
-    try { return localStorage.getItem('agita:evcat') || 'all'; } catch { return 'all'; }
-  });
+  // filtro de categoria dos eventos do mapa — NÃO persiste: reabrir o
+  // app sempre mostra TODOS os eventos (um 'festa' salvo escondia os outros)
+  const [evCat, setEvCat] = useState('all');
   // camada de trânsito TomTom — DESLIGADA por padrão a cada abertura do
   // mapa (visual polui); usuário liga no botão 🚦 e a escolha persiste
   const [traffic, setTraffic] = useState(() => {
@@ -279,10 +278,7 @@ export default function Home() {
     return { ...(cfg || fb), icon: (cfg || fb).icon, label: (cfg || fb).label,
              desc: (cfg || fb).desc || '', color: EVENT_COLOR };
   };
-  const pickEvCat = (c) => {
-    setEvCat(c);
-    try { localStorage.setItem('agita:evcat', c); } catch {}
-  };
+  const pickEvCat = (c) => setEvCat(c);
   // eventos que sobrepõem HOJE (America/Sao_Paulo) — base do mapa E dos
   // chips de categoria: chip só aparece se tiver evento visível no mapa
   // (defesa em profundidade: o server já manda só hoje, mas filtra de
