@@ -2306,17 +2306,6 @@ export default function Party() {
         <button className="back" onClick={() => navigate(-1)}>‹</button>
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
-          <p className="party-status">
-            🌡️ Termômetro do rolê: {party.status === 'LIVE' ? '● ' : ''}{st}
-            {party.status === 'LIVE' && party.live_since ? ` · ${liveAge(party.live_since)}` : ''}
-            {' '}· {people} {people === 1 ? 'pessoa' : 'pessoas'} aqui agora
-            {party.party_type && partyTypes[party.party_type] ? ` · ${partyTypes[party.party_type].label}` : ''}
-          </p>
-          {mediator && (
-            <p className="party-styles-line">
-              👑 {mediator.avatar ? mediator.avatar + ' ' : ''}{mediator.display_name}
-            </p>
-          )}
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
         <div className="party-actions">

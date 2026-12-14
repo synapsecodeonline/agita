@@ -779,11 +779,11 @@ export default function Home() {
 
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
-          onClick={() => setTab('mine')}>
+          onClick={() => { setTab('mine'); setMapOpen(false); }}>
           🎉 Seu rolê
         </button>
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
-          onClick={() => setTab('explore')}>
+          onClick={() => { setTab('explore'); setMapOpen(false); }}>
           🧭 Encontrar rolês
         </button>
       </div>
