@@ -1342,7 +1342,10 @@ export async function localEventsFor(lat, lng) {
   `).run(city.city_key, city.name, city.uf, city.sympla_slug, city.rolebom_slug, city.lat, city.lng);
   const row = await db.prepare('SELECT last_collect FROM local_cities WHERE city_key=?').get(city.city_key);
   const last = row?.last_collect ? new Date(String(row.last_collect).replace(' ', 'T') + 'Z').getTime() : 0;
-  const stale = !last || Date.now() - last > 20 * 60e3;
+  // a cada abertura do app dispara a coleta da cidade — só não repete
+  // se uma coleta terminou há menos de 3min (evita martelar as fontes
+  // quando o usuário abre/fecha o app em sequência)
+  const stale = !last || Date.now() - last > 3 * 60e3;
   if (stale && !cityCollectAt.has(city.city_key)) {
     cityCollectAt.set(city.city_key, Date.now());
     const { y, m, d } = todaySP();

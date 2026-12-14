@@ -1284,7 +1284,14 @@ app.get('/api/events', auth, async (req, res) => {
       }));
     }
   }
-  res.json({ events: near });
+  // collected_at = última coleta de cidade concluída — o client usa pra
+  // saber quando a atualização pedida no app-open terminou (barra de
+  // progresso da tela Encontrar)
+  let collectedAt = null;
+  try {
+    collectedAt = (await db.prepare(`SELECT MAX(last_collect) m FROM local_cities`).get())?.m || null;
+  } catch {}
+  res.json({ events: near, collected_at: collectedAt });
 });
 
 // posição aproximada por IP (ip-api.com free, sem key) — fallback de

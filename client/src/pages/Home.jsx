@@ -452,6 +452,34 @@ export default function Home() {
   // APAGAVA o eta_min que o load do intervalo tinha trazido
   const posRef = useRef(null);
   posRef.current = pos;
+  // ---- barra de progresso "atualizando eventos" (aba Encontrar) ----
+  // evSync = {city, pct} enquanto a coleta da cidade roda; collected_at
+  // do /api/events avisa quando ela publicou → completa a barra.
+  const [evSync, setEvSync] = useState(null);
+  const evSyncStart = useRef(0);
+  const applyEvents = (r) => {
+    if (!r?.ok) return;
+    setEvents(r.data.events || []);
+    const ca = r.data.collected_at;
+    if (evSyncStart.current && ca) {
+      const t = new Date(String(ca).replace(' ', 'T') + 'Z').getTime();
+      if (t > evSyncStart.current) {
+        evSyncStart.current = 0;
+        setEvSync(s => s ? { ...s, pct: 100 } : s);
+        setTimeout(() => setEvSync(null), 900);
+      }
+    }
+  };
+  useEffect(() => {
+    if (!evSync) return;
+    const iv = setInterval(() => {
+      setEvSync(s => s && s.pct < 100
+        ? { ...s, pct: Math.min(92, s.pct + (s.pct < 55 ? 2.2 : s.pct < 82 ? 1 : 0.4)) }
+        : s);
+    }, 600);
+    return () => clearInterval(iv);
+  }, [evSync?.city]);
+
   const load = (force = false) => {
     const now = Date.now();
     if (loadInFlight.current || (!force && now - lastLoadAt.current < 4000)) {
@@ -484,7 +512,7 @@ export default function Home() {
     // quando tem: o server já devolve eta_min/eta_km por evento (o
     // posKey refaz o load quando o GPS refina, então o ETA atualiza).
     const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
-    const p2 = api(evQ).then(r => { if (r.ok) setEvents(r.data.events || []); }).catch(() => {});
+    const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
       setBooted(true);
@@ -509,10 +537,13 @@ export default function Home() {
     cityPingRef.current = posKey;
     api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
       if (!r.ok || !r.data?.collecting) return;
-      [45000, 120000, 300000].forEach(ms => setTimeout(() => {
-        api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(r2 => {
-          if (r2.ok) setEvents(r2.data.events || []);
-        }).catch(() => {});
+      // coleta disparada no server — mostra a barra e re-busca os
+      // eventos até a publicação (Sympla ~1min, varredura da cidade
+      // do Rolebom ~5-10min); collected_at encerra a barra sozinho
+      evSyncStart.current = Date.now();
+      setEvSync({ city: r.data.city || 'sua cidade', pct: 4 });
+      [45000, 120000, 300000, 600000].forEach(ms => setTimeout(() => {
+        api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(applyEvents).catch(() => {});
       }, ms));
     }).catch(() => {});
   }, [posKey]);
@@ -958,6 +989,14 @@ export default function Home() {
 
       {tab === 'explore' && (
       <>
+      {evSync && (
+        <div className="ev-sync">
+          <div className="ev-sync-label">
+            📡 Atualizando eventos de <b>{evSync.city}</b> nos sites…
+          </div>
+          <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
+        </div>
+      )}
       {!mapOpen ? (
         // mapa recolhido: barra evidenciada — mostra o que tem dentro e
         // convida a abrir; tocar expande e lembra a escolha

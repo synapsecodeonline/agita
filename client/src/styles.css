@@ -1697,3 +1697,22 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .intro-login:active { transform: scale(.97); }
 .intro-legal { margin: 4px 0 0; font-size: .75rem; color: rgba(255,255,255,.6); }
 .intro-legal a { color: rgba(255,255,255,.75); }
+
+/* barra "atualizando eventos" — topo da aba Encontrar enquanto a
+   coleta da cidade roda nos sites de festa */
+.ev-sync {
+  margin: 0 0 10px; padding: 10px 12px;
+  background: rgba(99, 102, 241, .10);
+  border: 1px solid rgba(99, 102, 241, .30);
+  border-radius: 12px;
+}
+.ev-sync-label { font-size: .82rem; color: var(--text, #e5e7eb); margin-bottom: 7px; }
+.ev-sync-bar {
+  height: 6px; border-radius: 99px; overflow: hidden;
+  background: rgba(255,255,255,.10);
+}
+.ev-sync-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, #6366f1, #a855f7);
+  transition: width .6s ease;
+}
