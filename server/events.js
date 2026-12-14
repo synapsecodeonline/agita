@@ -6,7 +6,7 @@
 // O app só expõe os eventos de HOJE (scheduled_events), reconstruída a
 // cada coleta — evento de ontem some sozinho.
 import db from './db.js';
-import { eventCategory, isElectronicText, inBrazil, haversineM } from './utils.js';
+import { uuid, cleanPartyName, eventCategory, isElectronicText, inBrazil, haversineM } from './utils.js';
 
 const CITY = 'brasilia';
 const UA = { 'User-Agent': 'agita-events/1.0 (+https://agitaweb.tech; contato@agitaweb.tech)' };
@@ -1322,6 +1322,18 @@ async function upsertScheduled(e) {
     INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source, geo_fallback, city)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom', e.geo_fallback || 0, e.city || '');
+  // TODO evento do mapa já nasce com o bate-papo — a pessoa só entra.
+  // created_by NULL = rolê do sistema (evento oficial), sem push de
+  // "novo rolê" (não é criação de usuário, é infra do evento).
+  const exParty = await db.prepare(`SELECT id FROM parties WHERE event_id=? AND status NOT IN ('ENDED','ARCHIVED')`).get(e.id);
+  if (!exParty) {
+    const ptype = e.category === 'eletronica'
+      ? ((e.radius_m || 0) >= 1200 ? 'rave' : 'eletronica')
+      : (e.radius_m || 0) >= 1200 ? 'rave' : (e.radius_m || 0) >= 600 ? 'openair' : 'festinha';
+    await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, event_id)
+      VALUES (?,?,?,?,NULL,0,?,?,?)`)
+      .run(uuid(), cleanPartyName(e.name, 80) || 'Rolê agora', e.lat, e.lng, ptype, e.radius_m, e.id);
+  }
 }
 
 // publish de UMA cidade (chamado pela coleta sob demanda): upsert dos
@@ -1341,6 +1353,15 @@ async function publishCityRows(cityKey, rows) {
   } else {
     await db.prepare(`DELETE FROM scheduled_events WHERE city=?`).run(cityKey);
   }
+  // revincula party_id dos rolês auto-criados (mesmo UPDATE do publish global)
+  await db.exec(`
+    UPDATE scheduled_events SET party_id = (
+      SELECT p.id FROM parties p
+      WHERE p.event_id = scheduled_events.id
+        AND p.status NOT IN ('ENDED','ARCHIVED')
+      LIMIT 1
+    )
+  `);
   console.log(`📍 ${cityKey}: ${uniq.length} eventos de hoje`);
   return uniq.length;
 }
