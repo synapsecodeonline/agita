@@ -1086,8 +1086,36 @@ async function ensureLocalTables() {
     if (!cols.some(c => c.name === 'city')) {
       await db.exec(`ALTER TABLE scheduled_events ADD COLUMN city TEXT DEFAULT ''`);
     }
+    await mergeNearbyCities();
   })().catch(e => { localTablesReady = null; throw e; });
   return localTablesReady;
+}
+
+// Cidades a menos de 60km são o MESMO mercado de eventos (Grande
+// Goiânia, Grande SP, região metropolitana). Sem o merge, cada distrito
+// que o GPS visita virava uma "cidade" e o job rodava pra todas ao
+// mesmo tempo. Funde o par mais próximo: vence quem tem mais eventos
+// na agenda; os eventos do perdedor passam pro vencedor.
+async function mergeNearbyCities() {
+  for (let round = 0; round < 12; round++) {
+    const rows = await db.prepare('SELECT city_key,name,lat,lng FROM local_cities').all();
+    let pair = null;
+    for (let i = 0; i < rows.length && !pair; i++) {
+      for (let j = i + 1; j < rows.length; j++) {
+        if (haversineM(rows[i].lat, rows[i].lng, rows[j].lat, rows[j].lng) <= 60000) {
+          pair = [rows[i], rows[j]]; break;
+        }
+      }
+    }
+    if (!pair) return;
+    const [a, b] = pair;
+    const ca = (await db.prepare('SELECT COUNT(*) c FROM scheduled_events WHERE city=?').get(a.city_key))?.c || 0;
+    const cb = (await db.prepare('SELECT COUNT(*) c FROM scheduled_events WHERE city=?').get(b.city_key))?.c || 0;
+    const win = cb > ca ? b : a, lose = win === a ? b : a;
+    await db.prepare('UPDATE scheduled_events SET city=? WHERE city=?').run(win.city_key, lose.city_key);
+    await db.prepare('DELETE FROM local_cities WHERE city_key=?').run(lose.city_key);
+    console.log(`📍 cidades fundidas: ${lose.city_key} → ${win.city_key} (mesma região)`);
+  }
 }
 
 // GPS → cidade/UF via Nominatim reverse (zoom 10 = nível municipal).
@@ -1317,10 +1345,16 @@ export async function collectProgressFor(lat, lng) {
 export async function collectEvents() {
   const { y, m, d } = todaySP();
   await ensureLocalTables();
-  // SÓ as cidades onde tem gente usando o app — nada de varrer o país.
+  // SÓ cidades com gente usando o app RECENTEMENTE (últimas 24h) —
+  // cidade visitada há dias para de queimar ciclo de coleta; quando o
+  // usuário volta, o /api/local-events dispara a coleta na hora e ela
+  // volta pro rodízio sozinha (last_collect renova a cada ciclo).
   // Cidade que falhou na coleta mantém as linhas antigas (não entra em
   // collectedCities → publishScheduled não poda ela).
-  const cities = await db.prepare('SELECT * FROM local_cities').all();
+  const cities = await db.prepare(`
+    SELECT * FROM local_cities
+    WHERE last_collect IS NOT NULL AND last_collect > datetime('now','-1 day')
+  `).all();
   const cityRows = [];
   const collectedCities = new Set();
   for (const c of cities) {
@@ -1357,8 +1391,21 @@ export async function collectEvents() {
 const cityCollectAt = new Map();
 export async function localEventsFor(lat, lng) {
   await ensureLocalTables();
-  const city = await reverseCity(lat, lng);
+  let city = await reverseCity(lat, lng);
   if (!city) return { ok: false, reason: 'no-city' };
+  // snap pra cidade já registrada num raio de 60km: distrito novo na
+  // mesma região metropolitana NÃO vira uma "cidade" nova — o job
+  // continua sendo um só por mercado (ver mergeNearbyCities)
+  const known = (await db.prepare('SELECT * FROM local_cities').all())
+    .map(r => ({ ...r, _d: haversineM(lat, lng, r.lat, r.lng) }))
+    .filter(r => r._d <= 60000)
+    .sort((a, b) => a._d - b._d)[0];
+  if (known && known.city_key !== city.city_key) {
+    city = { ...city, city_key: known.city_key, name: known.name, uf: known.uf,
+      sympla_slug: known.sympla_slug || city.sympla_slug,
+      rolebom_slug: known.rolebom_slug || city.rolebom_slug,
+      lat: known.lat, lng: known.lng };
+  }
   await db.prepare(`
     INSERT INTO local_cities (city_key, name, uf, sympla_slug, rolebom_slug, lat, lng, last_collect)
     VALUES (?,?,?,?,?,?,?,NULL)
