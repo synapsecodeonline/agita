@@ -1411,7 +1411,15 @@ export async function collectEvents() {
       cityRows.push(...rows);
       collectedCities.add(c.city_key);
       await db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(c.city_key);
-    } catch (e) { console.error(`events city ${c.city_key}:`, e.message); }
+      // coleta agendada TAMBÉM publica — sem o 100 aqui o sync ficava
+      // zumbi em 93 por 20min e a barra de progresso travava pra sempre
+      syncSet(c.city_key, 100);
+    } catch (e) {
+      console.error(`events city ${c.city_key}:`, e.message);
+      // coleta morreu no meio: limpa o progresso pra não deixar a
+      // barra do client presa num estágio que nunca vai terminar
+      collectProgress.delete(c.city_key);
+    }
   }
   // catálogo multi-dia (Ingresse + Bilheteria Digital): renova a cada
   // CATALOG_EVERY_MS; os eventos de HOJE entram no mapa em toda coleta.
@@ -1480,7 +1488,7 @@ export async function localEventsFor(lat, lng) {
     collectCityRows({ ...city }, y, m, d)
       .then(rows => publishCityRows(city.city_key, rows))
       .then(() => { syncSet(city.city_key, 100); return db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(city.city_key); })
-      .catch(e => console.error('local-events collect:', e.message))
+      .catch(e => { console.error('local-events collect:', e.message); collectProgress.delete(city.city_key); })
       .finally(() => cityCollectAt.delete(city.city_key));
   }
   // collecting = vai coletar agora OU já está coletando — o client

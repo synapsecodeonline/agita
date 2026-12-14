@@ -456,10 +456,17 @@ export default function Home() {
       if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) { logFix('rej-acc'); return; }
       accRef.current = acc;
       posAtRef.current = Date.now();
-      setPos([lat, lng]);
+      // setPos a CADA fix (~1Hz) re-renderizava a Home inteira e o
+      // partyFar/nearMine reavaliava o raio a cada jitter de GPS —
+      // rolê na borda do raio ficava entrando e saindo das listas.
+      // Só atualiza o estado se moveu >20m; acc/live continuam na hora.
+      const prev = posRef.current;
+      if (!prev || haversineKm(prev[0], prev[1], lat, lng) > 0.02) {
+        setPos([lat, lng]);
+        saveGeo(lat, lng, acc);
+      }
       setPosLive(true); // fix real confirmado — a partir daqui a posição é confiável
       setPosAcc(acc);
-      saveGeo(p.coords.latitude, p.coords.longitude, acc);
       setGeoErr(''); setGeoStale(false);
       logFix('accept');
       // âncora dos eventos: 1º fix confirma a posição; salto de cidade
@@ -626,6 +633,13 @@ export default function Home() {
   useEffect(() => {
     if (!evSync) return;
     const iv = setInterval(() => {
+      // trava de fuga: coleta morta no server (fonte pendurada, sync
+      // zumbi) não pode deixar a barra presa pra sempre — desiste em
+      // 12min (Rolebom ~10min é o pior caso saudável)
+      if (evSyncStart.current && Date.now() - evSyncStart.current > 12 * 60e3) {
+        evSyncDone();
+        return;
+      }
       setEvSync(s => s && s.pct < 100
         ? { ...s, pct: Math.min(92, s.pct + (s.pct < 55 ? 2.2 : s.pct < 82 ? 1 : 0.4)) }
         : s);
@@ -957,9 +971,25 @@ export default function Home() {
     : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
   // "longe do rolê" = fora do raio dele (mesma tolerância do tooFar do
   // chat: radius_m + 200m). Sem GPS não dá pra provar que tá longe.
-  const partyFar = p => pos
-    ? haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000 > (p.radius_m || 300) + 200
-    : false;
+  // HISTERESE de ±80m: o GPS erra dezenas de metros o tempo todo — sem
+  // isso um rolê na borda do raio virava "perto" e "longe" a cada fix
+  // ("aparecendo e sumindo" das listas). Só cruza a fronteira depois
+  // de passar 80m pra dentro/fora da zona morta.
+  const farMemRef = useRef({}); // partyId -> {far}
+  const partyFar = p => {
+    if (!pos) return false;
+    const d = haversineKm(pos[0], pos[1], p.lat, p.lng) * 1000;
+    const lim = (p.radius_m || 300) + 200;
+    const m = farMemRef.current[p.id];
+    if (m) {
+      if (m.far && d <= lim - 80) { m.far = false; return false; }
+      if (!m.far && d >= lim + 80) { m.far = true; return true; }
+      return m.far;
+    }
+    const far = d > lim;
+    farMemRef.current[p.id] = { far };
+    return far;
+  };
   // aba "Seu rolê": SÓ os rolês do usuário — sem mapa
   // aba "Encontrar rolês": mapa com eventos + todos os rolês rolando
   // (inclusive os seus — "seu rolê no mapa") + listas de eventos e de
