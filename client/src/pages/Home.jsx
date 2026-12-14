@@ -194,6 +194,7 @@ export default function Home() {
     try { localStorage.setItem('agita-map-open', v ? '1' : '0'); } catch {}
     return v;
   });
+  const [secretInfo, setSecretInfo] = useState(false);
   const [events, setEvents] = useState([]);
   const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
   const [toast, setToast] = useState(null);
@@ -523,8 +524,19 @@ export default function Home() {
     });
   }
 
+  // regra do usuário: 1 rolê ativo por vez — só cria outro quando o
+  // atual acabar (dura até 24h) ou for encerrado. Rolê de EVENTO não
+  // conta (esse é o bate-papo do evento, não um rolê criado por você)
   async function checkin(privateParty = false) {
     if (!pos) return;
+    if (pos) {
+      const activeMine = parties.find(p => !p.event_id && (p.created_by === user?.id || p.you_in)
+        && p.status !== 'ENDED' && p.status !== 'ARCHIVED');
+      if (activeMine) {
+        setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
+        return;
+      }
+    }
     setChecking(true);
     const fp = await freshCheckinPos();
     const body = { lat: fp.lat, lng: fp.lng, acc: fp.acc ?? undefined, install_id: getInstallId() };
@@ -635,7 +647,9 @@ export default function Home() {
     e.stopPropagation();
   }
 
-  const liveCount = parties.filter(p => p.status === 'LIVE').length;
+  // contador do Explorar: "rolê no ar" conta SÓ os de evento (o mapa é
+  // agenda do dia — rolê orgânico não entra nessa conta)
+  const liveCount = parties.filter(p => p.event_id && p.status === 'LIVE').length;
 
   // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor.
   // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
@@ -812,9 +826,10 @@ export default function Home() {
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
-          <button className="btn-secondary" onClick={() => checkin(true)} disabled={!pos || checking}
-            title="Rolê invisível no mapa — só entra quem tiver o link (premium)">🔒 Rolê secreto</button>
+          <button className="btn-secondary" onClick={() => setSecretInfo(true)} disabled={!pos || checking}
+            title="Rolê invisível no mapa — só entra quem tiver o link">🔒 Rolê secreto</button>
         </div>
+        {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
           onScroll={updatePickerEdges}
@@ -836,6 +851,7 @@ export default function Home() {
             );
           })}
         </div>
+        </>)}
         {geoErr && (
           <p className="hint">
             {geoErr}{' '}
@@ -850,24 +866,23 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Encontre seu rolê.</h1>
-          <p>Eventos e rolês marcados no mapa. Toque em cima dos pontos para ver a descrição do evento.</p>
-          <p className="explore-hint">Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Toque num evento do mapa e entre na conversa.</p>
+          <p>Toque no evento exibido para ver mais informações e acessar o bate-papo.</p>
         </div>
-        {(liveCount > 0 || parties.length > 0) && <p>{liveCount > 0
+        {(liveCount > 0 || eventParties.length > 0) && <p>{liveCount > 0
           ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-          : `🎉 ${parties.length} rolê${parties.length > 1 ? 's' : ''} rolando por aí`}</p>}
+          : `🎉 ${eventParties.length} evento${eventParties.length > 1 ? 's' : ''} rolando por aí`}</p>}
       </div>
       )}
 
       {tab === 'explore' && (
       <>
-      <h2 className="chat-section map-title">Eventos hoje</h2>
+      <h2 className="chat-section map-title">Veja o mapa</h2>
       {!mapOpen ? (
         // mapa recolhido: barra evidenciada — mostra o que tem dentro e
         // convida a abrir; tocar expande e lembra a escolha
         <button className="map-collapsed" onClick={toggleMap}>
           <span className="map-collapsed-text">
-            <b>Eventos hoje</b>
+            <b>Veja o mapa</b>
             <small>
               {mapEvents.length > 0
                 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''} no mapa`
@@ -1071,6 +1086,21 @@ export default function Home() {
           </>
         )}
       </section>
+
+      {secretInfo && (
+        <div className="modal-backdrop" onClick={() => setSecretInfo(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setSecretInfo(false)}>✕</button>
+            <h2>🔒 Rolê secreto</h2>
+            <p>O rolê secreto é <b>invisível</b>: não aparece no mapa, nas listas nem pras pessoas que passam perto. Só entra quem tiver o <b>link direto</b> — perfeito pra chamar só os amigos certos.</p>
+            <p className="hint">Depois de criado, o link fica no topo do bate-papo pra você copiar e mandar no WhatsApp. Recurso premium 🔒</p>
+            <div className="confirm-actions">
+              <button className="btn-secondary" onClick={() => setSecretInfo(false)}>Agora não</button>
+              <button className="btn-primary" onClick={() => { setSecretInfo(false); checkin(true); }}>🔒 Criar rolê secreto</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showNotifPrompt && (
         <div className="modal-backdrop" onClick={() => setShowNotifPrompt(false)}>

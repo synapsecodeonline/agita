@@ -404,6 +404,9 @@ export default function Party() {
   const camFacingRef = useRef('user'); // 'user' (frontal) | 'environment' (traseira)
   const videoRef = useRef(null);
   const [pos, setPos] = useState(null);
+  const [dayEvents, setDayEvents] = useState([]);   // eventos rolando no mesmo dia do rolê
+  const [dayEventsOpen, setDayEventsOpen] = useState(false);
+  const dayEventsFetched = useRef(null);
   const posRef = useRef(null);   // fix mais recente — heartbeat/geoFields leem daqui
   const posUiAt = useRef(0);     // throttle do setPos (loadParty não dispara a cada fix)
   const lastFixAt = useRef(0);   // timestamp do último fix — detecta GPS "morto" em silêncio
@@ -452,6 +455,15 @@ export default function Party() {
 
   // ---------- live: transmissor único, frames ~1.5s ----------
   async function startLive() {
+    // live é PRESENCIAL: só dentro do raio do rolê (mesma tolerância do
+    // tooFar — raio + 200m + accuracy). Fora → aviso legal, sem transmitir
+    if (party && pos && distance !== null) {
+      const acc = Math.min((pos?.acc ?? posRef.current?.acc) || 0, 500);
+      if (distance > (party.radius_m + 200 + acc)) {
+        flash('📡 Live é rolê presencial — chega no rolê que eu libero a transmissão 🔴');
+        return;
+      }
+    }
     try {
       const isRear = camFacingRef.current === 'environment';
       const videoCfg = { facingMode: camFacingRef.current, width: { ideal: isRear ? 1920 : 1280 }, height: { ideal: isRear ? 1080 : 720 }, frameRate: { ideal: 30 } };
@@ -2151,6 +2163,35 @@ export default function Party() {
     return () => clearInterval(t);
   }, [presencePending]);
 
+  // eventos rolando no MESMO dia do rolê (janela de 24h) — seção
+  // "eventos hoje" no bate-papo. 1 fetch por rolê quando o GPS chega;
+  // filtra por sobreposição com o dia corrente em America/Sao_Paulo
+  useEffect(() => {
+    if (!party?.id || !pos || dayEventsFetched.current === party.id) return;
+    dayEventsFetched.current = party.id;
+    api(`/events?lat=${pos.lat}&lon=${pos.lng}`).then(r => {
+      if (!r.ok) return;
+      const fmt = t => {
+        const d = new Date(t); if (isNaN(d)) return null;
+        const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
+        const g = x => p.find(y => y.type === x)?.value;
+        return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
+      };
+      const nowSP = fmt(Date.now());
+      const ds = nowSP.slice(0, 10) + ' 00:00', de = nowSP.slice(0, 10) + ' 23:59';
+      const list = (r.data.events || [])
+        .filter(e => e.id !== party.event_id)
+        .filter(e => {
+          const s = e.starts_at ? fmt(e.starts_at) : null;
+          const en = e.ends_at ? fmt(e.ends_at) : s;
+          if (!s) return false;
+          return s <= de && (en || s) >= ds;
+        })
+        .slice(0, 8);
+      setDayEvents(list);
+    }).catch(() => {});
+  }, [party?.id, pos]);
+
   if (!party) return (
     <div className="loading">
       <p>Entrando no rolê...</p>
@@ -2164,6 +2205,11 @@ export default function Party() {
   // 500m) — antes era raio+200 fixo e divergia do within_radius do backend
   const geoAcc = (pos?.acc ?? posRef.current?.acc) || 0;
   const tooFar = pos && distance !== null && distance > (party.radius_m + 200 + Math.min(geoAcc, 500)) && !youHere;
+  // "dentro do rolê" pros recursos presenciais (paquera, carona, live):
+  // dentro do raio + tolerância de accuracy — MESMA régua do tooFar.
+  // Sem GPS não dá pra provar que tá longe → libera (mesma filosofia do canPost)
+  const inRange = !tooFar;
+  const farFeatureMsg = '📍 Isso é coisa de rolê presencial — chega no rolê que eu destravo pra você 😘';
   // canPost espelha o servidor: texto/reply/eta/prompt/reaction passam
   // mesmo de longe (FAR_OK). Só trava enquanto dá pra provar que a
   // pessoa está DENTRO do raio aguardando o auto-check-in — longe ou
@@ -2306,6 +2352,9 @@ export default function Party() {
         <button className="back" onClick={() => navigate(-1)}>‹</button>
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
+          {pos && distance !== null && (
+            <p className="party-styles-line">📍 você tá a {(distance / 1000).toFixed(1)} km desse rolê</p>
+          )}
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
         <div className="party-actions">
@@ -2446,6 +2495,29 @@ export default function Party() {
             );
           })}
         </div>
+          )}
+        </>
+      )}
+
+      {dayEvents.length > 0 && (
+        <>
+          <button className="people-toggle" onClick={() => setDayEventsOpen(o => !o)}>
+            🎉 {dayEvents.length} evento{dayEvents.length > 1 ? 's' : ''} rolando hoje {dayEventsOpen ? '▾' : '▸'}
+          </button>
+          {dayEventsOpen && (
+            <div className="people-panel">
+              {dayEvents.map(ev => (
+                <button key={ev.id} className="people-chip clickable"
+                  onClick={() => ev.linked_party_id
+                    ? navigate('/festa/' + ev.linked_party_id)
+                    : ev.url && window.open(ev.url, '_blank', 'noopener')}>
+                  <span className="chip-name">🎫 {ev.name}</span>
+                  {pos && ev.lat != null && (
+                    <span className="chip-dist">{haversineKm(pos.lat, pos.lng, ev.lat, ev.lng).toFixed(1)}km</span>
+                  )}
+                </button>
+              ))}
+            </div>
           )}
         </>
       )}
@@ -3085,12 +3157,22 @@ export default function Party() {
               <h2>{personMenu.display_name || 'Alguém'}{farTag(personMenu.id)}</h2>
             </div>
             <p className="hint">No rolê</p>
-            {youHere && (
+            {active && (
               <div className="confirm-actions">
-                <button className="btn-secondary" onClick={() => { setFlirtFor(personMenu); setFlirtText(''); setPersonMenu(null); }}>
+                <button className="btn-secondary" disabled={!inRange}
+                  title={!inRange ? farFeatureMsg : undefined}
+                  onClick={() => {
+                    if (!inRange) return flash(farFeatureMsg);
+                    setFlirtFor(personMenu); setFlirtText(''); setPersonMenu(null);
+                  }}>
                   😘 Paquerar
                 </button>
-                <button className="btn-primary" onClick={() => { setConfirmFor(personMenu); setPersonMenu(null); }}>
+                <button className="btn-primary" disabled={!inRange}
+                  title={!inRange ? farFeatureMsg : undefined}
+                  onClick={() => {
+                    if (!inRange) return flash(farFeatureMsg);
+                    setConfirmFor(personMenu); setPersonMenu(null);
+                  }}>
                   🛡️ Pedir confirmação de encontro
                 </button>
                 {isMediator && !personMenu.is_anon && (
@@ -3102,7 +3184,7 @@ export default function Party() {
                 )}
               </div>
             )}
-            {!youHere && <p className="hint">📍 Paquera e confirmação só pra quem tá no rolê</p>}
+            {!inRange && <p className="hint">📍 Paquera e confirmação só destravam dentro do rolê</p>}
             <div className="confirm-actions" style={{ marginTop: 10 }}>
               <button className="btn-secondary" onClick={() => toggleBlock(personMenu)}>
                 {blockedIds.has(personMenu.id) ? '✅ Desbloquear' : '🚫 Bloquear'}
@@ -3173,14 +3255,25 @@ export default function Party() {
               </form>
             ) : hasCombined ? (
               <p className="hint">🚗 Você já tem carona combinada — desfaz o combinado no card pra oferecer de novo.</p>
-            ) : (
+            ) : (<>
             <div className="ride-actions">
-              <button className="btn-primary" onClick={() => { setRideDraft('offer'); setRideNote(''); }}>🚗 Posso dar carona</button>
-              <button className="btn-secondary" onClick={() => user?.is_premium ? (setRideDraft('request'), setRideNote('')) : openPremium()}>
+              <button className="btn-primary" disabled={!inRange}
+                title={!inRange ? farFeatureMsg : undefined}
+                onClick={() => {
+                  if (!inRange) return flash(farFeatureMsg);
+                  setRideDraft('offer'); setRideNote('');
+                }}>🚗 Posso dar carona</button>
+              <button className="btn-secondary" disabled={!inRange}
+                title={!inRange ? farFeatureMsg : undefined}
+                onClick={() => {
+                  if (!inRange) return flash(farFeatureMsg);
+                  user?.is_premium ? (setRideDraft('request'), setRideNote('')) : openPremium();
+                }}>
                 🙋 Preciso de carona{!user?.is_premium ? ' 🔒' : ''}
               </button>
             </div>
-            )}
+            {!inRange && <p className="hint">📍 Carona é combinada no rolê — vem pra perto primeiro</p>}
+            </>)}
             {rides.length === 0 && <p className="hint rides-empty">Ninguém de carona por aqui ainda.</p>}
             <div className="rides-list">
             {rides.map(r => {
