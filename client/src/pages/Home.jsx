@@ -406,14 +406,28 @@ export default function Home() {
     // pontos sumindo). Regras:
     //  - fix de REDE nunca contradiz GPS fresco (<30s) — rede não
     //    pode dar salto de cidade enquanto o GPS está vivo
-    //  - salto >80km (GPS/mock) só é aceito com 2º fix confirmando
+    //  - salto >80km só é aceito com 2º fix confirmando
     //    na mesma área (~1-2s) — oscilação nunca troca a cidade,
     //    mudança real confirma rapidinho
     const jumpRef = { pending: null, at: 0 };
     const gpsFreshAt = { t: 0 };
+    // telemetria: cada fix/rejeição vai pro /api/geo-log do servidor —
+    // sem isso o app era uma caixa-preta (cidade errada sem rastro)
+    const geoLog = (event, extra = {}) => {
+      api('/geo-log', { method: 'POST', body: JSON.stringify({ event, ...extra }) }).catch(() => {});
+    };
+    let lastFixLog = 0;
     const setFix = (p, lowQuality) => {
       const lat = p.coords.latitude, lng = p.coords.longitude;
+      const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const cur = posRef.current;
+      const logFix = (res, extra = {}) => {
+        const now = Date.now();
+        if (res === 'accept' && now - lastFixLog < 5000) return; // fix aceito: 1 log/5s basta
+        lastFixLog = now;
+        geoLog('home-fix', { res, lat: +lat.toFixed(4), lng: +lng.toFixed(4),
+          acc: acc == null ? null : Math.round(acc), lowq: !!lowQuality, ...extra });
+      };
       if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
         // SALTO DE CIDADE — regra única e simples:
         //  - fix de REDE nunca salta enquanto o GPS está fresco (<30s)
@@ -423,19 +437,19 @@ export default function Home() {
         //    travar mudança real de cidade
         //  - um fix de GPS na cidade atual cancela o salto pendente
         //    (os fixes não se revezam confirmando um ao outro)
-        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) return;
+        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) { logFix('rej-netfresh'); return; }
         const pend = jumpRef.pending;
         const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
           haversineKm(pend[0], pend[1], lat, lng) < 20;
-        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
+        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); logFix('jump-pending'); return; }
         jumpRef.pending = null;
+        logFix('jump-ok');
       } else if (!lowQuality) {
         jumpRef.pending = null;
       }
       if (!lowQuality) gpsFreshAt.t = Date.now();
-      const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const curAcc = accRef.current;
-      if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) return;
+      if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) { logFix('rej-acc'); return; }
       accRef.current = acc;
       posAtRef.current = Date.now();
       setPos([lat, lng]);
@@ -443,10 +457,12 @@ export default function Home() {
       setPosAcc(acc);
       saveGeo(p.coords.latitude, p.coords.longitude, acc);
       setGeoErr(''); setGeoStale(false);
+      logFix('accept');
     };
     const ok = p => setFix(p, false);      // watch de alta precisão
     const okLow = p => setFix(p, true);    // watch/getCurrent de baixa precisão
     const startWatch = () => {
+      geoLog('home-watch-start');
       // DOIS watches: alta precisão (GPS) + baixa (rede/Wi-Fi). Indoor o GPS
       // demora ou não fixa nunca — a rede responde em ~1s. Antes era só alta.
       const mk = opts => {
@@ -461,7 +477,8 @@ export default function Home() {
       navigator.geolocation.getCurrentPosition(okLow, () => {},
         { enableHighAccuracy: false, maximumAge: 10000, timeout: 8000 });
     };
-    const onWatchErr = () => {
+    const onWatchErr = (e) => {
+      geoLog('home-watch-err', { code: e?.code ?? null, msg: e?.message || null });
       setGeoErr('📍 Liga a localização pra entrar no rolê');
       // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
       if (alive && !retryTimer) retryTimer = setTimeout(() => {
@@ -668,13 +685,14 @@ export default function Home() {
   // Sympla sai em ~1min, a varredura da cidade do Rolebom em ~5-10min.
   const cityPingRef = useRef('');
   useEffect(() => {
-    // SÓ registra cidade com posição CONFIRMADA por GPS (posLive) —
-    // o cache pinta a tela na hora mas não pode disparar job: era ele
-    // registrando a cidade velha 1s antes do GPS confirmar a nova
-    // (Goiânia e Brasília nasciam juntas a cada abertura). Se o GPS
-    // falhou de vez (geoErr), o cache vira o melhor palpite.
-    if (!pos || !posKey || (!posLive && !geoErr) || cityPingRef.current === posKey) return;
+    // SÓ registra cidade com posição CONFIRMADA por GPS real (posLive).
+    // O cache pinta a tela na hora mas NUNCA registra cidade — nem com
+    // geoErr: se o GPS falhou de vez, o cache pode ser de OUTRA cidade
+    // (Goiânia dos testes de mock registrava Brasília/Goiânia errada).
+    // Sem GPS não há job local — o catálogo nacional continua valendo.
+    if (!pos || !posKey || !posLive || cityPingRef.current === posKey) return;
     cityPingRef.current = posKey;
+    api('/geo-log', { method: 'POST', body: JSON.stringify({ event: 'home-cityping', posKey, posLive, geoErr: !!geoErr }) }).catch(() => {});
     api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
       if (!r.ok || !r.data?.collecting) return;
       // coleta disparada no server — mostra a barra e re-busca os
