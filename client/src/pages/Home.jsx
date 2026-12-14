@@ -415,12 +415,19 @@ export default function Home() {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const cur = posRef.current;
       if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
-        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) return;
-        const pend = jumpRef.pending;
-        const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
-          haversineKm(pend[0], pend[1], lat, lng) < 20;
-        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
-        jumpRef.pending = null;
+        if (lowQuality) {
+          // fix de REDE: nunca salta de cidade contra GPS fresco e
+          // ainda precisa de 2º fix confirmando (rede oscila)
+          if (Date.now() - gpsFreshAt.t < 30000) return;
+          const pend = jumpRef.pending;
+          const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
+            haversineKm(pend[0], pend[1], lat, lng) < 20;
+          if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
+          jumpRef.pending = null;
+        }
+        // fix de GPS/MOCK: salto >80km é aceito DIRETO — GPS não
+        // teleporta; se é mock location, ele É a verdade. A confirmação
+        // dupla travava apps de fake GPS que mandam um fix só.
       } else if (!lowQuality) {
         // fix de GPS perto da posição atual CANCELA o salto pendente —
         // sem isso, fixes alternando (mock Goiânia ↔ rede Brasília)
