@@ -2670,18 +2670,21 @@ export default function Party() {
       <div className="chat-tabs">
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>📸 Mídia{photos.length > 0 ? ` (${photos.length})` : ''}</button>
-        {youHere && (
-          <>
-            <button className="flirt-tab" title="Quem te paquerou"
-              onClick={() => setShowFlirts(true)}>
-              😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{flirtInfo.premium ? '' : ' 🔒'}
-            </button>
-            <button className="flirt-tab" title={user?.is_anon ? 'Carona é só pra contas' : 'Carona'}
-              onClick={() => user?.is_anon ? openAuth() : setShowRides(true)}>
-              🛻{rides.length > 0 ? ` ${rides.length}` : ''}{user?.is_anon ? ' 🔒' : ''}
-            </button>
-          </>
-        )}
+        <button className={`flirt-tab${!inRange ? ' far-off' : ''}`} title={!inRange ? farFeatureMsg : 'Quem te paquerou'}
+          onClick={() => {
+            if (!inRange) return flash(farFeatureMsg);
+            setShowFlirts(true);
+          }}>
+          😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{flirtInfo.premium ? '' : ' 🔒'}
+        </button>
+        <button className={`flirt-tab${!inRange ? ' far-off' : ''}`}
+          title={!inRange ? farFeatureMsg : (user?.is_anon ? 'Carona é só pra contas' : 'Carona')}
+          onClick={() => {
+            if (!inRange) return flash(farFeatureMsg);
+            user?.is_anon ? openAuth() : setShowRides(true);
+          }}>
+          🛻{rides.length > 0 ? ` ${rides.length}` : ''}{user?.is_anon ? ' 🔒' : ''}
+        </button>
       </div>
 
       {view === 'photos' ? (
