@@ -152,7 +152,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   font-size: .62rem; font-weight: 700; color: #fff;
   pointer-events: none; max-width: calc(100% - 20px);
 }
-.map-legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.map-legend-item { display: inline-flex; align-items: center; font-size: .95rem; line-height: 1; }
 .map-legend-item i {
   width: 9px; height: 9px; border-radius: 50%;
   border: 1.5px solid #fff; display: inline-block; flex-shrink: 0;
@@ -1544,8 +1544,8 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* marcador de evento: emoji da categoria — casa 1:1 com a legenda
    (🎧 eletrônica, 🎤 shows...) e se lê em qualquer tile do mapa */
 .map-emoji {
-  display: block; width: 26px; height: 26px;
-  font-size: 21px; line-height: 26px; text-align: center;
+  display: block; width: 20px; height: 20px;
+  font-size: 16px; line-height: 20px; text-align: center;
   filter: drop-shadow(0 1px 3px rgba(0,0,0,.65));
   user-select: none;
 }

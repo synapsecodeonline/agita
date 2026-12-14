@@ -1201,17 +1201,17 @@ export default function Home() {
         </div>
       )}
       {!mapOpen ? (
-        // mapa recolhido: barra evidenciada — mostra o que tem dentro e
-        // convida a abrir; tocar expande e lembra a escolha
+        // mapa recolhido: botão evidenciado — ícone + "Abrir mapa" +
+        // contagem do que tem dentro; tocar expande e lembra a escolha
         <button className="map-collapsed" onClick={toggleMap}>
+          <span className="map-collapsed-icon">🗺️</span>
           <span className="map-collapsed-text">
-            <b>Veja o mapa</b>
+            <b>Abrir mapa</b>
             <small>
               {[
                 mapEvents.length > 0 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''}` : null,
                 mapParties.length > 0 ? `${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}` : null,
               ].filter(Boolean).join(' · ') || 'toque pra ver'}
-              {' · tocar pra abrir'}
             </small>
           </span>
           <span className="map-collapsed-chev">▾</span>
@@ -1274,7 +1274,7 @@ export default function Home() {
               <Circle center={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]}
-                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">${ci.icon}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] })}>
+                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">${ci.icon}</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
@@ -1366,31 +1366,28 @@ export default function Home() {
         {framed && (() => {
           const items = [];
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
-            items.push({ c: typeColor(t), label: typeInfo(t).label }));
-          // eventos = UMA entrada por categoria REALMENTE no mapa (com
-          // contagem) — legenda condizente com os chips e com os pins
+            items.push({ icon: typeInfo(t).icon, label: typeInfo(t).label }));
+          // eventos = UMA entrada por categoria REALMENTE no mapa —
+          // legenda = só os ícones (emoji do pin), contagem no tooltip
           const evLg = {};
           mapEvents.forEach(e => { const c = e.category || 'outros'; evLg[c] = (evLg[c] || 0) + 1; });
           Object.keys(evLg).forEach(c => {
             const ci = evCatInfo(c);
-            items.push({ c: ci.color, label: `${ci.icon} ${ci.label} ×${evLg[c]}` });
+            items.push({ icon: ci.icon, label: `${ci.label} ×${evLg[c]}` });
           });
-          if (pos) items.push({ c: '#7c3aed', label: 'Você' });
-          // 1 entrada por tipo/cor presente no mapa — fontes diferentes
-          // com a mesma cor+rótulo não duplicam a legenda
+          if (pos) items.push({ icon: '📍', label: 'Você' });
+          // 1 entrada por ícone presente no mapa — comédia e teatro
+          // dividem 🎭, então deduplica pelo ícone (não pelo rótulo)
           const seenLg = new Set();
           const uniqItems = items.filter(it => {
-            const k = it.c + '|' + it.label;
-            if (seenLg.has(k)) return false;
-            seenLg.add(k); return true;
+            if (seenLg.has(it.icon)) return false;
+            seenLg.add(it.icon); return true;
           });
           if (!uniqItems.length) return null;
           return (
             <div className="map-legend" style={overlayStyle}>
               {uniqItems.map((it, i) => (
-                <span key={i} className="map-legend-item">
-                  <i style={{ background: it.c }} />{it.label}
-                </span>
+                <span key={i} className="map-legend-item" title={it.label}>{it.icon}</span>
               ))}
             </div>
           );
