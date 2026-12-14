@@ -4,6 +4,7 @@ import { ensureAuth, setToken, getToken, api, claimDevice, claimPending, appOnly
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
 import Archive from './pages/Archive.jsx';
+import EventPage from './pages/EventPage.jsx';
 import Premium from './pages/Premium.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import IntroGate from './components/IntroGate.jsx';
@@ -498,6 +499,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/festa/:id" element={<Party />} />
+            <Route path="/evento/:id" element={<EventPage />} />
             <Route path="/arquivo" element={<Archive />} />
           </Routes>
         </main>

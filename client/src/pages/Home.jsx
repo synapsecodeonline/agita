@@ -623,25 +623,29 @@ export default function Home() {
     }
   }
 
-  // evento agendado: se já tem rolê criado, entra direto; senão cria um
-  // (check-in por event_id não exige GPS — quem tá longe entra no modo
-  // "longe" do chat e vai conversando)
-  async function openEvent(ev) {
-    // sempre garante o check-in: sem ele o usuário via o chat mas não
-    // virava participante (só o heartbeat de 60s criava, quando rodava)
-    const res = await api('/checkin', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...(ev.linked_party_id ? { party_id: ev.linked_party_id } : { event_id: ev.id }),
-        install_id: getInstallId(),
-        // GPS disponível → presença real (live liberada se estiver no raio);
-        // sem GPS → check-in "de longe" (chat normal, sem live)
-        ...(pos ? { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined } : {})
-      })
-    });
-    const pid = ev.linked_party_id || res.data?.party?.id;
-    if (pid) navigate('/festa/' + pid);
-    else notify(res.data?.error || 'Não rolou entrar no bate-papo');
+  // evento agendado: se já tem rolê criado, entra direto; senão abre a
+  // página do evento — o bate-papo SÓ nasce quando a pessoa toca em
+  // "Entrar" lá (antes o toque na lista já criava o rolê + push pra
+  // todo mundo, e os chats pareciam nascer "do nada")
+  function openEvent(ev) {
+    if (!ev.linked_party_id) { navigate('/evento/' + ev.id); return; }
+    (async () => {
+      // sempre garante o check-in: sem ele o usuário via o chat mas não
+      // virava participante (só o heartbeat de 60s criava, quando rodava)
+      const res = await api('/checkin', {
+        method: 'POST',
+        body: JSON.stringify({
+          party_id: ev.linked_party_id,
+          install_id: getInstallId(),
+          // GPS disponível → presença real (live liberada se estiver no raio);
+          // sem GPS → check-in "de longe" (chat normal, sem live)
+          ...(pos ? { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined } : {})
+        })
+      });
+      const pid = ev.linked_party_id || res.data?.party?.id;
+      if (pid) navigate('/festa/' + pid);
+      else notify(res.data?.error || 'Não rolou entrar no bate-papo');
+    })();
   }
 
   // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x
@@ -1131,34 +1135,45 @@ export default function Home() {
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
-        {tab === 'explore' && pos && othersParties.length === 0 && eventParties.length === 0 && mapEvents.length === 0 && (
-          <p className="empty">Nenhum bate-papo de evento rolando agora.<br /><b>Toque num evento do mapa pra entrar na conversa e iniciar a interação.</b></p>
+        {tab === 'explore' && pos && othersParties.length === 0 && mapEvents.length === 0 && (
+          <p className="empty">Nenhum evento ou rolê rolando agora.<br /><b>Toque num evento do mapa pra ver as infos e entrar na conversa.</b></p>
         )}
-        {tab === 'explore' && mapEvents.length > 0 && (
+        {tab === 'explore' && (mapEvents.length > 0 || othersParties.length > 0) && (
           <>
             <h2 className="chat-section">📅 Eventos hoje</h2>
-            <p className="chat-group-hint">Todos os eventos do dia — toque pra ver detalhes e entrar no bate-papo.</p>
-            {mapEvents.map(ev => {
-              const ci = evCatInfo(ev.category);
-              return (
-                <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
-                  <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
-                  <span className="chat-main">
-                    <span className="chat-top">
-                      <b>{ev.name}</b>
-                      <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
-                    </span>
-                    <span className="chat-preview">
-                      {ci.label} · evento oficial{ev.venue ? ` · ${ev.venue}` : ''}
-                    </span>
-                    <span className="chat-meta">
-                      {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
-                      {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+            <p className="chat-group-hint">Eventos do dia e rolês rolando por perto — tudo junto, do mais perto pro mais longe.</p>
+            {[
+              // rolês de usuário primeiro na ordenação por distância —
+              // o evento de site e o rolê orgânico dividem a mesma lista
+              ...othersParties.map(p => ({
+                d: pos && p.lat != null ? haversineKm(pos[0], pos[1], p.lat, p.lng) : 0,
+                el: partyRow(p, isMine(p)),
+              })),
+              ...mapEvents.map(ev => ({
+                d: pos && ev.lat != null ? haversineKm(pos[0], pos[1], ev.lat, ev.lng) : 0,
+                el: (() => {
+                  const ci = evCatInfo(ev.category);
+                  return (
+                    <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
+                      <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
+                      <span className="chat-main">
+                        <span className="chat-top">
+                          <b>{ev.name}</b>
+                          <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
+                        </span>
+                        <span className="chat-preview">
+                          {ci.label} · evento oficial{ev.venue ? ` · ${ev.venue}` : ''}
+                        </span>
+                        <span className="chat-meta">
+                          {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                          {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })(),
+              })),
+            ].sort((a, b) => a.d - b.d).map((it, i) => <React.Fragment key={i}>{it.el}</React.Fragment>)}
           </>
         )}
         {tab === 'mine' && myParties.length > 0 && (
@@ -1166,20 +1181,6 @@ export default function Home() {
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
             <p className="chat-group-hint">Aqui é onde o rolê acontece — encontros, fotos e a conversa da noite.</p>
             {myParties.map(p => partyRow(p, true))}
-          </>
-        )}
-        {tab === 'explore' && othersParties.length > 0 && (
-          <>
-            <h2 className="chat-section">🎧 Rolês rolando por aí</h2>
-            <p className="chat-group-hint">Bate-papos criados por outras pessoas — e os seus que ficaram pra trás. Toque pra entrar na conversa.</p>
-            {othersParties.map(p => partyRow(p, isMine(p)))}
-          </>
-        )}
-        {tab === 'explore' && eventParties.length > 0 && (
-          <>
-            <h2 className="chat-section">🎫 Bate-Papo dos eventos que estão rolando</h2>
-            <p className="chat-group-hint">Explore e toque nos pontos para entrar num bate-papo e interagir.</p>
-            {eventParties.map(p => partyRow(p, isMine(p)))}
           </>
         )}
       </section>
