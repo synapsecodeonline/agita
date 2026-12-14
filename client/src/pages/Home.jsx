@@ -184,7 +184,7 @@ export default function Home() {
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
-  const [tab, setTab] = useState('mine'); // 'mine' = Crie seu rolê · 'explore' = Encontre seu rolê
+  const [tab, setTab] = useState('explore'); // 'mine' = Faça seu rolê · 'explore' = Encontre seu rolê (abre primeiro)
   // mapa recolhido por padrão (1ª vez); depois lembra a última escolha
   const [mapOpen, setMapOpen] = useState(() => {
     try { return localStorage.getItem('agita-map-open') === '1'; } catch { return false; }
@@ -811,7 +811,7 @@ export default function Home() {
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
           onClick={() => { setTab('mine'); setMapOpen(false); }}>
-          🎉 Seu rolê
+          🎉 Faça seu rolê
         </button>
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => { setTab('explore'); setMapOpen(false); }}>
