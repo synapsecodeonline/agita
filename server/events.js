@@ -136,6 +136,16 @@ function extractEvent(html) {
 // texto livre sujo ("CC Amazonas, Asa Sul, EXTERNA - Brasília/DF") — tenta
 // uma CADEIA de queries da mais precisa pra mais geral antes de desistir.
 const geoCache = new Map();
+// cache de geocode PERSISTENTE (geo_cache): sem ele cada coleta de 30min
+// re-geocodificava centenas de venues — Nominatim rate-limit + coleta que
+// nunca terminava (o mapa ficava vazio horas). Resultado de geocode é
+// estável: venue não muda de lugar.
+const geoCacheReady = (async () => {
+  try {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS geo_cache
+      (key TEXT PRIMARY KEY, lat REAL, lng REAL, fallback INTEGER, ts INTEGER)`).run();
+  } catch {}
+})();
 // centroide aproximado das regiões administrativas do DF — fallback
 // quando Nominatim (429 em IP de datacenter) e Photon (timeout) falham.
 // Erro de ~1-3km é coberto pelo raio do evento (300-1500m+).
@@ -310,6 +320,13 @@ async function geocodeAddress(loc, locality, anchor) {
   if (!raw && !locality) return null;
   const key = `${raw}|${locality || ''}|${anchor === null ? 'BR' : anchor ? `${anchor.lat},${anchor.lng}` : 'DF'}`.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
+  await geoCacheReady;
+  const cached = await db.prepare('SELECT lat, lng, fallback FROM geo_cache WHERE key = ?').get(key).catch(() => null);
+  if (cached) {
+    const r = cached.lat == null ? null : { lat: cached.lat, lng: cached.lng, fallback: !!cached.fallback };
+    geoCache.set(key, r);
+    return r;
+  }
 
   // venue conhecido → exato, sem geocoder
   const venueHit = venueCoords(`${raw} ${locality || ''}`);
@@ -370,6 +387,12 @@ async function geocodeAddress(loc, locality, anchor) {
   // quando anchor=null). Melhor um marcador aproximado que evento nenhum.
   if (!result && anchorPt) result = { lat: anchorPt.lat, lng: anchorPt.lng, fallback: true };
   geoCache.set(key, result);
+  // persiste resultado não-nulo (inclusive fallback de centróide — é
+  // determinístico); null = geocoder fora do ar, não vale cachear
+  if (result) {
+    db.prepare('INSERT OR REPLACE INTO geo_cache (key, lat, lng, fallback, ts) VALUES (?,?,?,?,?)')
+      .run(key, result.lat, result.lng, result.fallback ? 1 : 0, Date.now()).catch(() => {});
+  }
   return result;
 }
 
@@ -1114,6 +1137,12 @@ export async function collectEvents() {
   let symplaRows = [];
   try { symplaRows = await collectSympla(); }
   catch (e) { console.error('events sympla:', e.message); }
+
+  // PUBLICA SYMPLA JÁ — coordenada exata, sem geocode. Não espera o
+  // Rolebom×31 cidades (geocode de centenas de venues é a parte lenta);
+  // sem prune: linhas velhas saem no publish final
+  try { await publishScheduled([...symplaRows, ...await catalogToday()], false); }
+  catch (e) { console.error('events publish sympla:', e.message); }
 
   // Rolebom: ~30 cidades, cada calendário + páginas de evento (cache
   // eterno em event_detail — primeira passada é pesada, depois é local)
