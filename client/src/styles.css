@@ -1135,6 +1135,12 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .msg-geo b { color: #bae6fd; }
 .msg-geo-pin { display: block; margin: 6px 16px 0; flex-shrink: 0; }
+.geo-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.geo-chip {
+  font-size: .68rem; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+  background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .35); color: #7dd3fc;
+}
+.geo-chip-hint { font-size: .68rem; font-weight: 700; color: #94a3b8; }
 
 /* ---------- lista de conversas ---------- */
 .chat-list { padding: 0 16px 20px; }

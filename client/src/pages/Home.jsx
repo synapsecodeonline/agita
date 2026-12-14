@@ -680,9 +680,12 @@ export default function Home() {
   const eventParties = sortedParties.filter(p => p.event_id);
   // 1 rolê ativo por vez conta só os que ainda são seus (perto)
   const hasActiveRola = myParties.some(p => p.status !== 'ENDED' && p.status !== 'ARCHIVED');
-  // mapa da aba Encontrar = SÓ eventos de hoje — rolês orgânicos ficam
-  // na lista, nunca no mapa (regra do usuário: mapa = agenda do dia)
-  const mapParties = useMemo(() => [], []);
+  // mapa da aba Encontrar = eventos de hoje + rolês orgânicos rolando
+  // (criadas por usuários — evento agendado já aparece como marcador de
+  // evento; privada nunca vai pro mapa público)
+  const mapParties = useMemo(() =>
+    sortedParties.filter(p => !p.event_id && !p.is_private),
+  [sortedParties]);
   // defesa em profundidade: o server já manda só eventos de hoje, mas
   // filtra de novo aqui por data (America/Sao_Paulo) — evento de outro
   // dia NUNCA pode aparecer no mapa, custe o que custar
@@ -809,13 +812,13 @@ export default function Home() {
       }}><span>{toast}</span><button className="toast-x" onClick={e => { e.stopPropagation(); setToast(null); }}>✕</button></div>}
 
       <div className="home-tabs">
-        <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
-          onClick={() => { setTab('mine'); setMapOpen(false); }}>
-          🎉 Faça seu rolê
-        </button>
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => { setTab('explore'); setMapOpen(false); }}>
           🧭 Encontrar rolês
+        </button>
+        <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
+          onClick={() => { setTab('mine'); setMapOpen(false); }}>
+          🎉 Faça seu rolê
         </button>
       </div>
       {tab === 'mine' ? (
@@ -892,9 +895,10 @@ export default function Home() {
           <span className="map-collapsed-text">
             <b>Veja o mapa</b>
             <small>
-              {mapEvents.length > 0
-                ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''} no mapa`
-                : 'toque pra ver'}
+              {[
+                mapEvents.length > 0 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''}` : null,
+                mapParties.length > 0 ? `${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}` : null,
+              ].filter(Boolean).join(' · ') || 'toque pra ver'}
               {' · tocar pra abrir'}
             </small>
           </span>

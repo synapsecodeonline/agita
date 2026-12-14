@@ -404,9 +404,6 @@ export default function Party() {
   const camFacingRef = useRef('user'); // 'user' (frontal) | 'environment' (traseira)
   const videoRef = useRef(null);
   const [pos, setPos] = useState(null);
-  const [dayEvents, setDayEvents] = useState([]);   // eventos rolando no mesmo dia do rolê
-  const [dayEventsOpen, setDayEventsOpen] = useState(false);
-  const dayEventsFetched = useRef(null);
   const posRef = useRef(null);   // fix mais recente — heartbeat/geoFields leem daqui
   const posUiAt = useRef(0);     // throttle do setPos (loadParty não dispara a cada fix)
   const lastFixAt = useRef(0);   // timestamp do último fix — detecta GPS "morto" em silêncio
@@ -2163,35 +2160,6 @@ export default function Party() {
     return () => clearInterval(t);
   }, [presencePending]);
 
-  // eventos rolando no MESMO dia do rolê (janela de 24h) — seção
-  // "eventos hoje" no bate-papo. 1 fetch por rolê quando o GPS chega;
-  // filtra por sobreposição com o dia corrente em America/Sao_Paulo
-  useEffect(() => {
-    if (!party?.id || !pos || dayEventsFetched.current === party.id) return;
-    dayEventsFetched.current = party.id;
-    api(`/events?lat=${pos.lat}&lon=${pos.lng}`).then(r => {
-      if (!r.ok) return;
-      const fmt = t => {
-        const d = new Date(t); if (isNaN(d)) return null;
-        const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
-        const g = x => p.find(y => y.type === x)?.value;
-        return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
-      };
-      const nowSP = fmt(Date.now());
-      const ds = nowSP.slice(0, 10) + ' 00:00', de = nowSP.slice(0, 10) + ' 23:59';
-      const list = (r.data.events || [])
-        .filter(e => e.id !== party.event_id)
-        .filter(e => {
-          const s = e.starts_at ? fmt(e.starts_at) : null;
-          const en = e.ends_at ? fmt(e.ends_at) : s;
-          if (!s) return false;
-          return s <= de && (en || s) >= ds;
-        })
-        .slice(0, 8);
-      setDayEvents(list);
-    }).catch(() => {});
-  }, [party?.id, pos]);
-
   if (!party) return (
     <div className="loading">
       <p>Entrando no rolê...</p>
@@ -2353,7 +2321,11 @@ export default function Party() {
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
           {pos && distance !== null && (
-            <p className="party-styles-line">📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</p>
+            <p className="party-styles-line">
+              {tooFar
+                ? <>📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</>
+                : '✅ você está no rolê'}
+            </p>
           )}
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
@@ -2489,29 +2461,6 @@ export default function Party() {
         </div>
           )}
         </>
-
-      {dayEvents.length > 0 && (
-        <>
-          <button className="people-toggle" onClick={() => setDayEventsOpen(o => !o)}>
-            🎉 {dayEvents.length} evento{dayEvents.length > 1 ? 's' : ''} rolando hoje {dayEventsOpen ? '▾' : '▸'}
-          </button>
-          {dayEventsOpen && (
-            <div className="people-panel">
-              {dayEvents.map(ev => (
-                <button key={ev.id} className="people-chip clickable"
-                  onClick={() => ev.linked_party_id
-                    ? navigate('/festa/' + ev.linked_party_id)
-                    : ev.url && window.open(ev.url, '_blank', 'noopener')}>
-                  <span className="chip-name">🎫 {ev.name}</span>
-                  {pos && ev.lat != null && (
-                    <span className="chip-dist">{haversineKm(pos.lat, pos.lng, ev.lat, ev.lng).toFixed(1)}km</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
 
       {(() => {
         const lm = [...messages].reverse().find(m => m.kind === 'meetup');
@@ -2692,9 +2641,17 @@ export default function Party() {
       {view === 'chat' && pos && distance !== null && (
         <div className="msg-geo msg-geo-pin">
           {tooFar ? (
-            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início</>
+            <>
+              📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início
+              <div className="geo-chips">
+                <span className="geo-chip">😘 Paquera</span>
+                <span className="geo-chip">🔴 Live</span>
+                <span className="geo-chip">🚗 Carona</span>
+                <span className="geo-chip-hint">só funcionam de dentro do rolê</span>
+              </div>
+            </>
           ) : (
-            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
+            <>✅ Você está no rolê — bate-papo rolando por aqui</>
           )}
         </div>
       )}
