@@ -265,7 +265,6 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
 export default function Home() {
   const [pos, setPos] = useState(null);
   const [posLive, setPosLive] = useState(false); // pos veio de fix de GPS real — cache sozinho NÃO registra cidade
-  const [viewAnchor, setViewAnchor] = useState(null); // centro da área cujos eventos estão na tela (GPS ou mapa arrastado)
   const homeZoomRef = useRef(null); // zoom da abertura (todos os pontos) — usado no botão 📍
   const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m) — vai pro servidor na tolerância
   const [geoErr, setGeoErr] = useState('');
@@ -305,7 +304,6 @@ export default function Home() {
   const navigate = useNavigate();
   const mapRef = useRef(null);
   const navLockRef = useRef(0); // ts do último comando manual de câmera — FitAll não re-voa em cima
-  const viewAnchorRef = useRef(null); // espelho do viewAnchor p/ callbacks (handleMapMove/load)
   const camHoldRef = useRef(false); // usuário arrastou o mapa — FitAll nunca mais re-enquadra até apertar 📍
   const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
   const socketRef = useRef(null);
@@ -342,11 +340,11 @@ export default function Home() {
   // aparece se tiver evento visível no mapa (defesa em profundidade: o
   // server já manda só hoje+raio, mas filtra de novo — "evento de hoje"
   // = o período SOBREPÕE o dia, então festival multi-dia que começou
-  // ontem e segue hoje continua aparecendo). A âncora é a vista:
-  // posição do GPS no início, centro do mapa após arrastada >=50km.
+  // ontem e segue hoje continua aparecendo). Raio de 80km da posição
+  // do GPS — o mapa pode ser arrastado à vontade, os dados não mudam.
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
-    const anchor = viewAnchor || pos; // área com dados na tela: GPS ou mapa arrastado
+    const anchor = pos;
     // en-CA devolve "2026-12-14,  21:00" — vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
@@ -363,7 +361,7 @@ export default function Home() {
       if (anchor && e.lat != null && haversineKm(anchor[0], anchor[1], e.lat, e.lng) > 80) return false;
       return true;
     });
-  }, [tab, events, viewAnchor, pos]);
+  }, [tab, events, pos]);
   // contagem por categoria só das que TEM evento hoje no mapa — chip
   // some quando não tem evento daquele tipo (sem filtro morto)
   const evCatCounts = {};
@@ -423,7 +421,6 @@ export default function Home() {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const cur = posRef.current;
-      let wasJump = false; // fix aceito após salto >80km = troca real de cidade
       const logFix = (res, extra = {}) => {
         const now = Date.now();
         if (res === 'accept' && now - lastFixLog < 5000) return; // fix aceito: 1 log/5s basta
@@ -446,7 +443,6 @@ export default function Home() {
           haversineKm(pend[0], pend[1], lat, lng) < 20;
         if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); logFix('jump-pending'); return; }
         jumpRef.pending = null;
-        wasJump = true;
         logFix('jump-ok');
       } else if (!lowQuality) {
         jumpRef.pending = null;
@@ -469,13 +465,6 @@ export default function Home() {
       setPosAcc(acc);
       setGeoErr(''); setGeoStale(false);
       logFix('accept');
-      // âncora dos eventos: 1º fix confirma a posição; salto de cidade
-      // (>80km aceito) devolve a vista pro GPS — o usuário pode estar
-      // olhando outra cidade no mapa, mas o dado volta pra onde ele está
-      if (wasJump || !viewAnchorRef.current) {
-        viewAnchorRef.current = [lat, lng];
-        setViewAnchor([lat, lng]);
-      }
     };
     const ok = p => setFix(p, false);      // watch de alta precisão
     const okLow = p => setFix(p, true);    // watch/getCurrent de baixa precisão
@@ -647,33 +636,14 @@ export default function Home() {
     return () => clearInterval(iv);
   }, [evSync?.city]);
 
-  // ---- movimento do mapa: câmera livre + job só em arrastada mínima ----
-  // Arrastadinha (<50km do centro da área com dados na tela) = só câmera.
-  // Arraste >=50km = JOB de verdade no centro do mapa:
-  //  - /api/local-events registra a cidade e coleta nos sites locais
-  //    (Sympla/Rolebom/Ingresse) se estiver velha — o catálogo nacional
-  //    já vem no /api/events
-  //  - barra de progresso acompanha a coleta da cidade do centro
-  //    (sync do server segue clat/clon)
-  //  - eventos ficam escondidos até a coleta publicar (mapEvents=[])
-  const MAP_JOB_MIN_KM = 50;
-  const handleMapMove = useCallback((pt) => {
+  // ---- movimento do mapa: SÓ câmera ----
+  // arrastar o mapa não dispara job nem troca dados — eventos e roles
+  // são sempre os do raio da localização atual (GPS). O ciclo
+  // job→barra→pontos acontece só quando a posição muda de cidade
+  // (abrir o app / GPS trocar) — ver o efeito cityPing.
+  const handleMapMove = useCallback(() => {
     navLockRef.current = Date.now();
     camHoldRef.current = true; // a partir daqui a câmera é do usuário
-    const cur = viewAnchorRef.current;
-    if (!cur || haversineKm(cur[0], cur[1], pt[0], pt[1]) < MAP_JOB_MIN_KM) return;
-    viewAnchorRef.current = pt;
-    setViewAnchor(pt);
-    api(`/local-events?lat=${pt[0]}&lon=${pt[1]}`).then(r => {
-      if (r.data?.collecting) {
-        evSyncStart.current = Date.now();
-        evSyncCityRef.current = r.data.city || '';
-        setEvSync({ city: r.data.city || 'sua cidade', pct: 4 });
-      }
-    }).catch(() => {});
-    const p = posRef.current;
-    const qs = `/events?clat=${pt[0]}&clon=${pt[1]}${p ? `&lat=${p[0]}&lon=${p[1]}` : ''}`;
-    api(qs).then(applyEvents).catch(() => {});
   }, []);
 
   const load = (force = false) => {
@@ -704,14 +674,10 @@ export default function Home() {
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
-    // Bilheteria) — da ÂNCORA DA VISTA (viewAnchor): GPS no início,
-    // centro do mapa depois de uma arrastada >=50km. Manda clat/clon
-    // pro server filtrar o raio de 80km dali e reportar o sync da
-    // cidade certa; lat/lon do GPS segue pro ETA dos popups.
-    const ea = viewAnchorRef.current || p;
-    const evQ = ea
-      ? `/events?clat=${ea[0]}&clon=${ea[1]}${p ? `&lat=${p[0]}&lon=${p[1]}` : ''}`
-      : '/events';
+    // Bilheteria) — SEMPRE da localização atual (GPS), nunca do centro
+    // do mapa: arrastar o mapa não pode trocar a agenda da tela.
+    // Manda a posição: o server devolve eta_min/eta_km por evento.
+    const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
     const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
