@@ -334,16 +334,16 @@ export default function Home() {
              desc: (cfg || fb).desc || '', color: EVENT_COLOR };
   };
   const pickEvCat = (c) => setEvCat(c);
-  const [viewCenter, setViewCenter] = useState(null); // centro do mapa — chips/legenda contam o que está NA VISTA
   // eventos que sobrepõem HOJE (America/Sao_Paulo) E estão no raio de
-  // 80km da vista atual — base do mapa E dos chips: chip só aparece se
-  // tiver evento visível no mapa (defesa em profundidade: o server já
-  // manda só hoje+raio, mas filtra de novo — "evento de hoje" = o
-  // período SOBREPÕE o dia, então festival multi-dia que começou ontem
-  // e segue hoje continua aparecendo)
+  // 80km da LOCALIZAÇÃO ATUAL — base do mapa E dos chips: chip só
+  // aparece se tiver evento visível no mapa (defesa em profundidade: o
+  // server já manda só hoje+raio, mas filtra de novo — "evento de hoje"
+  // = o período SOBREPÕE o dia, então festival multi-dia que começou
+  // ontem e segue hoje continua aparecendo). O mapa pode ser arrastado
+  // à vontade: os dados NUNCA trocam de cidade — sempre os da posição.
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
-    const anchor = viewCenter || pos;
+    const anchor = pos;
     // en-CA devolve "2026-12-14,  21:00" — vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
@@ -360,7 +360,7 @@ export default function Home() {
       if (anchor && e.lat != null && haversineKm(anchor[0], anchor[1], e.lat, e.lng) > 80) return false;
       return true;
     });
-  }, [tab, events, viewCenter, pos]);
+  }, [tab, events, pos]);
   // contagem por categoria só das que TEM evento hoje no mapa — chip
   // some quando não tem evento daquele tipo (sem filtro morto)
   const evCatCounts = {};
@@ -558,46 +558,14 @@ export default function Home() {
     return () => clearInterval(iv);
   }, [evSync?.city]);
 
-  // ---- atualização por movimento do mapa ----
-  // cada arrastada >15km executa o JOB da cidade do centro da vista:
-  // /api/local-events registra a cidade e dispara a coleta nos sites
-  // locais (Sympla/Rolebom/Ingresse) se estiver velha — os eventos
-  // nacionais do catálogo já vêm no /api/events. Barra de progresso +
-  // eventos escondidos até a coleta publicar (mesma regra da abertura).
-  const applyEventsRef = useRef(applyEvents);
-  applyEventsRef.current = applyEvents;
-  const viewCenterRef = useRef(null); // centro do mapa — load() busca eventos DA VISTA, não do GPS
-  const handleMapMove = useCallback((c) => {
-    const p = posRef.current;
-    viewCenterRef.current = c;
-    setViewCenter(c); // chips/legenda reagem na hora pro novo centro
-    const evQ = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
+  // ---- movimento do mapa: SÓ câmera ----
+  // arrastar o mapa NÃO dispara job, NÃO troca os eventos e NÃO some
+  // com os pontos — os dados são sempre da localização atual (GPS).
+  // O ciclo job→barra→pontos acontece só quando a localização muda
+  // (abrir o app / GPS trocar de cidade) — ver o efeito cityPing.
+  const handleMapMove = useCallback(() => {
     navLockRef.current = Date.now();
     camHoldRef.current = true; // a partir daqui a câmera é do usuário
-    evSyncStart.current = Date.now();
-    evSyncCityRef.current = '';
-    setEvSync({ city: 'sua região', pct: 3 });
-    // trava de segurança: coleta travada não pode deixar a barra pra
-    // sempre — em 12min desiste e mostra o que tiver
-    const bail = setTimeout(() => { evSyncStart.current = 0; evSyncCityRef.current = ''; setEvSync(null); }, 12 * 60e3);
-    api(`/local-events?lat=${c[0]}&lon=${c[1]}`).then(r => {
-      if (r.ok && r.data?.city) {
-        evSyncCityRef.current = r.data.city;
-        setEvSync(s => s ? { ...s, city: r.data.city } : s);
-      }
-      if (!r.ok || !r.data?.collecting) {
-        // cidade já coletada recentemente — o "job" é só a re-busca;
-        // passa pela mesma animação de fim pra barra ser visível
-        api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {})
-          .finally(() => { clearTimeout(bail); evSyncDone(); });
-        return;
-      }
-      // coleta rodando: re-busca até o sync.pct=100 da cidade confirmar
-      // (o load() de 15s também alimenta a barra via applyEvents)
-      [30000, 90000, 180000, 300000].forEach(ms => setTimeout(() => {
-        api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {});
-      }, ms));
-    }).catch(() => { clearTimeout(bail); evSyncStart.current = 0; evSyncCityRef.current = ''; setEvSync(null); });
   }, []);
 
   const load = (force = false) => {
@@ -628,13 +596,10 @@ export default function Home() {
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
-    // Bilheteria) — da VISTA do mapa quando existe (clat/clon), senão
-    // da posição do GPS. Sem isso o poll de 15s reescrevia a lista
-    // com eventos da cidade do usuário enquanto o mapa mostrava outra.
-    const vc = viewCenterRef.current;
-    const evQ = vc
-      ? `/events?lat=${p ? p[0] : vc[0]}&lon=${p ? p[1] : vc[1]}&clat=${vc[0]}&clon=${vc[1]}`
-      : (p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events');
+    // Bilheteria) — SEMPRE da localização atual (GPS), nunca do centro
+    // do mapa: arrastar o mapa não pode trocar a agenda da tela.
+    // Manda a posição: o server devolve eta_min/eta_km por evento.
+    const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
     const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
