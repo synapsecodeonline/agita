@@ -151,13 +151,16 @@ function PopupSync({ onPopup }) {
   return null;
 }
 
-function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady, onFlight }) {
+function FitAll({ parties, events, pos, booted, gpsDone, navLock, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
     if (!booted || !gpsDone) return; // espera dados + GPS resolver (com folga)
+    // câmera CONGELADA durante a atualização de eventos — sem isso o
+    // mapa ficava voando entre cidades a cada lote de pontos novo
+    if (paused) { readyRef.current?.(); return; }
     const worldPts = [
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
@@ -205,7 +208,7 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, onReady, onFli
       maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
       duration: 0.9,
     });
-  }, [parties, events, pos, booted, gpsDone]);
+  }, [parties, events, pos, booted, gpsDone, paused]);
   return null;
 }
 
@@ -1122,7 +1125,7 @@ export default function Home() {
           })}
           <PopupSync onPopup={setPopupOpen} />
           <FitAll parties={visibleParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
-            navLock={navLockRef}
+            navLock={navLockRef} paused={syncing}
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
