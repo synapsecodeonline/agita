@@ -492,13 +492,16 @@ export default function Home() {
       setEvSync(s => s ? { ...s, city: sy.city || s.city, pct: Math.max(s.pct, Math.min(96, sy.pct || 0)) } : s);
     }
     const ca = r.data.collected_at;
-    if (evSyncStart.current && ca) {
-      const t = new Date(String(ca).replace(' ', 'T') + 'Z').getTime();
-      if (t > evSyncStart.current) {
-        evSyncStart.current = 0;
-        setEvSync(s => s ? { ...s, pct: 100 } : s);
-        setTimeout(() => setEvSync(null), 900);
-      }
+    // terminou = coletou DEPOIS do pedido (collected_at) OU a cidade
+    // mais próxima chegou a 100% — os dois sinais cobrem app-open e
+    // movimento de mapa
+    const done = (evSyncStart.current && ca &&
+      new Date(String(ca).replace(' ', 'T') + 'Z').getTime() > evSyncStart.current)
+      || (sy && (sy.pct || 0) >= 100);
+    if (done) {
+      evSyncStart.current = 0;
+      setEvSync(s => s ? { ...s, pct: 100 } : s);
+      setTimeout(() => setEvSync(null), 900);
     }
   };
   useEffect(() => {
@@ -512,20 +515,35 @@ export default function Home() {
   }, [evSync?.city]);
 
   // ---- atualização por movimento do mapa ----
-  // arrastou o mapa >15km → re-busca /api/events com o centro da vista
-  // (clat/clon) — o servidor filtra pelo raio de 80km DAQUELE ponto.
-  // Barra fina enquanto busca; navLock impede o FitAll de roubar a
-  // câmera de volta depois que os pontos mudam.
-  const [evBusy, setEvBusy] = useState(false);
+  // cada arrastada >15km executa o JOB da cidade do centro da vista:
+  // /api/local-events registra a cidade e dispara a coleta nos sites
+  // locais (Sympla/Rolebom/Ingresse) se estiver velha — os eventos
+  // nacionais do catálogo já vêm no /api/events. Barra de progresso +
+  // eventos escondidos até a coleta publicar (mesma regra da abertura).
   const applyEventsRef = useRef(applyEvents);
   applyEventsRef.current = applyEvents;
   const handleMapMove = useCallback((c) => {
     const p = posRef.current;
+    const evQ = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
     navLockRef.current = Date.now();
-    setEvBusy(true);
-    const q = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
-    api(`/events?${q}`).then(r => applyEventsRef.current(r)).catch(() => {})
-      .finally(() => setEvBusy(false));
+    evSyncStart.current = Date.now();
+    setEvSync({ city: 'sua região', pct: 3 });
+    // trava de segurança: coleta travada não pode deixar a barra pra
+    // sempre — em 12min desiste e mostra o que tiver
+    const bail = setTimeout(() => { evSyncStart.current = 0; setEvSync(null); }, 12 * 60e3);
+    api(`/local-events?lat=${c[0]}&lon=${c[1]}`).then(r => {
+      if (r.ok && r.data?.city) setEvSync(s => s ? { ...s, city: r.data.city } : s);
+      if (!r.ok || !r.data?.collecting) {
+        // cidade já coletada recentemente — o "job" é só a re-busca
+        api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {})
+          .finally(() => { clearTimeout(bail); evSyncStart.current = 0; setEvSync(null); });
+        return;
+      }
+      // coleta rodando: re-busca até o collected_at/sync confirmar
+      [30000, 90000, 180000, 300000].forEach(ms => setTimeout(() => {
+        api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {});
+      }, ms));
+    }).catch(() => { clearTimeout(bail); evSyncStart.current = 0; setEvSync(null); });
   }, []);
 
   const load = (force = false) => {
@@ -1042,18 +1060,12 @@ export default function Home() {
 
       {tab === 'explore' && (
       <>
-      {(evSync || evBusy) && (
+      {evSync && (
         <div className="ev-sync">
           <div className="ev-sync-label">
-            {evSync
-              ? <>📡 Atualizando eventos de <b>{evSync.city}</b> nos sites…</>
-              : '🔄 Atualizando eventos…'}
+            📡 Atualizando eventos de <b>{evSync.city}</b> nos sites…
           </div>
-          <div className="ev-sync-bar">
-            {evSync
-              ? <i style={{ width: `${evSync.pct}%` }} />
-              : <i className="indet" />}
-          </div>
+          <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
         </div>
       )}
       {!mapOpen ? (
