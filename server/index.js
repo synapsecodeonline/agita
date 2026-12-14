@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1291,7 +1291,9 @@ app.get('/api/events', auth, async (req, res) => {
   try {
     collectedAt = (await db.prepare(`SELECT MAX(last_collect) m FROM local_cities`).get())?.m || null;
   } catch {}
-  res.json({ events: near, collected_at: collectedAt });
+  // progresso real da coleta da cidade do usuário (barra do app)
+  const sync = userPos ? await collectProgressFor(userPos[0], userPos[1]) : null;
+  res.json({ events: near, collected_at: collectedAt, sync });
 });
 
 // posição aproximada por IP (ip-api.com free, sem key) — fallback de

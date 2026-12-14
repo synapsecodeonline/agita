@@ -460,6 +460,11 @@ export default function Home() {
   const applyEvents = (r) => {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
+    // progresso REAL do job (estágios sympla→rolebom→ingresse→publish)
+    const sy = r.data.sync;
+    if (sy && evSyncStart.current) {
+      setEvSync(s => s ? { ...s, city: sy.city || s.city, pct: Math.max(s.pct, Math.min(96, sy.pct || 0)) } : s);
+    }
     const ca = r.data.collected_at;
     if (evSyncStart.current && ca) {
       const t = new Date(String(ca).replace(' ', 'T') + 'Z').getTime();
@@ -783,8 +788,13 @@ export default function Home() {
   const mapParties = useMemo(() =>
     sortedParties.filter(p => !p.event_id && !p.is_private),
   [sortedParties]);
-  // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro
+  // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro.
+  // Enquanto a coleta da cidade roda (evSync), NADA de evento aparece —
+  // lista e mapa só mostram quando a atualização termina (sem pin de
+  // cidade velha/confusa no meio do caminho)
+  const syncing = !!evSync;
   const mapEvents = useMemo(() => {
+    if (syncing) return [];
     const list = todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive);
     // fonte sem endereço do venue pin o evento no CENTROIDE da cidade —
     // vários eventos caem no mesmo ponto e os marcadores se empilham
@@ -802,7 +812,7 @@ export default function Home() {
         _mlng: e.lng + Math.sin(ang) * rad / Math.max(Math.cos(e.lat * Math.PI / 180), 0.2) });
     }
     return out;
-  }, [todayEvents, evCatActive]);
+  }, [todayEvents, evCatActive, syncing]);
   // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo —
   // rolês de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';

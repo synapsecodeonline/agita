@@ -1273,18 +1273,45 @@ async function collectRolebomCity(citySlug, y, m, d, uf = null) {
 // coleta de UMA cidade registrada: Sympla (API por cidade) + Rolebom
 // (página da cidade — agrega os sites de festa locais) + Ingresse
 // (estado + filtro place.city). Cada fonte falha isolada.
+// progresso da coleta por cidade — o client mostra barra real na tela
+// Encontrar. pct sobe por estágio: sympla → rolebom → ingresse → publish
+const collectProgress = new Map(); // city_key -> {pct, at}
+function syncSet(cityKey, pct) {
+  collectProgress.set(cityKey, { pct, at: Date.now() });
+  // limpeza oportunista: entradas >20min são de coletas mortas
+  for (const [k, v] of collectProgress) if (Date.now() - v.at > 20 * 60e3) collectProgress.delete(k);
+}
+
 async function collectCityRows(city, y, m, d) {
   const rows = [];
+  syncSet(city.city_key, 6);
   const jobs = [
-    () => collectSympla(city.sympla_slug),
-    () => collectRolebomCity(city.rolebom_slug, y, m, d, city.uf),
-    () => collectIngresseState(city.uf, city.name),
+    ['sympla', () => collectSympla(city.sympla_slug), 42],
+    ['rolebom', () => collectRolebomCity(city.rolebom_slug, y, m, d, city.uf), 74],
+    ['ingresse', () => collectIngresseState(city.uf, city.name), 93],
   ];
-  for (const job of jobs) {
+  for (const [tag, job, pct] of jobs) {
     try { rows.push(...await job()); }
-    catch (e) { console.error(`events ${city.city_key}:`, e.message); }
+    catch (e) { console.error(`events ${city.city_key} ${tag}:`, e.message); }
+    syncSet(city.city_key, pct);
   }
   return rows.map(r => ({ ...r, city: city.city_key }));
+}
+
+// /api/events chama isso com a posição do usuário: devolve o progresso
+// da cidade mais próxima que esteja coletando agora (ou null).
+export async function collectProgressFor(lat, lng) {
+  try {
+    const cities = await db.prepare('SELECT city_key,name,lat,lng FROM local_cities').all();
+    let best = null, bd = 1e9;
+    for (const c of cities) {
+      const d = haversineM(lat, lng, c.lat, c.lng);
+      if (d < bd) { bd = d; best = c; }
+    }
+    if (!best || bd > 60000) return null;
+    const p = collectProgress.get(best.city_key);
+    return p ? { city: best.name, pct: p.pct } : null;
+  } catch { return null; }
 }
 
 export async function collectEvents() {
@@ -1351,7 +1378,7 @@ export async function localEventsFor(lat, lng) {
     const { y, m, d } = todaySP();
     collectCityRows({ ...city }, y, m, d)
       .then(rows => publishCityRows(city.city_key, rows))
-      .then(() => db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(city.city_key))
+      .then(() => { syncSet(city.city_key, 100); return db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(city.city_key); })
       .catch(e => console.error('local-events collect:', e.message))
       .finally(() => cityCollectAt.delete(city.city_key));
   }
