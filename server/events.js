@@ -1125,15 +1125,24 @@ export async function collectEvents() {
   console.log(`📅 events: ${rolebomRows.length} eventos rolebom em ${ROLEBOM_CITIES.length} cidades`);
   // catálogo multi-dia (Ingresse + Bilheteria Digital): renova ~2x ao dia,
   // mas os eventos de HOJE entram no mapa em toda coleta
-  if (Date.now() - lastCatalogRun > CATALOG_EVERY_MS) {
+  const catalogDue = Date.now() - lastCatalogRun > CATALOG_EVERY_MS;
+  // PUBLICA JÁ com o que tem — sem prune quando o catálogo vai renovar:
+  // o mapa enche em minutos em vez de esperar a varredura nacional
+  // (Ingresse×27 estados + Funwave) terminar. Linhas velhas são limpas
+  // no publish final, com prune.
+  const n1 = await publishScheduled([...symplaRows, ...await catalogToday(), ...rolebomRows], !catalogDue);
+  let today = n1;
+  if (catalogDue) {
     lastCatalogRun = Date.now();
     await refreshCatalog();
+    today = await publishScheduled([...symplaRows, ...await catalogToday(), ...rolebomRows], true);
   }
-  // ordem de precedência no dedupe: Sympla > catálogo (Ingresse/
-  // Bilheteria — coords exatas) > Rolebom (geocodificado, menos preciso)
-  const all = [...symplaRows, ...await catalogToday(), ...rolebomRows];
-  // dedupe por nome normalizado + data — Rolebom agrega Sympla, o mesmo
-  // evento aparece nas duas fontes; Sympla (1º) tem precedência
+  return { scanned: symplaRows.length + rolebomRows.length, today };
+}
+
+// ordem de precedência no dedupe: Sympla > catálogo (Ingresse/
+// Bilheteria — coords exatas) > Rolebom (geocodificado, menos preciso)
+async function publishScheduled(all, prune) {
   const seen = new Set();
   const uniq = all.filter(e => {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
@@ -1173,12 +1182,14 @@ export async function collectEvents() {
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom', e.geo_fallback || 0);
   }
-  if (uniq.length) {
-    const ph = uniq.map(() => '?').join(',');
-    // linhas 'fake' (dados demo semeados p/ prints/marketing) nunca saem
-    await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph}) AND COALESCE(source,'') != 'fake'`).run(...uniq.map(e => e.id));
-  } else {
-    await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(source,'') != 'fake'`).run();
+  if (prune) {
+    if (uniq.length) {
+      const ph = uniq.map(() => '?').join(',');
+      // linhas 'fake' (dados demo semeados p/ prints/marketing) nunca saem
+      await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph}) AND COALESCE(source,'') != 'fake'`).run(...uniq.map(e => e.id));
+    } else {
+      await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(source,'') != 'fake'`).run();
+    }
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
   // reconstruída do zero a cada coleta — party_id se perderia)
@@ -1190,8 +1201,8 @@ export async function collectEvents() {
       LIMIT 1
     )
   `);
-  console.log(`📅 events: ${uniq.length} eventos de HOJE na agenda`);
-  return { scanned: slugs.length, today: uniq.length };
+  console.log(`📅 events: ${uniq.length} eventos de HOJE na agenda${prune ? '' : ' (parcial — catálogo renovando)'}`);
+  return uniq.length;
 }
 
 // ms até a próxima 0h em America/Sao_Paulo — a rotina diária roda no
