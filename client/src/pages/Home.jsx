@@ -904,7 +904,13 @@ export default function Home() {
           </span>
           <span className="map-collapsed-chev">▾</span>
         </button>
-      ) : (
+      ) : (<>
+      {/* barra fora do mapa — o botão de recolher não pode ficar por
+          cima dos popups dos eventos (o X de fechar ficava coberto) */}
+      <div className="map-bar">
+        <span className="map-bar-title">🗺️ Mapa</span>
+        <button className="map-collapse-btn" title="Recolher mapa" onClick={toggleMap}>▴ Recolher</button>
+      </div>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
@@ -1060,11 +1066,8 @@ export default function Home() {
             </div>
           );
         })()}
-        {/* recolher o mapa — sempre visível no canto, mesmo antes do
-            primeiro enquadramento (framed) */}
-        <button className="map-collapse-btn" title="Recolher mapa" onClick={toggleMap}>▴</button>
       </div>
-      )}
+      </>)}
       </>
       )}
 

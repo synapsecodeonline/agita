@@ -201,20 +201,22 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .map-collapsed-text small { color: var(--muted); font-size: .76rem; }
 .map-collapsed-chev { color: var(--accent); font-size: 1.1rem; font-weight: 800; flex-shrink: 0; animation: mapChevBob 1.8s ease-in-out infinite; }
 @keyframes mapChevBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-/* botão "recolher mapa" — canto superior direito, nunca cobre os
-   controles do canto inferior (📍/🚦) */
+/* barra acima do mapa com o botão de recolher — FORA do mapa pra não
+   cobrir o X dos popups dos eventos */
+.map-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 16px 8px; padding: 0 2px;
+}
+.map-bar-title { font-size: .85rem; font-weight: 800; color: var(--muted); }
 .map-collapse-btn {
-  position: absolute; top: 10px; right: 10px; z-index: 500;
-  width: 30px; height: 30px; border-radius: 50%;
-  background: rgba(15, 10, 8, .72); backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, .18);
-  color: #fff; font-size: 13px; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 6px 13px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-size: .78rem; font-weight: 800;
+  cursor: pointer; padding-right: 13px;
   -webkit-tap-highlight-color: transparent;
 }
-.map-collapse-btn:active { transform: scale(.92); }
-.map-wrap.small .map-collapse-btn { top: 8px; right: 8px; }
+.map-collapse-btn:active { transform: scale(.95); }
 /* chips de filtro de categoria dos eventos — faixa no topo do mapa */
 .evcat-bar {
   position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500;
