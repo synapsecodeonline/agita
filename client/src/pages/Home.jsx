@@ -529,13 +529,9 @@ export default function Home() {
   // conta (esse é o bate-papo do evento, não um rolê criado por você)
   async function checkin(privateParty = false) {
     if (!pos) return;
-    if (pos) {
-      const activeMine = parties.find(p => !p.event_id && (p.created_by === user?.id || p.you_in)
-        && p.status !== 'ENDED' && p.status !== 'ARCHIVED');
-      if (activeMine) {
-        setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
-        return;
-      }
+    if (hasActiveRola) {
+      setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
+      return;
     }
     setChecking(true);
     const fp = await freshCheckinPos();
@@ -650,6 +646,10 @@ export default function Home() {
   // contador do Explorar: "rolê no ar" conta SÓ os de evento (o mapa é
   // agenda do dia — rolê orgânico não entra nessa conta)
   const liveCount = parties.filter(p => p.event_id && p.status === 'LIVE').length;
+  // regra: 1 rolê ativo por vez — usado no check-in e no gate do segredo
+  const hasActiveRola = parties.some(p => !p.event_id
+    && (p.created_by === user?.id || p.you_in)
+    && p.status !== 'ENDED' && p.status !== 'ARCHIVED');
 
   // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor.
   // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
@@ -826,8 +826,15 @@ export default function Home() {
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
-          <button className="btn-secondary" onClick={() => setSecretInfo(true)} disabled={!pos || checking}
-            title="Rolê invisível no mapa — só entra quem tiver o link">🔒 Rolê secreto</button>
+          <button className="btn-secondary" disabled={!pos || checking || hasActiveRola}
+            title={hasActiveRola ? 'Você já tem um rolê rolando — quando acabar, cria o próximo' : 'Rolê invisível no mapa — só entra quem tiver o link'}
+            onClick={() => {
+              if (hasActiveRola) {
+                setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
+                return;
+              }
+              setSecretInfo(true);
+            }}>🔒 Rolê secreto</button>
         </div>
         {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
@@ -876,7 +883,6 @@ export default function Home() {
 
       {tab === 'explore' && (
       <>
-      <h2 className="chat-section map-title">Veja o mapa</h2>
       {!mapOpen ? (
         // mapa recolhido: barra evidenciada — mostra o que tem dentro e
         // convida a abrir; tocar expande e lembra a escolha
@@ -1061,8 +1067,35 @@ export default function Home() {
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
-        {tab === 'explore' && pos && othersParties.length === 0 && eventParties.length === 0 && (
-          <p className="empty">Nada rolando por perto agora.<br /><b>Os eventos de hoje estão no mapa — toque num deles e entre na conversa.</b></p>
+        {tab === 'explore' && pos && othersParties.length === 0 && eventParties.length === 0 && mapEvents.length === 0 && (
+          <p className="empty">Nenhum bate-papo de evento rolando agora.<br /><b>Toque num evento do mapa pra entrar na conversa e iniciar a interação.</b></p>
+        )}
+        {tab === 'explore' && mapEvents.length > 0 && (
+          <>
+            <h2 className="chat-section">📅 Eventos hoje</h2>
+            <p className="chat-group-hint">Todos os eventos do dia — toque pra ver detalhes e entrar no bate-papo.</p>
+            {mapEvents.map(ev => {
+              const ci = evCatInfo(ev.category);
+              return (
+                <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
+                  <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
+                  <span className="chat-main">
+                    <span className="chat-top">
+                      <b>{ev.name}</b>
+                      <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
+                    </span>
+                    <span className="chat-preview">
+                      {ci.label}{ev.venue ? ` · ${ev.venue}` : ''}
+                    </span>
+                    <span className="chat-meta">
+                      {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                      {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </>
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
