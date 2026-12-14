@@ -251,10 +251,28 @@ export default function Home() {
     setEvCat(c);
     try { localStorage.setItem('agita:evcat', c); } catch {}
   };
-  // contagem por categoria só das categorias presentes hoje — chip some
-  // quando não tem evento daquele tipo (mapa limpo, sem filtro morto)
+  // eventos que sobrepõem HOJE (America/Sao_Paulo) — base do mapa E dos
+  // chips de categoria: chip só aparece se tiver evento visível no mapa
+  // (defesa em profundidade: o server já manda só hoje, mas filtra de
+  // novo — "evento de hoje" = o período SOBREPÕE o dia, então festival
+  // multi-dia que começou ontem e segue hoje continua aparecendo)
+  const todayEvents = useMemo(() => {
+    if (tab !== 'explore') return [];
+    const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' ');
+    const nowSP = fmt(Date.now());
+    const dayStart = nowSP.slice(0, 10) + ' 00:00';
+    const dayEnd = nowSP.slice(0, 10) + ' 23:59';
+    return events.filter(e => {
+      const s = e.starts_at ? fmt(e.starts_at) : null;
+      const en = e.ends_at ? fmt(e.ends_at) : s;
+      if (!s) return true; // sem data: servidor já garantiu hoje
+      return s <= dayEnd && (en || s) >= dayStart;
+    });
+  }, [tab, events]);
+  // contagem por categoria só das que TEM evento hoje no mapa — chip
+  // some quando não tem evento daquele tipo (sem filtro morto)
   const evCatCounts = {};
-  events.forEach(e => { const c = e.category || 'outros'; evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
+  todayEvents.forEach(e => { const c = e.category || 'outros'; evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
   // união das chaves do config + categorias presentes — se o /config
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
@@ -262,7 +280,6 @@ export default function Home() {
   // categoria salva no localStorage pode ter morrido (ex.: 'eletronica'
   // virou 'festa') — sem eventos dela hoje, volta pro "Todas"
   const evCatActive = (evCat === 'all' || evCatCounts[evCat]) ? evCat : 'all';
-  const visibleEvents = useMemo(() => events.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive), [events, evCatActive]);
 
   // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
   // "localiza" na hora e o GPS real refina em seguida
@@ -686,25 +703,10 @@ export default function Home() {
   const mapParties = useMemo(() =>
     sortedParties.filter(p => !p.event_id && !p.is_private),
   [sortedParties]);
-  // defesa em profundidade: o server já manda só eventos de hoje, mas
-  // filtra de novo aqui por data (America/Sao_Paulo) — evento de outro
-  // dia NUNCA pode aparecer no mapa, custe o que custar
-  const mapEvents = useMemo(() => {
-    if (tab !== 'explore') return [];
-    // "evento de hoje" = o período do evento SOBREPÕE o dia de hoje em
-    // America/Sao_Paulo — evento que começou ontem e segue rolando hoje
-    // TAMBÉM aparece (filtrar por starts_at esconderia festival multi-dia)
-    const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' ');
-    const nowSP = fmt(Date.now());
-    const dayStart = nowSP.slice(0, 10) + ' 00:00';
-    const dayEnd = nowSP.slice(0, 10) + ' 23:59';
-    return visibleEvents.filter(e => {
-      const s = e.starts_at ? fmt(e.starts_at) : null;
-      const en = e.ends_at ? fmt(e.ends_at) : s;
-      if (!s) return true; // sem data: servidor já garantiu hoje
-      return s <= dayEnd && (en || s) >= dayStart;
-    });
-  }, [tab, visibleEvents]);
+  // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro
+  const mapEvents = useMemo(() =>
+    todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive),
+  [todayEvents, evCatActive]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -1024,7 +1026,7 @@ export default function Home() {
             <button className={`evcat-chip${evCatActive === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
               onClick={() => pickEvCat('all')}>
-              Todos <b>{events.length}</b>
+              Todos <b>{todayEvents.length}</b>
             </button>
             {evCatKeys.map(k => {
               const ci = evCatInfo(k);
