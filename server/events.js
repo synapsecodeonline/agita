@@ -178,7 +178,7 @@ function dfAreaFallback(text) {
 // antes do geo_fallback existir têm fb=0 com lat/lng de AREA_COORDS —
 // sem essa guarda a proteção de "não regridir" congelava o centroide
 // como se fosse lugar certo (foi o que derrubou Contexto/Jazz/Modão)
-function isCentroidCoord(lat, lng) {
+export function isCentroidCoord(lat, lng) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return false;
   return AREA_COORDS.some(([, la, ln]) =>
     Math.abs(lat - la) < 0.001 && Math.abs(lng - ln) < 0.001);
@@ -205,18 +205,21 @@ function enqueueGeo(fn) {
 // — o caller escolhe o mais próximo da âncora regional. Pegar só o 1º
 // resultado aceitava homônimo de outra cidade ("Villa Country" em SP
 // ganhava do real no DF).
-async function geocodeQuery(q) {
+async function geocodeQuery(q, anchor) {
   const out = [];
   // TomTom Search primeiro — geocoding BR mais preciso que OSM e a
-  // mesma key do ETA/trânsito. radius=150km ancorado no DF reproduz a
-  // regra do anchorKm (aceita Entorno, rejeita outro estado). Sem
-  // resultado → cai no Nominatim/Photon abaixo como antes.
+  // mesma key do ETA/trânsito. A âncora é a cidade do evento (antes era
+  // fixa no DF — evento de outra cidade nunca resolvia por aqui).
+  // anchor=null = sem cidade conhecida → país inteiro, sem radius.
   const ttKey = process.env.TOMTOM_API_KEY;
   if (ttKey) {
     try {
+      const tp = anchor === null ? '' :
+        `&lat=${anchor?.lat ?? -15.79}&lon=${anchor?.lng ?? -47.88}` +
+        `&radius=${Math.round(Math.max(anchor?.km ?? (anchor === undefined ? 150 : 80), 80) * 1000)}`;
       const j = JSON.parse(await fetchText(
         `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json` +
-        `?key=${ttKey}&lat=-15.79&lon=-47.88&radius=150000&countrySet=BR&language=pt-BR&limit=5`,
+        `?key=${ttKey}${tp}&countrySet=BR&language=pt-BR&limit=5`,
         6000));
       for (const r of j?.results || []) {
         const lat = parseFloat(r?.position?.lat), lng = parseFloat(r?.position?.lon);
@@ -255,9 +258,15 @@ async function geocodeQuery(q) {
     if (out.length) return out;
   } catch (e) { console.error('events geocode nominatim:', e.message); }
   try {
+    // Photon exige bbox — antes era fixa no DF e evento nacional nunca
+    // resolvia por ela. Com âncora: caixa de ~km ao redor da cidade;
+    // sem âncora (anchor=null): Brasil inteiro.
+    const pb = anchor === null ? '-74,-34,-34,6'
+      : anchor ? (() => { const d = ((anchor.km || 80) / 111) + 0.3;
+          return `${anchor.lng - d},${anchor.lat - d},${anchor.lng + d},${anchor.lat + d}`; })()
+      : '-48.35,-16.55,-47.15,-15.35';
     const j = JSON.parse(await fetchText(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lang=default&lat=-15.79&lon=-47.88&bbox=-48.35,-16.55,-47.15,-15.35`,
-      6000));
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lang=default&bbox=${pb}`, 6000));
     for (const f of j?.features || []) {
       const c = f?.geometry?.coordinates;
       if (c && inBrazil(c[1], c[0])) out.push({ lat: c[1], lng: c[0], imp: 0 });
@@ -371,7 +380,7 @@ async function geocodeAddress(loc, locality, anchor) {
 
   let result = null;
   for (const q of candidates) {
-    const rs = await enqueueGeo(() => geocodeQuery(q));
+    const rs = await enqueueGeo(() => geocodeQuery(q, anchorPt));
     const ok = (rs || []).filter(nearAnchor);
     if (!ok.length) continue;
     // entre os candidatos válidos, o mais perto da âncora vence —
@@ -383,9 +392,10 @@ async function geocodeAddress(loc, locality, anchor) {
     result = { lat: ok[0].lat, lng: ok[0].lng, fallback: false };
     break;
   }
-  // geocoders fora do ar/rate-limit → centroide da âncora (ou nada,
-  // quando anchor=null). Melhor um marcador aproximado que evento nenhum.
-  if (!result && anchorPt) result = { lat: anchorPt.lat, lng: anchorPt.lng, fallback: true };
+  // REGRA DURA: sem coordenada verificada devolve NULL — pin de
+  // centróide é localização ERRADA e localização errada é pior que
+  // evento escondido. O evento só não aparece no mapa; a próxima
+  // coleta tenta resolver de novo (nada de fallback é cacheado).
   geoCache.set(key, result);
   // persiste resultado não-nulo (inclusive fallback de centróide — é
   // determinístico); null = geocoder fora do ar, não vale cachear
@@ -402,6 +412,27 @@ async function geocodeAddress(loc, locality, anchor) {
 // apareceu com marcador na Bahia). Fora do raio → tenta geocodificar
 // nome+local; sem resultado → centróide do DF marcado como fallback
 // (melhor um ponto aproximado que um lugar errado).
+// "Local a definir"/"Cidade, UF" não são lugar — geocodificar isso
+// devolve o centro da cidade e vira pin errado. Venue útil = texto que
+// nomeia um lugar de verdade.
+function venueUsable(v) {
+  const t = (v || '').trim();
+  if (t.length < 4) return false;
+  if (/a definir|a confirmar|a anunciar|a informar|local a\s/i.test(t)) return false;
+  if (/^[^,]{2,40},\s*[A-Z]{2}\s*$/.test(t)) return false; // só "Cidade, UF"
+  return true;
+}
+
+// tenta venue primeiro (é o lugar); nome do evento polui a query.
+// Sem venue útil, vai nome+venue junto. Devolve o 1º geo não-nulo.
+async function geoByText(name, venue, locality, anchor) {
+  const combined = `${name || ''} ${venue || ''}`.trim();
+  const first = venueUsable(venue) ? (venue || '').trim() : combined;
+  let g = await geocodeAddress(first, locality, anchor);
+  if (!g && first !== combined) g = await geocodeAddress(combined, locality, anchor);
+  return g;
+}
+
 async function catalogGeo(name, venue, lat, lng) {
   // venue curado (VENUE_COORDS) vence qualquer pin de fonte — coordenada
   // verificada no OSM nunca é errada; pin de ticketeira pode ser o
@@ -414,14 +445,15 @@ async function catalogGeo(name, venue, lat, lng) {
     // tenta geocodificar; sem resultado confiável, mantém o pin da fonte
     const anchor = dfAreaFallback(`${name || ''} ${venue || ''}`);
     if (anchor && haversineM(lat, lng, anchor.lat, anchor.lng) > 25000) {
-      const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
-      if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
+      const g = await geoByText(name, venue, 'Brasília');
+      if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
     }
     return { lat, lng, trusted: true, fallback: false };
   }
-  const g = await geocodeAddress(`${name || ''} ${venue || ''}`, 'Brasília');
+  const g = await geoByText(name, venue, 'Brasília');
   if (g) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: !!g.fallback };
-  return { lat: DF_CENTER.lat, lng: DF_CENTER.lng, trusted: false, fallback: true };
+  // sem geo verificado → null: evento some do mapa em vez de errar o pin
+  return null;
 }
 
 // ---------- geo pra fontes NACIONAIS ----------
@@ -439,10 +471,11 @@ async function catalogGeoNat(name, venue, lat, lng, cityLabel) {
     && inBrazil(lat, lng)
     && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000);
   if (srcOk) return { lat, lng, trusted: true, fallback: false };
-  const g = await geocodeAddress(`${name || ''} ${venue || ''}`, cityLabel || '', anchor);
+  const g = await geoByText(name, venue, cityLabel || '', anchor);
   if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
-  if (cg) return { lat: cg.lat, lng: cg.lng, trusted: false, fallback: true };
-  return null; // sem cidade nem geo → evento sem pin, descartado
+  // sem geo verificado → null: some do mapa em vez de pinar no centro
+  // da cidade (localização errada é pior que nenhuma)
+  return null;
 }
 
 // evento cujo LOCAL declarado é outro estado não entra no mapa do DF.
@@ -583,7 +616,7 @@ async function collectSympla(cityParam = 'all') {
   console.log(`📅 sympla: ${items.length} listados, ${today.length} de hoje candidatos`);
   const rows = await mapPool(today, CONCURRENCY, async (i) => {
     try {
-      const det = await symplaDetail(i.id);
+      const det = await symplaDetail(i.id, i.path);
       const name = (det?.name || i.title || '').slice(0, 140);
       if (!name) return null;
       const desc = det?.description || '';
@@ -734,6 +767,7 @@ async function collectBilheteria() {
       .replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n').trim().slice(0, 500);
     const text = `${name} ${description} ${venue}`;
     const geo = await catalogGeo(name, venue, lat, lng);
+    if (!geo) return null;
     return {
       id: `bd-${slug}`, name: name.slice(0, 140), description,
       category: eventCategory(text),
@@ -790,6 +824,7 @@ async function collectMeuBilhete() {
     const text = `${e.name} ${description} ${e.address || ''} ${(e.tags || []).map(t => t.tag || '').join(' ')}`;
     const venueTxt = [ev.address, ev.city].filter(Boolean).join(', ');
     const geo = await catalogGeo(e.name, venueTxt, NaN, NaN);
+    if (!geo) return null;
     const slug = (e.slugs || []).find(s => typeof s === 'string' && !s.startsWith('http'));
     return {
       id: `mb-${e.id}`, name: (e.name || '').slice(0, 140), description,
@@ -949,7 +984,7 @@ async function cityGeo(label) {
 // detail pages da Sympla ficam em cache eterno — o venue/geo de um
 // evento não muda; sem isso cada refresh de 30min re-baixaria ~200
 // páginas e a Sympla derrubaria a gente por rate-limit
-async function symplaDetail(id) {
+async function symplaDetail(id, path) {
   const ck = 'sympla:' + id;
   if (detailCache.has(ck)) return detailCache.get(ck);
   let out = null;
@@ -959,9 +994,13 @@ async function symplaDetail(id) {
   } catch {}
   if (!out) {
     try {
-      // www.sympla.com.br/evento/x/{id} resolve pro slug certo e traz o
+      // o atalho /evento/x/{id} dá 404 pra ids "d-..." — a URL real é o
+      // path do listing (/evento/slug/3673484) e é ela que traz o
       // hydration com eventsAddress.geolocation (coords EXATAS do venue)
-      const html = await fetchText(`https://www.sympla.com.br/evento/x/${id}`, 10000, BROWSER_UA);
+      const url = path
+        ? (path.startsWith('http') ? path : `https://www.sympla.com.br${path}`)
+        : `https://www.sympla.com.br/evento/x/${id}`;
+      const html = await fetchText(url, 10000, BROWSER_UA);
       out = parseSymplaDetail(html);
       try {
         await db.prepare(`CREATE TABLE IF NOT EXISTS event_detail (id TEXT PRIMARY KEY, payload TEXT, fetched_at TEXT)`).run();
@@ -1430,6 +1469,30 @@ export function startEventCollector() {
   };
   run(); // primeira coleta no boot
   setInterval(run, REFRESH_MS);
+  // abastecimento garantido 5x ao dia em horários fixos (SP):
+  // 06h, 10h, 14h, 18h, 22h — o app nunca fica defasado mesmo que o
+  // loop de 30min esteja degradado. Cada carga re-coleta as cidades
+  // registradas; catálogo multi-dia renova no seu próprio cadence.
+  const FEED_HOURS = [6, 10, 14, 18, 22];
+  const spDateKey = () => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+  const spHour = () => parseInt(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false
+  }).format(new Date()), 10);
+  const fedSlots = new Set();
+  setInterval(async () => {
+    const h = spHour();
+    if (!FEED_HOURS.includes(h)) return;
+    const slot = `${spDateKey()}-${h}`;
+    if (fedSlots.has(slot)) return;
+    fedSlots.add(slot);
+    console.log(`📅 abastecimento ${slot}: coleta programada do dia`);
+    try { await collectEvents(); }
+    catch (e) { console.error('events feed:', e.message); }
+    // limpa slots de dias anteriores
+    for (const s of fedSlots) if (!s.startsWith(spDateKey())) fedSlots.delete(s);
+  }, 60 * 1000);
   // rotina das 0h: refresh COMPLETO — catálogo multi-dia (forçado via
   // lastCatalogRun=0) + Rolebom/Sympla/ Ingresse/Bilheteria do dia novo.
   // Passa por toda a blindagem de sempre: categorias do mapa

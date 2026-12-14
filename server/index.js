@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible, localEventsFor } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1242,7 +1242,12 @@ app.get('/api/events', auth, async (req, res) => {
     ...e,
     category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`),
   }));
-  const visible = reclassified.filter(mapEventVisible);
+  // REGRA DURA: evento sem localização verificada NUNCA vai pro mapa —
+  // pin de centróide/cidade é localização errada. geo_fallback marca os
+  // que a coleta não conseguiu resolver; isCentroidCoord pega linhas
+  // antigas gravadas antes da flag existir.
+  const visible = reclassified.filter(e =>
+    mapEventVisible(e) && !e.geo_fallback && !isCentroidCoord(e.lat, e.lng));
   // ETA por evento quando o client manda a posição (?lat&lon) — o popup
   // lê ev.eta_min direto, sem fetch extra por popup. Cache de 10min no
   // tomtomEta torna o refetch barato. Sem GPS, cai na posição do IP
