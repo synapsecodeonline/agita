@@ -757,9 +757,25 @@ export default function Home() {
     sortedParties.filter(p => !p.event_id && !p.is_private),
   [sortedParties]);
   // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro
-  const mapEvents = useMemo(() =>
-    todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive),
-  [todayEvents, evCatActive]);
+  const mapEvents = useMemo(() => {
+    const list = todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive);
+    // fonte sem endereço do venue pin o evento no CENTROIDE da cidade —
+    // vários eventos caem no mesmo ponto e os marcadores se empilham
+    // ("faltam pontos no mapa"). Agrupa os a <400m e espalha num círculo
+    // de ~450m ao redor do ponto real (_mlat/_mlng só pro desenho).
+    const out = [];
+    for (const e of list) {
+      const cluster = out.filter(o => haversineKm(o.lat, o.lng, e.lat, e.lng) < 0.4);
+      if (!cluster.length) { out.push({ ...e, _mlat: e.lat, _mlng: e.lng }); continue; }
+      const i = cluster.length;
+      const ang = i * 2.39996;                              // ângulo áureo
+      const rad = 0.004 * (1 + Math.floor(i / 8));          // ~450m por volta
+      out.push({ ...e,
+        _mlat: e.lat + Math.cos(ang) * rad,
+        _mlng: e.lng + Math.sin(ang) * rad / Math.max(Math.cos(e.lat * Math.PI / 180), 0.2) });
+    }
+    return out;
+  }, [todayEvents, evCatActive]);
   // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo —
   // rolês de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
@@ -1018,9 +1034,9 @@ export default function Home() {
             const ci = evCatInfo(ev.category);
             return (
             <React.Fragment key={ev.id}>
-              <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
+              <Circle center={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
-              <Marker position={[ev.lat, ev.lng]}
+              <Marker position={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]}
                 icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot${ev.party_status === 'LIVE' ? ' live' : ''}" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
