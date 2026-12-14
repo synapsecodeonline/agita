@@ -413,6 +413,31 @@ export default function Home() {
   const posAccRef = useRef(null);   // precisão (m) do fix atual — trava fix grosseiro
   const lastGeoRestart = useRef(0); // throttle do auto-restart (máx 1x/30s)
   useEffect(() => {
+    // OVERRIDE DE TESTE: ?mock=lat,lng na URL grava agita_debug_pos e
+    // fixa a posição sem usar o GPS (testar outra cidade sem app de
+    // mock). ?mock=off volta pro GPS real. O override vence o cache e
+    // nunca é apagado pelo watch — GPS real fica desligado enquanto ativo.
+    try {
+      const q = new URLSearchParams(window.location.search).get('mock');
+      if (q === 'off') localStorage.removeItem('agita_debug_pos');
+      else if (q) {
+        const [a, b] = q.split(',').map(Number);
+        if (isFinite(a) && isFinite(b)) {
+          localStorage.setItem('agita_debug_pos', `${a},${b}`);
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      }
+    } catch {}
+    let dbg = null;
+    try {
+      const s = localStorage.getItem('agita_debug_pos');
+      if (s) { const [a, b] = s.split(',').map(Number); if (isFinite(a) && isFinite(b)) dbg = [a, b]; }
+    } catch {}
+    if (dbg) {
+      setPos(dbg); setPosAcc(15); setPosLive(true);
+      saveGeo(dbg[0], dbg[1], 15);
+      return () => {};
+    }
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
     let alive = true;
     let retryTimer = null;
