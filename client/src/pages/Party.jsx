@@ -2320,12 +2320,8 @@ export default function Party() {
         <button className="back" onClick={() => navigate(-1)}>‹</button>
         <div className="party-header-info">
           <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
-          {pos && distance !== null && (
-            <p className="party-styles-line">
-              {tooFar
-                ? <>📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</>
-                : '✅ você está no rolê'}
-            </p>
+          {tooFar && pos && distance !== null && (
+            <p className="party-styles-line">📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</p>
           )}
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
@@ -2638,21 +2634,15 @@ export default function Party() {
 
       {/* distância FIXADA — fora da área de scroll, nunca some nem
           rola junto com as mensagens */}
-      {view === 'chat' && pos && distance !== null && (
+      {view === 'chat' && tooFar && pos && distance !== null && (
         <div className="msg-geo msg-geo-pin">
-          {tooFar ? (
-            <>
-              📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início
-              <div className="geo-chips">
-                <span className="geo-chip">😘 Paquera</span>
-                <span className="geo-chip">🔴 Live</span>
-                <span className="geo-chip">🚗 Carona</span>
-                <span className="geo-chip-hint">só funcionam de dentro do rolê</span>
-              </div>
-            </>
-          ) : (
-            <>✅ Você está no rolê — bate-papo rolando por aqui</>
-          )}
+          📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início
+          <div className="geo-chips">
+            <span className="geo-chip">😘 Paquera</span>
+            <span className="geo-chip">🔴 Live</span>
+            <span className="geo-chip">🚗 Carona</span>
+            <span className="geo-chip-hint">só funcionam de dentro do rolê</span>
+          </div>
         </div>
       )}
 
