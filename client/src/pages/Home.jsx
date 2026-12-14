@@ -1371,12 +1371,12 @@ export default function Home() {
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
             items.push({ icon: typeInfo(t).icon, label: typeInfo(t).label }));
           // eventos = UMA entrada por categoria REALMENTE no mapa —
-          // legenda com ícone + descrição (+contagem), igual à pin
-          const evLg = {};
-          mapEvents.forEach(e => { const c = e.category || 'outros'; evLg[c] = (evLg[c] || 0) + 1; });
-          Object.keys(evLg).forEach(c => {
+          // legenda: só a descrição (sem contagem), igual à pin
+          const evCatsOnMap = new Set();
+          mapEvents.forEach(e => evCatsOnMap.add(e.category || 'outros'));
+          [...evCatsOnMap].forEach(c => {
             const ci = evCatInfo(c);
-            items.push({ icon: ci.icon, label: `${ci.label} ×${evLg[c]}` });
+            items.push({ icon: ci.icon, label: ci.label });
           });
           if (pos) items.push({ icon: '📍', label: 'Você' });
           // 1 entrada por ícone+rótulo presente no mapa
