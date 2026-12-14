@@ -827,7 +827,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Sem rolê?</h1>
-          <p>Cada rolê é um bate-papo — é nele que vocês combinam o encontro, acompanham quem chega e revivem a noite. Crie o seu e chame quem você quiser.</p>
+          <p>Faça seu rolê com bate-papo e chame seus amigos. É nele que tudo acontece.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
