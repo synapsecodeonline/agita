@@ -398,25 +398,30 @@ export default function Home() {
     // (rede/Wi-Fi, erro de centenas de metros) NÃO pode sobrescrever
     // um fix de GPS melhor; só entra se não há fix ou se for mais preciso
     const accRef = posAccRef;
-    // SALTO DE CIDADE: GPS/cache oscilando entre duas localizações
-    // distantes (>80km) fazia o app alternar de cidade sem parar —
-    // job de uma, depois da outra, pontos sumindo, câmera presa. Um
-    // salto desses só é ACEITO se um 2º fix confirmar no mesmo lugar
-    // (~1-2s de watch); fix isolado é ignorado. Mudança real de
-    // localização confirma rapidinho; oscilação nunca troca a cidade.
-    const jumpRef = { pending: null };
+    // SALTO DE CIDADE: dois sensores podem divergir — app de fake
+    // GPS injeta a cidade no sensor de GPS, mas a REDE/Wi-Fi continua
+    // reportando o lugar real. Os dois watchers brigavam e o app
+    // oscilava de cidade sem parar (job de uma, depois da outra,
+    // pontos sumindo). Regras:
+    //  - fix de REDE nunca contradiz GPS fresco (<30s) — rede não
+    //    pode dar salto de cidade enquanto o GPS está vivo
+    //  - salto >80km (GPS/mock) só é aceito com 2º fix confirmando
+    //    na mesma área (~1-2s) — oscilação nunca troca a cidade,
+    //    mudança real confirma rapidinho
+    const jumpRef = { pending: null, at: 0 };
+    const gpsFreshAt = { t: 0 };
     const setFix = (p, lowQuality) => {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const cur = posRef.current;
       if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
+        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) return;
         const pend = jumpRef.pending;
-        if (pend && haversineKm(pend[0], pend[1], lat, lng) < 20) {
-          jumpRef.pending = null; // 2º fix confirmou o salto — aceita
-        } else {
-          jumpRef.pending = [lat, lng]; // primeiro fix do salto — segura
-          return;
-        }
-      } else jumpRef.pending = null;
+        const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
+          haversineKm(pend[0], pend[1], lat, lng) < 20;
+        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
+        jumpRef.pending = null;
+      }
+      if (!lowQuality) gpsFreshAt.t = Date.now();
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const curAcc = accRef.current;
       if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) return;
