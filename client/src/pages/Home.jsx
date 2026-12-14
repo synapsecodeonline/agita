@@ -664,13 +664,28 @@ export default function Home() {
   // seção de eventos; os seus ficam em "Seu rolê")
   const othersParties = sortedParties.filter(p => !p.event_id && !isMine(p));
   const eventParties = sortedParties.filter(p => p.event_id);
-  // mapa da aba Encontrar = eventos + todos os rolês orgânicos (seus e
-  // dos outros) — memo evita re-disparar o FitAll a cada render
-  const mapParties = useMemo(() => tab === 'explore'
-    ? parties.filter(p => !p.event_id)
-    : [],
-    [parties, tab]);
-  const mapEvents = useMemo(() => tab === 'explore' ? visibleEvents : [], [tab, visibleEvents]);
+  // mapa da aba Encontrar = SÓ eventos de hoje — rolês orgânicos ficam
+  // na lista, nunca no mapa (regra do usuário: mapa = agenda do dia)
+  const mapParties = useMemo(() => [], []);
+  // defesa em profundidade: o server já manda só eventos de hoje, mas
+  // filtra de novo aqui por data (America/Sao_Paulo) — evento de outro
+  // dia NUNCA pode aparecer no mapa, custe o que custar
+  const mapEvents = useMemo(() => {
+    if (tab !== 'explore') return [];
+    // "evento de hoje" = o período do evento SOBREPÕE o dia de hoje em
+    // America/Sao_Paulo — evento que começou ontem e segue rolando hoje
+    // TAMBÉM aparece (filtrar por starts_at esconderia festival multi-dia)
+    const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' ');
+    const nowSP = fmt(Date.now());
+    const dayStart = nowSP.slice(0, 10) + ' 00:00';
+    const dayEnd = nowSP.slice(0, 10) + ' 23:59';
+    return visibleEvents.filter(e => {
+      const s = e.starts_at ? fmt(e.starts_at) : null;
+      const en = e.ends_at ? fmt(e.ends_at) : s;
+      if (!s) return true; // sem data: servidor já garantiu hoje
+      return s <= dayEnd && (en || s) >= dayStart;
+    });
+  }, [tab, visibleEvents]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
