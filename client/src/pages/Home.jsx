@@ -980,12 +980,11 @@ export default function Home() {
     sortedParties.filter(p => !p.event_id && !p.is_private),
   [sortedParties]);
   // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro.
-  // Enquanto a coleta da cidade roda (evSync), NADA de evento aparece —
-  // lista e mapa só mostram quando a atualização termina (sem pin de
-  // cidade velha/confusa no meio do caminho)
+  // Durante a atualização (evSync) os eventos SEGUEM na tela — a barra
+  // de progresso roda por cima e os pontos novos só entram quando a
+  // coleta publica (o usuário nunca fica olhando mapa vazio)
   const syncing = !!evSync;
   const mapEvents = useMemo(() => {
-    if (syncing) return [];
     const list = todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive);
     // fonte sem endereço do venue pin o evento no CENTROIDE da cidade —
     // vários eventos caem no mesmo ponto e os marcadores se empilham
@@ -1003,7 +1002,7 @@ export default function Home() {
         _mlng: e.lng + Math.sin(ang) * rad / Math.max(Math.cos(e.lat * Math.PI / 180), 0.2) });
     }
     return out;
-  }, [todayEvents, evCatActive, syncing]);
+  }, [todayEvents, evCatActive]);
   // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo —
   // rolês de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
@@ -1343,7 +1342,7 @@ export default function Home() {
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
         )}
-        {framed && tab === 'explore' && !syncing && todayEvents.length > 0 && (
+        {framed && tab === 'explore' && todayEvents.length > 0 && (
           <div className="evcat-bar" style={overlayStyle}>
             <button className={`evcat-chip${evCatActive === 'all' ? ' sel' : ''}`}
               style={{ '--chip-c': EVENT_COLOR }}
