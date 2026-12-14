@@ -929,7 +929,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Encontre seu rolê.</h1>
-          <p>Toque no evento exibido para ver mais informações e acessar o bate-papo.</p>
+          <p>Toque nos eventos exibidos no mapa para ver mais informações e também acessar o bate-papo.</p>
         </div>
         {(liveCount > 0 || eventParties.length > 0) && <p>{liveCount > 0
           ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
