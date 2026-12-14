@@ -1316,6 +1316,7 @@ export default function Home() {
                   <><br /><small>🎟️ evento oficial — site de ingressos</small></>
                   {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
+                  {ev.ends_at ? <> → {new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}</> : null}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
                   <EtaBit pos={pos} to={[ev.lat, ev.lng]}
@@ -1461,7 +1462,7 @@ export default function Home() {
                       <span className="chat-main">
                         <span className="chat-top">
                           <b>{ev.name}</b>
-                          <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
+                          <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
                         </span>
                         <span className="chat-preview">
                           {ci.label} · evento oficial{ev.venue ? ` · ${ev.venue}` : ''}

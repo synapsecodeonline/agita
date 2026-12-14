@@ -658,11 +658,31 @@ async function collectSympla(cityParam = 'all') {
       if (!geo) return null;
       let sIso = det?.start_at || (i.startsAt ? new Date(i.startsAt * 1000).toISOString() : null);
       let eIso = det?.end_at || (i.endsAt ? new Date(i.endsAt * 1000).toISOString() : null);
-      // fonte às vezes manda data podre ("Brasil + pagode" com fim em
-      // 2036, aniversário de 1 mês) — evento que "dura" >30 dias não é
-      // agenda de hoje, é sujeira que polui o mapa todo dia. Clampa.
-      if (sIso && eIso && (new Date(eIso) - new Date(sIso)) > 30 * 86400e3) {
-        eIso = new Date(new Date(sIso).getTime() + 2 * 86400e3).toISOString();
+      // Sympla às vezes manda "2026-12-07 11:46:00" (espaço, hora local)
+      // — new Date() parseia como UTC e escorrega 3h. Normaliza pra ISO.
+      const normISO = v => {
+        if (typeof v !== 'string') return v;
+        const m = v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/);
+        return m ? `${m[1]}T${m[2]}-03:00` : v;
+      };
+      sIso = normISO(sIso); eIso = normISO(eIso);
+      const sT = sIso ? new Date(sIso).getTime() : NaN;
+      const eT = eIso ? new Date(eIso).getTime() : sT;
+      if (isFinite(sT) && isFinite(eT)) {
+        const span = eT - sT;
+        // fonte às vezes manda data podre ("Brasil + pagode" com fim em
+        // 2036, aniversário de 1 mês) — evento que "dura" >30 dias não é
+        // agenda de hoje, é sujeira que polui o mapa todo dia. Clampa.
+        if (span > 30 * 86400e3) {
+          eIso = new Date(sT + 2 * 86400e3).toISOString();
+        } else if (span > 4 * 86400e3 && !/festival|rock in rio|tomorrowland|lollapalooza|uni[aã]o|bienal|expo|feira livre/i.test(text)) {
+          // span de 4+ dias em evento de festa = data podre (start de
+          // vendas/sessão errada) — o dia REAL é o FIM. Vira evento de
+          // ~6h terminando no ends_at; sem isso ele polui o mapa por
+          // semanas ("Virada de 2027" aparecia desde 07/dez).
+          sIso = new Date(eT - 6 * 3600e3).toISOString();
+          eIso = new Date(eT).toISOString();
+        }
       }
       return {
         id: `sympla-${i.id}`, name, description: desc, source: 'sympla',
