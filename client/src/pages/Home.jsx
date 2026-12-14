@@ -186,6 +186,21 @@ function MapMoveSync({ onMove, autoCamUntil }) {
   return null;
 }
 
+// ao fechar o popup (X), o mapa voa até o ponto do evento/rolê —
+// o usuário fica olhando exatamente onde clicou, não no meio do nada
+function PopupRecenter() {
+  const map = useMap();
+  useEffect(() => {
+    const h = (e) => {
+      const ll = e?.popup?.getLatLng?.() || map._popup?._latlng;
+      if (ll) map.flyTo([ll.lat, ll.lng], 14, { duration: 0.6 });
+    };
+    map.on('popupclose', h);
+    return () => map.off('popupclose', h);
+  }, [map]);
+  return null;
+}
+
 function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
@@ -1317,6 +1332,7 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
+          <PopupRecenter />
           <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
           {/* raio de cobertura dos eventos: 80km ao redor de você —
               o que está dentro aparece, fora não */}
