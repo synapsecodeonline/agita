@@ -415,26 +415,21 @@ export default function Home() {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const cur = posRef.current;
       if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
-        if (lowQuality) {
-          // fix de REDE: nunca salta de cidade contra GPS fresco e
-          // ainda precisa de 2º fix confirmando (rede oscila)
-          if (Date.now() - gpsFreshAt.t < 30000) return;
-          const pend = jumpRef.pending;
-          const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
-            haversineKm(pend[0], pend[1], lat, lng) < 20;
-          if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
-          jumpRef.pending = null;
-        }
-        // fix de GPS/MOCK: salto >80km é aceito DIRETO — GPS não
-        // teleporta; se é mock location, ele É a verdade. A confirmação
-        // dupla travava apps de fake GPS que mandam um fix só.
+        // SALTO DE CIDADE — regra única e simples:
+        //  - fix de REDE nunca salta enquanto o GPS está fresco (<30s)
+        //  - qualquer salto >80km precisa de um 2º fix confirmando na
+        //    mesma área (~1-2s de watch) — bloqueia fix de GPS ruim
+        //    ( indoor/cell tower erra centenas de km às vezes) sem
+        //    travar mudança real de cidade
+        //  - um fix de GPS na cidade atual cancela o salto pendente
+        //    (os fixes não se revezam confirmando um ao outro)
+        if (lowQuality && Date.now() - gpsFreshAt.t < 30000) return;
+        const pend = jumpRef.pending;
+        const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
+          haversineKm(pend[0], pend[1], lat, lng) < 20;
+        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
+        jumpRef.pending = null;
       } else if (!lowQuality) {
-        // fix de GPS perto da posição atual CANCELA o salto pendente —
-        // sem isso, fixes alternando (mock Goiânia ↔ rede Brasília)
-        // confirmavam o pending um do outro e o pos pingava entre as
-        // cidades pra sempre: job das duas, barra alternando, eventos
-        // sumindo. A cidade já confirmada vence; rede não limpa
-        // pending (ela não pode vetar o GPS).
         jumpRef.pending = null;
       }
       if (!lowQuality) gpsFreshAt.t = Date.now();
