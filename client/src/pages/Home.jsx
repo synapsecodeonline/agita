@@ -646,10 +646,8 @@ export default function Home() {
   // contador do Explorar: "rolê no ar" conta SÓ os de evento (o mapa é
   // agenda do dia — rolê orgânico não entra nessa conta)
   const liveCount = parties.filter(p => p.event_id && p.status === 'LIVE').length;
-  // regra: 1 rolê ativo por vez — usado no check-in e no gate do segredo
-  const hasActiveRola = parties.some(p => !p.event_id
-    && (p.created_by === user?.id || p.you_in)
-    && p.status !== 'ENDED' && p.status !== 'ARCHIVED');
+  // regra: 1 rolê ativo por vez — usado no check-in e no gate do segredo.
+  // Declarado depois de myParties (precisa do partyFar) — ver abaixo.
 
   // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor.
   // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
@@ -670,14 +668,18 @@ export default function Home() {
   // (inclusive os seus — "seu rolê no mapa") + listas de eventos e de
   // rolês criados por outras pessoas
   const isMine = p => p.created_by === user?.id || !!p.you_in;
-  // bate-papo de evento mora SÓ na aba Encontrar
-  const hereParties = sortedParties.filter(p => isMine(p) && !p.event_id && !partyFar(p));
-  const farParties = sortedParties.filter(p => isMine(p) && !p.event_id && partyFar(p));
-  const myParties = [...hereParties, ...farParties];
-  // aba Encontrar: rolês de OUTRAS pessoas (rolê de evento fica na
-  // seção de eventos; os seus ficam em "Seu rolê")
-  const othersParties = sortedParties.filter(p => !p.event_id && !isMine(p));
+  // REGRA DO USUÁRIO: "seu rolê" = rolê orgânico onde você está DENTRO
+  // do raio (criador ou participante). Quem criou e SAIU do raio perde
+  // o rolê — ele aparece no Encontrar junto com os das outras pessoas.
+  // Sem GPS não dá pra provar que tá longe → continua seu.
+  const nearMine = p => isMine(p) && !p.event_id && !partyFar(p);
+  const myParties = sortedParties.filter(nearMine);
+  // aba Encontrar: rolês orgânicos que NÃO são seus-perto — os de outras
+  // pessoas + os seus que ficaram pra trás (você saiu do raio)
+  const othersParties = sortedParties.filter(p => !p.event_id && !nearMine(p));
   const eventParties = sortedParties.filter(p => p.event_id);
+  // 1 rolê ativo por vez conta só os que ainda são seus (perto)
+  const hasActiveRola = myParties.some(p => p.status !== 'ENDED' && p.status !== 'ARCHIVED');
   // mapa da aba Encontrar = SÓ eventos de hoje — rolês orgânicos ficam
   // na lista, nunca no mapa (regra do usuário: mapa = agenda do dia)
   const mapParties = useMemo(() => [], []);
@@ -1107,8 +1109,8 @@ export default function Home() {
         {tab === 'explore' && othersParties.length > 0 && (
           <>
             <h2 className="chat-section">🎧 Rolês rolando por aí</h2>
-            <p className="chat-group-hint">Bate-papos criados por outras pessoas — toque pra entrar na conversa.</p>
-            {othersParties.map(p => partyRow(p, false))}
+            <p className="chat-group-hint">Bate-papos criados por outras pessoas — e os seus que ficaram pra trás. Toque pra entrar na conversa.</p>
+            {othersParties.map(p => partyRow(p, isMine(p)))}
           </>
         )}
         {tab === 'explore' && eventParties.length > 0 && (
