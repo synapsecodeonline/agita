@@ -156,22 +156,27 @@ function PopupSync({ onPopup }) {
 function MapMoveSync({ onMove, autoCamUntil }) {
   const map = useMap();
   const timer = useRef(null);
-  const last = useRef(null);
+  const last = useRef(null); // {pt, zoom} — pinch/zoom muda zoom sem mover o centro
   useEffect(() => {
     const h = () => {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         const c = map.getCenter();
         const pt = [c.lat, c.lng];
-        // voo automático (FitAll/📍) também dispara moveend — sem essa
-        // janela cada reenquadramento viraria um "arraste" e dispararia
-        // o job de novo, realimentando o ciclo de voos
+        const z = map.getZoom();
+        // qualquer moveend do usuário (arraste, pinça, zoom) marca que a
+        // câmera é dele — o auto-enquadrar para até ele apertar 📍.
+        // Voo automático (FitAll/📍) é ignorado pela janela autoCamUntil
         if (autoCamUntil && Date.now() < autoCamUntil.current) {
-          last.current = pt;
+          last.current = { pt, zoom: z };
           return;
         }
-        if (last.current && haversineKm(last.current[0], last.current[1], pt[0], pt[1]) < 15) return;
-        last.current = pt;
+        const prev = last.current;
+        const moved = !prev ||
+          haversineKm(prev.pt[0], prev.pt[1], pt[0], pt[1]) > 0.05 ||
+          Math.abs(prev.zoom - z) > 0.3;
+        if (!moved) return;
+        last.current = { pt, zoom: z };
         onMove(pt);
       }, 900);
     };
@@ -184,8 +189,6 @@ function MapMoveSync({ onMove, autoCamUntil }) {
 function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
-  const flewOnceRef = useRef(false); // a câmera automática voa no máximo 1x por sessão
-  const lastFlyWorld = useRef(0); // qtd de pontos de mundo no último voo — re-voa se chegar +5
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
@@ -224,21 +227,22 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
-    // a câmera automática voa 1x na abertura e UMA vez mais se muitos
-    // pontos novos aparecerem depois (coleta publicando). GPS spoofando,
-    // eventos chegando em lotes pequenos, arraste do usuário — NADA
-    // disso arranca a câmera do lugar
-    const grew = worldPts.length >= lastFlyWorld.current + 5;
-    const canFly = !flewOnceRef.current || grew;
-    // usuário comandou a câmera (arrastou o mapa / apertou 📍) — a
+    // RE-ENQUADRA SEMPRE que o conjunto de pontos muda — a regra do
+    // usuário é "nenhum evento escondido": chegou evento/role novo ou
+    // saiu (filtro de categoria), o flyToBounds recalcula o zoom pra
+    // todos caberem. As travas abaixo garantem que isso NUNCA briga
+    // com o usuário:
+    //  - paused: coleta rodando → câmera congela
+    //  - camHold: usuário comandou a câmera → automático morto até 📍
+    //  - navLock 8s: gesto muito recente não é sequestrado
+    //  - wKey igual: nada mudou de verdade → nem tenta
+    // usuário comandou a câmera (arrastou, pinçou ou apertou 📍) — a
     // atualização de eventos NUNCA pode sequestrar a vista de volta;
     // camHold só sai quando ele aperta 📍 de novo
-    if (!canFly || (camHold && camHold.current)) { done(); return; }
+    if (camHold && camHold.current) { done(); return; }
     // usuário acabou de comandar a câmera (botão 📍) — um refly automático
     // por ponto novo não pode sequestrar o retorno pra posição dele
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
-    flewOnceRef.current = true;
-    lastFlyWorld.current = worldPts.length;
     const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
     const mark = () => { if (autoCamUntil) { map.once('moveend', markAuto); setTimeout(markAuto, 2500); } };
     flew = true;
@@ -1367,7 +1371,7 @@ export default function Home() {
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
             items.push({ icon: typeInfo(t).icon, label: typeInfo(t).label }));
           // eventos = UMA entrada por categoria REALMENTE no mapa —
-          // legenda = só os ícones (emoji do pin), contagem no tooltip
+          // legenda com ícone + descrição (+contagem), igual à pin
           const evLg = {};
           mapEvents.forEach(e => { const c = e.category || 'outros'; evLg[c] = (evLg[c] || 0) + 1; });
           Object.keys(evLg).forEach(c => {
@@ -1375,18 +1379,20 @@ export default function Home() {
             items.push({ icon: ci.icon, label: `${ci.label} ×${evLg[c]}` });
           });
           if (pos) items.push({ icon: '📍', label: 'Você' });
-          // 1 entrada por ícone presente no mapa — comédia e teatro
-          // dividem 🎭, então deduplica pelo ícone (não pelo rótulo)
+          // 1 entrada por ícone+rótulo presente no mapa
           const seenLg = new Set();
           const uniqItems = items.filter(it => {
-            if (seenLg.has(it.icon)) return false;
-            seenLg.add(it.icon); return true;
+            const k = it.icon + '|' + it.label;
+            if (seenLg.has(k)) return false;
+            seenLg.add(k); return true;
           });
           if (!uniqItems.length) return null;
           return (
             <div className="map-legend" style={overlayStyle}>
               {uniqItems.map((it, i) => (
-                <span key={i} className="map-legend-item" title={it.label}>{it.icon}</span>
+                <span key={i} className="map-legend-item" title={it.label}>
+                  {it.icon} {it.label}
+                </span>
               ))}
             </div>
           );
