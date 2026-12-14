@@ -760,6 +760,10 @@ export default function Home() {
   const mapEvents = useMemo(() =>
     todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive),
   [todayEvents, evCatActive]);
+  // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo —
+  // rolês de usuário e eventos de outras categorias somem do mapa/lista
+  const catFiltered = evCatActive !== 'all';
+  const visibleParties = catFiltered ? [] : mapParties;
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -976,7 +980,7 @@ export default function Home() {
               toggle no botão 🚦 do mapa (preferência persiste) */}
           {traffic && <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />}
           {pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && !mapFlying && mapParties.map(p => {
+          {framed && !mapFlying && visibleParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -1057,7 +1061,7 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
-          <FitAll parties={mapParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
+          <FitAll parties={visibleParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef}
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
@@ -1100,7 +1104,7 @@ export default function Home() {
         )}
         {framed && (() => {
           const items = [];
-          [...new Set(mapParties.map(p => p.party_type))].forEach(t =>
+          [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
             items.push({ c: typeColor(t), label: typeInfo(t).label }));
           // eventos = UMA entrada só na legenda (todos laranja — categoria
           // é detalhe do popup/chips, não da legenda)
@@ -1135,17 +1139,17 @@ export default function Home() {
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
-        {tab === 'explore' && pos && othersParties.length === 0 && mapEvents.length === 0 && (
+        {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0) && (
           <p className="empty">Nenhum evento ou rolê rolando agora.<br /><b>Toque num evento do mapa pra ver as infos e entrar na conversa.</b></p>
         )}
-        {tab === 'explore' && (mapEvents.length > 0 || othersParties.length > 0) && (
+        {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
           <>
             <h2 className="chat-section">📅 Eventos hoje</h2>
             <p className="chat-group-hint">Eventos do dia e rolês rolando por perto — tudo junto, do mais perto pro mais longe.</p>
             {[
               // rolês de usuário primeiro na ordenação por distância —
               // o evento de site e o rolê orgânico dividem a mesma lista
-              ...othersParties.map(p => ({
+              ...(catFiltered ? [] : othersParties).map(p => ({
                 d: pos && p.lat != null ? haversineKm(pos[0], pos[1], p.lat, p.lng) : 0,
                 el: partyRow(p, isMine(p)),
               })),
