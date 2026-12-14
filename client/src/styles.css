@@ -982,6 +982,11 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   align-self: center; margin-top: 0; padding: 9px 20px;
   font-size: .84rem; border-radius: 999px; opacity: .85;
 }
+/* "Rolê secreto" no mesmo tamanho do CTA principal */
+.hero-actions .btn-secondary.big {
+  align-self: stretch; width: 100%; padding: 15px 20px;
+  font-size: 1.02rem; border-radius: 16px; opacity: 1;
+}
 
 /* ---------- seletor de tipo de rolê ---------- */
 .type-picker {

@@ -831,7 +831,7 @@ export default function Home() {
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
-          <button className="btn-secondary" disabled={!pos || checking || hasActiveRola}
+          <button className="btn-secondary big" disabled={!pos || checking || hasActiveRola}
             title={hasActiveRola ? 'Você já tem um rolê rolando — quando acabar, cria o próximo' : 'Rolê invisível no mapa — só entra quem tiver o link'}
             onClick={() => {
               if (hasActiveRola) {
