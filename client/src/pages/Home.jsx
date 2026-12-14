@@ -293,13 +293,14 @@ export default function Home() {
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState('explore'); // 'mine' = Faça seu rolê · 'explore' = Encontre seu rolê (abre primeiro)
-  // mapa recolhido por padrão (1ª vez); depois lembra a última escolha
+  // mapa recolhido na 1ª vez (chave nova zera preferências antigas);
+  // depois lembra a última escolha do usuário
   const [mapOpen, setMapOpen] = useState(() => {
-    try { return localStorage.getItem('agita-map-open') === '1'; } catch { return false; }
+    try { return localStorage.getItem('agita-map-open-v2') === '1'; } catch { return false; }
   });
   const toggleMap = () => setMapOpen(o => {
     const v = !o;
-    try { localStorage.setItem('agita-map-open', v ? '1' : '0'); } catch {}
+    try { localStorage.setItem('agita-map-open-v2', v ? '1' : '0'); } catch {}
     return v;
   });
   const [secretInfo, setSecretInfo] = useState(false);
