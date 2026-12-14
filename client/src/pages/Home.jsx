@@ -379,6 +379,12 @@ export default function Home() {
       const s = e.starts_at ? fmt(e.starts_at) : null;
       const en = e.ends_at ? fmt(e.ends_at) : s;
       if (s && !(s <= dayEnd && (en || s) >= dayStart)) return false;
+      // JÁ ACABOU = some na hora: ends_at mandou, sem esperar a coleta.
+      // Sem ends_at da fonte, assume início +6h (mesma regra do server)
+      const enMs = e.ends_at ? new Date(e.ends_at).getTime() : NaN;
+      const sMs = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
+      const effEnd = isFinite(enMs) ? enMs : (isFinite(sMs) ? sMs + 6 * 3600e3 : NaN);
+      if (isFinite(effEnd) && effEnd < Date.now()) return false;
       // raio da vista: sem posição não dá pra provar que tá no raio →
       // some (melhor ausente que pin de outra cidade parecendo local)
       if (anchor && e.lat != null && haversineKm(anchor[0], anchor[1], e.lat, e.lng) > 80) return false;

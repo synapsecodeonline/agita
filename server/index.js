@@ -1233,7 +1233,15 @@ app.get('/api/events', auth, async (req, res) => {
     const s = e.starts_at ? spFmt(e.starts_at) : null;
     const en = e.ends_at ? spFmt(e.ends_at) : s;
     if (!s) return true; // sem data: a coleta só grava eventos de hoje
-    return s <= dayEnd && (en || s) >= dayStart;
+    if (!(s <= dayEnd && (en || s) >= dayStart)) return false;
+    // JÁ ACABOU = some na hora, sem esperar a próxima coleta: o horário
+    // de fim é o que manda. Sem ends_at da fonte, assume start+6h
+    // (festa típica) — mesmo critério do eventStillOn na publicação.
+    const nowMs = Date.now();
+    const enMs = e.ends_at ? new Date(e.ends_at).getTime() : NaN;
+    const sMs = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
+    const effEnd = isFinite(enMs) ? enMs : (isFinite(sMs) ? sMs + 6 * 3600e3 : NaN);
+    return !isFinite(effEnd) || effEnd >= nowMs;
   });
   // reclassifica na leitura: a categoria gravada pode estar errada/stale
   // (o classificador evoluiu, ou a fonte classificou com texto parcial).

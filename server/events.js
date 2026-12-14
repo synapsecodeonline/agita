@@ -330,8 +330,10 @@ async function geocodeAddress(loc, locality, anchor) {
   const key = `${raw}|${locality || ''}|${anchor === null ? 'BR' : anchor ? `${anchor.lat},${anchor.lng}` : 'DF'}`.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
   await geoCacheReady;
-  const cached = await db.prepare('SELECT lat, lng, fallback FROM geo_cache WHERE key = ?').get(key).catch(() => null);
-  if (cached) {
+  // TTL de 30 dias: geocoder melhorou (queries novas) — cache velho
+  // com pin errado tem que expirar pra re-tentar com a precisão nova
+  const cached = await db.prepare('SELECT lat, lng, fallback, ts FROM geo_cache WHERE key = ?').get(key).catch(() => null);
+  if (cached && Date.now() - (cached.ts || 0) < 30 * 86400e3) {
     const r = cached.lat == null ? null : { lat: cached.lat, lng: cached.lng, fallback: !!cached.fallback };
     geoCache.set(key, r);
     return r;
@@ -356,6 +358,10 @@ async function geocodeAddress(loc, locality, anchor) {
     candidates.push(`${s}, ${area ? area[0] : (locality || 'Brasília')}, Brasil`);
   }
   if (area) candidates.push(`${area[0]}, ${locality || 'Brasília'}, Brasil`);
+  // venue INTEIRO + cidade — a query mais precisa que existe: nome do
+  // lugar com a cidade âncora resolve o endereço exato (rua, número,
+  // bairro) em vez do centróide. Vem antes do raw+Brasil genérico.
+  if (raw && locality) candidates.push(`${raw}, ${locality}, Brasil`);
   if (raw) candidates.push(`${raw}, Brasil`);
   // 1º segmento costuma ser o nome do lugar ("SCES Trecho 2, Contexto
   // Bar..." → "SCES Trecho 2") — nome de venue resolve melhor que a
@@ -468,15 +474,23 @@ async function catalogGeoNat(name, venue, lat, lng, cityLabel) {
   const cg = cityLabel ? await cityGeo(cityLabel) : null;
   const anchor = cg ? { lat: cg.lat, lng: cg.lng, km: 80 } : null;
   // fonte que diz "local a definir" manda o pin do CENTRO da cidade —
-  // aceitar isso é errar a localização. Sem venue útil, pin a <3km do
-  // centróide é palpite, não coordenada.
+  // aceitar isso é errar a localização. Pin a <3km do centróide é
+  // palpite da ticketeira, não coordenada. Com venue útil, tenta
+  // geocodificar o venue primeiro (resolve o endereço exato); se o
+  // geocoder falhar, mantém o pin da fonte — palpite de cidade é
+  // melhor que evento sumido. Sem venue útil, pin de centróide não
+  // vale nada → segue pro geocoder de nome+local (ou some).
   const centroidish = !!(cg && typeof lat === 'number' && Number.isFinite(lat)
     && haversineM(lat, lng, cg.lat, cg.lng) < 3000);
   const srcOk = typeof lat === 'number' && Number.isFinite(lat)
     && inBrazil(lat, lng)
-    && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000)
-    && !(centroidish && !venueUsable(venue));
-  if (srcOk) return { lat, lng, trusted: true, fallback: false };
+    && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000);
+  if (srcOk && !centroidish) return { lat, lng, trusted: true, fallback: false };
+  if (srcOk && centroidish && venueUsable(venue)) {
+    const g = await geoByText(name, venue, cityLabel || '', anchor);
+    if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
+    return { lat, lng, trusted: true, fallback: false };
+  }
   const g = await geoByText(name, venue, cityLabel || '', anchor);
   if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
   // sem geo verificado → null: some do mapa em vez de pinar no centro
@@ -512,6 +526,17 @@ function eventDates(ev) {
   const start = ev.startDate ? new Date(ev.startDate) : null;
   const end = ev.endDate ? new Date(ev.endDate) : start;
   return { start, end };
+}
+
+// "o rolê ainda existe?" — acabou = some do mapa NA HORA, sem esperar
+// meia-noite. A coleta de 10 em 10min revalida os horários; uma vez que
+// ends_at passa, o evento morre na próxima publicação/leitura.
+// Fonte sem end_at: assume start+6h (festa típica); sem start também,
+// trata como vivo (a coleta já filtrou "hoje").
+function eventStillOn(e, now = Date.now()) {
+  const s = e.start_at ? new Date(e.start_at).getTime() : NaN;
+  const en = e.end_at ? new Date(e.end_at).getTime() : (isFinite(s) ? s + 6 * 3600e3 : NaN);
+  return !isFinite(en) || en >= now;
 }
 
 // "hoje" no fuso de Brasília (SP não tem mais horário de verão → -03:00 fixo)
@@ -1537,7 +1562,8 @@ async function publishCityRows(cityKey, rows) {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible);
+  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
+    .filter(e => eventStillOn(e));
   for (const e of uniq) await upsertScheduled(e);
   if (uniq.length) {
     const ph = uniq.map(() => '?').join(',');
@@ -1571,7 +1597,8 @@ async function publishScheduled(all, prune, collectedCities = new Set()) {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
     if (!e.name || seen.has(key)) return false;
     seen.add(key); return true;
-  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible);
+  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
+    .filter(e => eventStillOn(e));
 
   for (const e of uniq) await upsertScheduled(e);
   if (prune) {
