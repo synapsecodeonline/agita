@@ -16,7 +16,7 @@ const BROWSER_UA = {
   'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
 };
 const CONCURRENCY = 6;
-const REFRESH_MS = 30 * 60 * 1000; // fontes do dia revalidam a cada 30min
+const REFRESH_MS = 10 * 60 * 1000; // fontes do dia revalidam a cada 10min
 const CATALOG_EVERY_MS = 3 * 3600 * 1000; // catálogo multi-dia: ~8x ao dia
 
 // centro de Brasília + raio máximo aceito pra coordenada de fonte do DF.
@@ -1483,7 +1483,7 @@ export function startEventCollector() {
   setInterval(run, REFRESH_MS);
   // abastecimento garantido 5x ao dia em horários fixos (SP):
   // 06h, 10h, 14h, 18h, 22h — o app nunca fica defasado mesmo que o
-  // loop de 30min esteja degradado. Cada carga re-coleta as cidades
+  // loop de 10min esteja degradado. Cada carga re-coleta as cidades
   // registradas; catálogo multi-dia renova no seu próprio cadence.
   const FEED_HOURS = [6, 10, 14, 18, 22];
   const spDateKey = () => new Intl.DateTimeFormat('en-CA', {
