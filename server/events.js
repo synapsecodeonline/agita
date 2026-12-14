@@ -1130,35 +1130,71 @@ async function mergeNearbyCities() {
 }
 
 // GPS → cidade/UF via Nominatim reverse (zoom 10 = nível municipal).
+// nome do estado (OSM/Photon) → sigla — para o fallback sem ISO3166
+const normState = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+const STATE_NAME_TO_UF = Object.fromEntries(
+  Object.entries({
+    'acre':'ac','alagoas':'al','amapá':'ap','amazonas':'am','bahia':'ba',
+    'ceará':'ce','distrito federal':'df','espírito santo':'es','goiás':'go',
+    'maranhão':'ma','mato grosso':'mt','mato grosso do sul':'ms',
+    'minas gerais':'mg','pará':'pa','paraíba':'pb','paraná':'pr',
+    'pernambuco':'pe','piauí':'pi','rio de janeiro':'rj',
+    'rio grande do norte':'rn','rio grande do sul':'rs','rondônia':'ro',
+    'roraima':'rr','santa catarina':'sc','são paulo':'sp','sergipe':'se',
+    'tocantins':'to',
+  }).map(([n, uf]) => [normState(n), uf])
+);
+
 // Cache por ~1km em geo_reverse — app abre o tempo todo.
+// Nominatim dá timeout seguido em datacenter (já vimos no log) —
+// 2 tentativas + fallback Photon. Sem cidade resolvida o app ficava
+// sem job/barra/eventos locais ("não carrega nada").
 async function reverseCity(lat, lng) {
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const cacheOut = async (name, uf, la, lo) => {
+    const out = cityFrom(name, uf, la, lo);
+    try {
+      await db.prepare('INSERT OR REPLACE INTO geo_reverse (key,name,uf,lat,lng) VALUES (?,?,?,?,?)')
+        .run(key, name, uf, la, lo);
+    } catch {}
+    return out;
+  };
   try {
     const row = await db.prepare('SELECT name,uf,lat,lng FROM geo_reverse WHERE key=?').get(key);
     if (row?.name && row?.uf) return cityFrom(row.name, row.uf, row.lat, row.lng);
   } catch {}
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const j = await fetchText(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&accept-language=pt-BR`,
+        8000);
+      const a = JSON.parse(j)?.address || {};
+      // municipality é o nível certo (SP/RJ/BH retornam nele); city/town
+      // podem ser bairro ("Plano Piloto" no DF) — só entram de fallback
+      let name = a.municipality || a.city || a.town || a.village || '';
+      const iso = a['ISO3166-2-lvl4'] || '';
+      const uf = iso.includes('-') ? iso.split('-')[1].toLowerCase() : '';
+      // DF não tem municípios: as fontes indexam tudo como "Brasília"
+      // (rolebom.com/pt-br/brasilia, sympla brasilia-df) — "Plano Piloto"
+      // e cia. são regiões administrativas, não cidades de evento
+      if (uf === 'df') name = 'Brasília';
+      if (name && UF_NAMES[uf]) return cacheOut(name, uf, lat, lng);
+      break; // respondeu mas sem cidade — Photon pode ter
+    } catch (e) {
+      console.error('reverseCity nominatim:', e.message);
+      if (attempt === 0) await new Promise(r => setTimeout(r, 1500));
+    }
+  }
   try {
-    const j = await fetchText(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&accept-language=pt-BR`,
-      8000);
-    const a = JSON.parse(j)?.address || {};
-    // municipality é o nível certo (SP/RJ/BH retornam nele); city/town
-    // podem ser bairro ("Plano Piloto" no DF) — só entram de fallback
-    let name = a.municipality || a.city || a.town || a.village || '';
-    const iso = a['ISO3166-2-lvl4'] || '';
-    const uf = iso.includes('-') ? iso.split('-')[1].toLowerCase() : '';
-    // DF não tem municípios: as fontes indexam tudo como "Brasília"
-    // (rolebom.com/pt-br/brasilia, sympla brasilia-df) — "Plano Piloto"
-    // e cia. são regiões administrativas, não cidades de evento
+    const j = await fetchText(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`, 8000);
+    const p = JSON.parse(j)?.features?.[0]?.properties || {};
+    if ((p.countrycode || '').toUpperCase() !== 'BR') return null;
+    const uf = STATE_NAME_TO_UF[normState(p.state)];
+    let name = p.city || p.town || p.village || p.district || p.county || '';
     if (uf === 'df') name = 'Brasília';
     if (!name || !UF_NAMES[uf]) return null;
-    const out = cityFrom(name, uf, lat, lng);
-    try {
-      await db.prepare('INSERT OR REPLACE INTO geo_reverse (key,name,uf,lat,lng) VALUES (?,?,?,?,?)')
-        .run(key, name, uf, lat, lng);
-    } catch {}
-    return out;
-  } catch { return null; }
+    return cacheOut(name, uf, lat, lng);
+  } catch (e) { console.error('reverseCity photon:', e.message); return null; }
 }
 
 // monta o descritor da cidade com os slugs das fontes:
@@ -1404,7 +1440,10 @@ const cityCollectAt = new Map();
 export async function localEventsFor(lat, lng) {
   await ensureLocalTables();
   let city = await reverseCity(lat, lng);
-  if (!city) return { ok: false, reason: 'no-city' };
+  if (!city) {
+    console.log(`📍 local-events ${lat.toFixed(3)},${lon.toFixed(3)} → SEM CIDADE (geocoder falhou)`);
+    return { ok: false, reason: 'no-city' };
+  }
   // snap pra cidade já registrada num raio de 60km: distrito novo na
   // mesma região metropolitana NÃO vira uma "cidade" nova — o job
   // continua sendo um só por mercado (ver mergeNearbyCities)

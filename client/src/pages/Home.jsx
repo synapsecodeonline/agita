@@ -684,6 +684,7 @@ export default function Home() {
   // Se a coleta disparou, re-busca /api/events quando ela publicar —
   // Sympla sai em ~1min, a varredura da cidade do Rolebom em ~5-10min.
   const cityPingRef = useRef('');
+  const [cityRetry, setCityRetry] = useState(0); // re-ping se o geocoder falhou
   useEffect(() => {
     // SÓ registra cidade com posição CONFIRMADA por GPS real (posLive).
     // O cache pinta a tela na hora mas NUNCA registra cidade — nem com
@@ -694,7 +695,13 @@ export default function Home() {
     cityPingRef.current = posKey;
     api('/geo-log', { method: 'POST', body: JSON.stringify({ event: 'home-cityping', posKey, posLive, geoErr: !!geoErr }) }).catch(() => {});
     api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
-      if (!r.ok || !r.data?.collecting) return;
+      // geocoder do server pode falhar (timeout) — sem isso o app
+      // desistia da cidade local até a posição mudar: retenta em 1min
+      if (!r.data?.ok) {
+        setTimeout(() => { cityPingRef.current = ''; setCityRetry(c => c + 1); }, 60000);
+        return;
+      }
+      if (!r.data?.collecting) return;
       // coleta disparada no server — mostra a barra e re-busca os
       // eventos até a publicação (Sympla ~1min, varredura da cidade
       // do Rolebom ~5-10min); sync.pct=100 da cidade encerra a barra
@@ -705,7 +712,7 @@ export default function Home() {
         api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(applyEvents).catch(() => {});
       }, ms));
     }).catch(() => {});
-  }, [posKey, posLive, geoErr]);
+  }, [posKey, posLive, geoErr, cityRetry]);
   // o mapa muda de altura entre as abas (Seu rolê = compacto) — o Leaflet
   // não percebe sozinho e os tiles ficam desalinhados sem invalidateSize
   useEffect(() => {
