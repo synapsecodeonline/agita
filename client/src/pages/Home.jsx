@@ -153,7 +153,7 @@ function PopupSync({ onPopup }) {
 
 // a cada movimento do mapa (debounce) avisa o centro da vista — o Home
 // re-busca /api/events com clat/clon e o raio de 80km acompanha o mapa
-function MapMoveSync({ onMove }) {
+function MapMoveSync({ onMove, autoCamUntil }) {
   const map = useMap();
   const timer = useRef(null);
   const last = useRef(null);
@@ -163,6 +163,13 @@ function MapMoveSync({ onMove }) {
       timer.current = setTimeout(() => {
         const c = map.getCenter();
         const pt = [c.lat, c.lng];
+        // voo automático (FitAll/📍) também dispara moveend — sem essa
+        // janela cada reenquadramento viraria um "arraste" e dispararia
+        // o job de novo, realimentando o ciclo de voos
+        if (autoCamUntil && Date.now() < autoCamUntil.current) {
+          last.current = pt;
+          return;
+        }
         if (last.current && haversineKm(last.current[0], last.current[1], pt[0], pt[1]) < 15) return;
         last.current = pt;
         onMove(pt);
@@ -174,7 +181,7 @@ function MapMoveSync({ onMove }) {
   return null;
 }
 
-function FitAll({ parties, events, pos, booted, gpsDone, navLock, paused, onReady, onFlight }) {
+function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
@@ -215,13 +222,19 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, paused, onRead
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
+    // usuário comandou a câmera (arrastou o mapa / apertou 📍) — a
+    // atualização de eventos NUNCA pode sequestrar a vista de volta;
+    // camHold só sai quando ele aperta 📍 de novo
+    if (camHold && camHold.current) { done(); return; }
     // usuário acabou de comandar a câmera (botão 📍) — um refly automático
     // por ponto novo não pode sequestrar o retorno pra posição dele
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
+    const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
     if (pts.length === 1) {
       flew = true;
       onFlight?.(true);
       map.flyTo(pts[0], 10, { duration: 0.9 });
+      if (autoCamUntil) { map.once('moveend', markAuto); setTimeout(markAuto, 2500); }
       return;
     }
     flew = true;
@@ -231,6 +244,12 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, paused, onRead
       maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
       duration: 0.9,
     });
+    // marca o fim do voo automático — o MapMoveSync ignora o moveend
+    // que esse fly gerar (done() roda no moveend + fallback de 2s)
+    if (autoCamUntil) {
+      map.once('moveend', markAuto);
+      setTimeout(markAuto, 2500);
+    }
   }, [parties, events, pos, booted, gpsDone, paused]);
   return null;
 }
@@ -276,6 +295,8 @@ export default function Home() {
   const navigate = useNavigate();
   const mapRef = useRef(null);
   const navLockRef = useRef(0); // ts do último comando manual de câmera — FitAll não re-voa em cima
+  const camHoldRef = useRef(false); // usuário arrastou o mapa — FitAll nunca mais re-enquadra até apertar 📍
+  const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
   const socketRef = useRef(null);
 
   useEffect(() => {
@@ -526,6 +547,7 @@ export default function Home() {
     const p = posRef.current;
     const evQ = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
     navLockRef.current = Date.now();
+    camHoldRef.current = true; // a partir daqui a câmera é do usuário
     evSyncStart.current = Date.now();
     setEvSync({ city: 'sua região', pct: 3 });
     // trava de segurança: coleta travada não pode deixar a barra pra
@@ -966,6 +988,8 @@ export default function Home() {
     const m = mapRef.current;
     if (!m || !pos) return;
     navLockRef.current = Date.now();
+    camHoldRef.current = false; // 📍 devolve o controle da câmera pro automático
+    autoCamUntilRef.current = Date.now() + 2200; // flyTo ~0.8s + margem p/ moveend
     // zoom da abertura (todos os pontos); fallback pro zoom atual
     const go = p => m.flyTo(p, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
     go(pos);
@@ -1182,7 +1206,7 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
-          <MapMoveSync onMove={handleMapMove} />
+          <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
           {/* raio de cobertura dos eventos: 80km ao redor de você —
               o que está dentro aparece, fora não */}
           {pos && (
@@ -1191,7 +1215,7 @@ export default function Home() {
               interactive={false} />
           )}
           <FitAll parties={visibleParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
-            navLock={navLockRef} paused={syncing}
+            navLock={navLockRef} camHold={camHoldRef} autoCamUntil={autoCamUntilRef} paused={syncing}
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
