@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker, Tooltip } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
@@ -148,6 +148,29 @@ function PopupSync({ onPopup }) {
     map.on('popupclose', close);
     return () => { map.off('popupopen', open); map.off('popupclose', close); };
   }, [map, onPopup]);
+  return null;
+}
+
+// a cada movimento do mapa (debounce) avisa o centro da vista — o Home
+// re-busca /api/events com clat/clon e o raio de 80km acompanha o mapa
+function MapMoveSync({ onMove }) {
+  const map = useMap();
+  const timer = useRef(null);
+  const last = useRef(null);
+  useEffect(() => {
+    const h = () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        const c = map.getCenter();
+        const pt = [c.lat, c.lng];
+        if (last.current && haversineKm(last.current[0], last.current[1], pt[0], pt[1]) < 15) return;
+        last.current = pt;
+        onMove(pt);
+      }, 900);
+    };
+    map.on('moveend', h);
+    return () => { map.off('moveend', h); clearTimeout(timer.current); };
+  }, [map, onMove]);
   return null;
 }
 
@@ -487,6 +510,23 @@ export default function Home() {
     }, 600);
     return () => clearInterval(iv);
   }, [evSync?.city]);
+
+  // ---- atualização por movimento do mapa ----
+  // arrastou o mapa >15km → re-busca /api/events com o centro da vista
+  // (clat/clon) — o servidor filtra pelo raio de 80km DAQUELE ponto.
+  // Barra fina enquanto busca; navLock impede o FitAll de roubar a
+  // câmera de volta depois que os pontos mudam.
+  const [evBusy, setEvBusy] = useState(false);
+  const applyEventsRef = useRef(applyEvents);
+  applyEventsRef.current = applyEvents;
+  const handleMapMove = useCallback((c) => {
+    const p = posRef.current;
+    navLockRef.current = Date.now();
+    setEvBusy(true);
+    const q = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
+    api(`/events?${q}`).then(r => applyEventsRef.current(r)).catch(() => {})
+      .finally(() => setEvBusy(false));
+  }, []);
 
   const load = (force = false) => {
     const now = Date.now();
@@ -1002,12 +1042,18 @@ export default function Home() {
 
       {tab === 'explore' && (
       <>
-      {evSync && (
+      {(evSync || evBusy) && (
         <div className="ev-sync">
           <div className="ev-sync-label">
-            📡 Atualizando eventos de <b>{evSync.city}</b> nos sites…
+            {evSync
+              ? <>📡 Atualizando eventos de <b>{evSync.city}</b> nos sites…</>
+              : '🔄 Atualizando eventos…'}
           </div>
-          <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
+          <div className="ev-sync-bar">
+            {evSync
+              ? <i style={{ width: `${evSync.pct}%` }} />
+              : <i className="indet" />}
+          </div>
         </div>
       )}
       {!mapOpen ? (
@@ -1124,6 +1170,14 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
+          <MapMoveSync onMove={handleMapMove} />
+          {/* raio de cobertura dos eventos: 80km ao redor de você —
+              o que está dentro aparece, fora não */}
+          {pos && (
+            <Circle center={pos} radius={80000}
+              pathOptions={{ color: '#818cf8', weight: 1, dashArray: '6 10', opacity: 0.4, fillOpacity: 0.03 }}
+              interactive={false} />
+          )}
           <FitAll parties={visibleParties} events={mapEvents} pos={pos} booted={booted} gpsDone={!!pos || !!geoErr || gpsGrace}
             navLock={navLockRef} paused={syncing}
             onFlight={setMapFlying}

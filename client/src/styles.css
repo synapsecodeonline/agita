@@ -1716,3 +1716,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   background: linear-gradient(90deg, #6366f1, #a855f7);
   transition: width .6s ease;
 }
+
+/* barra indeterminada (atualização por movimento do mapa) */
+.ev-sync-bar i.indet {
+  width: 40% !important;
+  animation: evSlide 1.1s ease-in-out infinite;
+}
+@keyframes evSlide {
+  0% { margin-left: -40%; }
+  100% { margin-left: 100%; }
+}

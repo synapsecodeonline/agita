@@ -1254,6 +1254,11 @@ app.get('/api/events', auth, async (req, res) => {
   // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
   const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
+  // clat/clon = centro do MAPA que o usuário está vendo — o raio de 80km
+  // passa a seguir a vista (arrastou o mapa, atualiza pros eventos dali).
+  // Sem eles, cai na posição do usuário como antes.
+  const cLatQ = parseFloat(req.query.clat), cLonQ = parseFloat(req.query.clon);
+  const filterPos = isFinite(cLatQ) && isFinite(cLonQ) ? [cLatQ, cLonQ] : userPos;
   // mapa = agenda DA CIDADE do usuário: só eventos a <=80km (cobre a
   // região metropolitana inteira — Águas Lindas, Luziânia, Valparaíso
   // pra Brasília; Grande SP pro paulistano) e corta evento de outro
@@ -1261,9 +1266,9 @@ app.get('/api/events', auth, async (req, res) => {
   // fonte errado a >80km simplesmente não aparece — distância exibida
   // no popup é sempre real.
   let near = visible;
-  if (userPos) {
+  if (filterPos) {
     near = visible
-      .map(e => ({ ...e, _d: haversineM(e.lat, e.lng, userPos[0], userPos[1]) }))
+      .map(e => ({ ...e, _d: haversineM(e.lat, e.lng, filterPos[0], filterPos[1]) }))
       .filter(e => e._d <= 80000)
       .sort((a, b) => a._d - b._d)
       .slice(0, 100);
