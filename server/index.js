@@ -987,11 +987,10 @@ app.post('/api/checkin', auth, async (req, res) => {
   } else if (party_id) {
     party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
     if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-    // rolê de evento agendado ou festa privada aceita gente de longe
-    // (modo longe no chat) — o link de convite É a autorização da
-    // privada; rolê orgânico continua exigindo proximidade
-    if (hasCoords && !party.event_id && !party.is_private && haversineM(lat, lng, party.lat, party.lng) > party.radius_m + 200 + accM)
-      return res.status(400).json({ error: 'longe demais desse rolê' });
+    // TODO bate-papo aceita participante de longe (modo longe no chat):
+    // a posição real continua gravada no check-in e a pessoa aparece
+    // como "longe desse rolê" na lista — paquera/carona/live seguem
+    // presenciais, o resto do chat libera normal
   } else {
     // acha festa próxima ou cria uma nova
     // auto-join num raio fixo de 400m — cobre o drift de GPS de aparelhos
@@ -3305,17 +3304,9 @@ io.on('connection', async (socket) => {
         wasHere = !!(prev && prev.lat != null && prev.lng != null &&
           haversineM(prev.lat, prev.lng, p.lat, p.lng) <= lim + Math.min(prev.accuracy || 0, 500));
         nowHere = haversineM(lat, lng, p.lat, p.lng) <= lim + accM;
-        // geo-kick só vale pra rolê orgânico: evento agendado e festa
-        // privada aceitam participante de longe de propósito (modo longe) —
-        // sem essa isenção o heartbeat chutava quem entrou pelo evento ~60s
-        // depois ("participante sumiu do nada")
-        if (!p.event_id && !p.is_private && haversineM(lat, lng, p.lat, p.lng) > p.radius_m + 300 + accM) {
-          await db.prepare('DELETE FROM checkins WHERE user_id=? AND party_id=?').run(socket.data.user.id, party_id);
-          refreshMediator(party_id, io).catch(() => {});
-          io.to('party:' + party_id).emit('party:people_changed', { party_id });
-          emitPresence(party_id, io);
-          return;
-        }
+        // TODO bate-papo aceita participante de longe (modo longe) —
+        // antes o heartbeat chutava quem entrou de longe num rolê
+        // orgânico ~60s depois ("participante sumiu do nada")
       }
     }
     // heartbeat pode vir sem coords (GPS falhou no client) — COALESCE

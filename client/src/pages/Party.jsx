@@ -1268,12 +1268,12 @@ export default function Party() {
             else autoJoined.current = false; // libera nova tentativa no próximo load
           }).catch(() => { autoJoined.current = false; });
         }
-        // join "de longe": rolê de evento ou festa privada aceita participante
-        // sem prova de presença — entrar na conversa = virar participante na
-        // hora, sem esperar o heartbeat de 60s (antes quem abria pelo link da
-        // lista ficava só "visitante" e nunca aparecia nos chips)
+        // join "de longe": QUALQUER bate-papo aceita participante sem
+        // prova de presença — entrar na conversa = virar participante na
+        // hora (a posição real fica gravada e aparece como "longe desse
+        // rolê"). Antes só evento/privada; rolê orgânico de longe ficava
+        // só "visitante" e nunca aparecia nos chips
         else if (active && !r.data.you_participant && !autoJoinedFar.current
-            && (r.data.party.event_id || r.data.party.is_private)
             && Date.now() - lastCheckinTry.current > 15000) {
           autoJoinedFar.current = true;
           lastCheckinTry.current = Date.now();
