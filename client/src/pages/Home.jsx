@@ -398,13 +398,31 @@ export default function Home() {
     // (rede/Wi-Fi, erro de centenas de metros) NÃO pode sobrescrever
     // um fix de GPS melhor; só entra se não há fix ou se for mais preciso
     const accRef = posAccRef;
+    // SALTO DE CIDADE: GPS/cache oscilando entre duas localizações
+    // distantes (>80km) fazia o app alternar de cidade sem parar —
+    // job de uma, depois da outra, pontos sumindo, câmera presa. Um
+    // salto desses só é ACEITO se um 2º fix confirmar no mesmo lugar
+    // (~1-2s de watch); fix isolado é ignorado. Mudança real de
+    // localização confirma rapidinho; oscilação nunca troca a cidade.
+    const jumpRef = { pending: null };
     const setFix = (p, lowQuality) => {
+      const lat = p.coords.latitude, lng = p.coords.longitude;
+      const cur = posRef.current;
+      if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
+        const pend = jumpRef.pending;
+        if (pend && haversineKm(pend[0], pend[1], lat, lng) < 20) {
+          jumpRef.pending = null; // 2º fix confirmou o salto — aceita
+        } else {
+          jumpRef.pending = [lat, lng]; // primeiro fix do salto — segura
+          return;
+        }
+      } else jumpRef.pending = null;
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
-      const cur = accRef.current;
-      if (lowQuality && cur != null && (acc == null || acc >= cur)) return;
+      const curAcc = accRef.current;
+      if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) return;
       accRef.current = acc;
       posAtRef.current = Date.now();
-      setPos([p.coords.latitude, p.coords.longitude]);
+      setPos([lat, lng]);
       setPosAcc(acc);
       saveGeo(p.coords.latitude, p.coords.longitude, acc);
       setGeoErr(''); setGeoStale(false);
