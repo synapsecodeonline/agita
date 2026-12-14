@@ -1373,7 +1373,8 @@ export async function localEventsFor(lat, lng) {
   // se uma coleta terminou há menos de 3min (evita martelar as fontes
   // quando o usuário abre/fecha o app em sequência)
   const stale = !last || Date.now() - last > 3 * 60e3;
-  if (stale && !cityCollectAt.has(city.city_key)) {
+  const running = cityCollectAt.has(city.city_key);
+  if (stale && !running) {
     cityCollectAt.set(city.city_key, Date.now());
     const { y, m, d } = todaySP();
     collectCityRows({ ...city }, y, m, d)
@@ -1382,7 +1383,9 @@ export async function localEventsFor(lat, lng) {
       .catch(e => console.error('local-events collect:', e.message))
       .finally(() => cityCollectAt.delete(city.city_key));
   }
-  return { ok: true, city: city.name, uf: city.uf.toUpperCase(), collecting: stale };
+  // collecting = vai coletar agora OU já está coletando — o client
+  // mostra a barra nos dois casos e espera o sync.pct chegar a 100
+  return { ok: true, city: city.name, uf: city.uf.toUpperCase(), collecting: stale || running };
 }
 
 // upsert de UM evento em scheduled_events — compartilhado entre o

@@ -1296,8 +1296,10 @@ app.get('/api/events', auth, async (req, res) => {
   try {
     collectedAt = (await db.prepare(`SELECT MAX(last_collect) m FROM local_cities`).get())?.m || null;
   } catch {}
-  // progresso real da coleta da cidade do usuário (barra do app)
-  const sync = userPos ? await collectProgressFor(userPos[0], userPos[1]) : null;
+  // progresso real da coleta da cidade que o MAPA está mostrando
+  // (clat/clon) — não a do GPS: arrastar pra outra cidade tem que
+  // reportar o progresso DAQUELA cidade, senão a barra mente
+  const sync = filterPos ? await collectProgressFor(filterPos[0], filterPos[1]) : null;
   res.json({ events: near, collected_at: collectedAt, sync });
 });
 

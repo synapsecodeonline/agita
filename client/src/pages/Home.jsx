@@ -184,6 +184,8 @@ function MapMoveSync({ onMove, autoCamUntil }) {
 function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
   const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
+  const flewOnceRef = useRef(false); // a câmera automática voa NO MÁXIMO 1x por sessão
+  const hadWorldRef = useRef(false); // já existiu ponto de mundo no enquadramento
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
@@ -222,13 +224,20 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
+    // a câmera automática voa UMA vez só (e uma 2ª se a 1ª foi sem
+    // pontos de mundo e eles chegaram depois). GPS spoofando de
+    // cidade, eventos chegando em lotes, coleta publicando — NADA
+    // disso pode mais arrancar a câmera do lugar onde o usuário está
+    const canFly = !flewOnceRef.current || (!hadWorldRef.current && worldPts.length > 0);
+    hadWorldRef.current = hadWorldRef.current || worldPts.length > 0;
     // usuário comandou a câmera (arrastou o mapa / apertou 📍) — a
     // atualização de eventos NUNCA pode sequestrar a vista de volta;
     // camHold só sai quando ele aperta 📍 de novo
-    if (camHold && camHold.current) { done(); return; }
+    if (!canFly || (camHold && camHold.current)) { done(); return; }
     // usuário acabou de comandar a câmera (botão 📍) — um refly automático
     // por ponto novo não pode sequestrar o retorno pra posição dele
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
+    flewOnceRef.current = true;
     const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
     if (pts.length === 1) {
       flew = true;
@@ -504,25 +513,34 @@ export default function Home() {
   // do /api/events avisa quando ela publicou → completa a barra.
   const [evSync, setEvSync] = useState(null);
   const evSyncStart = useRef(0);
+  const evSyncCityRef = useRef(''); // cidade que a barra está seguindo — sync só completa se bater
+  const evSyncDone = () => {
+    evSyncStart.current = 0;
+    evSyncCityRef.current = '';
+    setEvSync(s => s ? { ...s, pct: 100 } : s);
+    setTimeout(() => setEvSync(null), 900);
+  };
   const applyEvents = (r) => {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
     // progresso REAL do job (estágios sympla→rolebom→ingresse→publish)
+    // — SÓ da cidade que a barra está seguindo: collected_at é global
+    // (qualquer cidade) e não pode mais derrubar a barra no meio
     const sy = r.data.sync;
     if (sy && evSyncStart.current) {
-      setEvSync(s => s ? { ...s, city: sy.city || s.city, pct: Math.max(s.pct, Math.min(96, sy.pct || 0)) } : s);
+      if (!evSyncCityRef.current) evSyncCityRef.current = sy.city || '';
+      if (!sy.city || sy.city === evSyncCityRef.current) {
+        setEvSync(s => s ? { ...s, city: sy.city || s.city, pct: Math.max(s.pct, Math.min(96, sy.pct || 0)) } : s);
+      }
+      // terminou = a cidade DA BARRA chegou a 100% (publish concluído)
+      if (sy.city === evSyncCityRef.current && (sy.pct || 0) >= 100) { evSyncDone(); return; }
     }
+    // fallback: sem sync (cidade >60km do centro?), collected_at global
+    // só encerra se for DEPOIS do pedido E não houver sync de outra cidade
     const ca = r.data.collected_at;
-    // terminou = coletou DEPOIS do pedido (collected_at) OU a cidade
-    // mais próxima chegou a 100% — os dois sinais cobrem app-open e
-    // movimento de mapa
-    const done = (evSyncStart.current && ca &&
-      new Date(String(ca).replace(' ', 'T') + 'Z').getTime() > evSyncStart.current)
-      || (sy && (sy.pct || 0) >= 100);
-    if (done) {
-      evSyncStart.current = 0;
-      setEvSync(s => s ? { ...s, pct: 100 } : s);
-      setTimeout(() => setEvSync(null), 900);
+    if (evSyncStart.current && !sy && ca &&
+        new Date(String(ca).replace(' ', 'T') + 'Z').getTime() > evSyncStart.current) {
+      evSyncDone();
     }
   };
   useEffect(() => {
@@ -543,29 +561,37 @@ export default function Home() {
   // eventos escondidos até a coleta publicar (mesma regra da abertura).
   const applyEventsRef = useRef(applyEvents);
   applyEventsRef.current = applyEvents;
+  const viewCenterRef = useRef(null); // centro do mapa — load() busca eventos DA VISTA, não do GPS
   const handleMapMove = useCallback((c) => {
     const p = posRef.current;
+    viewCenterRef.current = c;
     const evQ = `lat=${p ? p[0] : c[0]}&lon=${p ? p[1] : c[1]}&clat=${c[0]}&clon=${c[1]}`;
     navLockRef.current = Date.now();
     camHoldRef.current = true; // a partir daqui a câmera é do usuário
     evSyncStart.current = Date.now();
+    evSyncCityRef.current = '';
     setEvSync({ city: 'sua região', pct: 3 });
     // trava de segurança: coleta travada não pode deixar a barra pra
     // sempre — em 12min desiste e mostra o que tiver
-    const bail = setTimeout(() => { evSyncStart.current = 0; setEvSync(null); }, 12 * 60e3);
+    const bail = setTimeout(() => { evSyncStart.current = 0; evSyncCityRef.current = ''; setEvSync(null); }, 12 * 60e3);
     api(`/local-events?lat=${c[0]}&lon=${c[1]}`).then(r => {
-      if (r.ok && r.data?.city) setEvSync(s => s ? { ...s, city: r.data.city } : s);
+      if (r.ok && r.data?.city) {
+        evSyncCityRef.current = r.data.city;
+        setEvSync(s => s ? { ...s, city: r.data.city } : s);
+      }
       if (!r.ok || !r.data?.collecting) {
-        // cidade já coletada recentemente — o "job" é só a re-busca
+        // cidade já coletada recentemente — o "job" é só a re-busca;
+        // passa pela mesma animação de fim pra barra ser visível
         api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {})
-          .finally(() => { clearTimeout(bail); evSyncStart.current = 0; setEvSync(null); });
+          .finally(() => { clearTimeout(bail); evSyncDone(); });
         return;
       }
-      // coleta rodando: re-busca até o collected_at/sync confirmar
+      // coleta rodando: re-busca até o sync.pct=100 da cidade confirmar
+      // (o load() de 15s também alimenta a barra via applyEvents)
       [30000, 90000, 180000, 300000].forEach(ms => setTimeout(() => {
         api(`/events?${evQ}`).then(applyEventsRef.current).catch(() => {});
       }, ms));
-    }).catch(() => { clearTimeout(bail); evSyncStart.current = 0; setEvSync(null); });
+    }).catch(() => { clearTimeout(bail); evSyncStart.current = 0; evSyncCityRef.current = ''; setEvSync(null); });
   }, []);
 
   const load = (force = false) => {
@@ -596,10 +622,13 @@ export default function Home() {
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
-    // Bilheteria) — marcadores por categoria no mapa. Manda a posição
-    // quando tem: o server já devolve eta_min/eta_km por evento (o
-    // posKey refaz o load quando o GPS refina, então o ETA atualiza).
-    const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
+    // Bilheteria) — da VISTA do mapa quando existe (clat/clon), senão
+    // da posição do GPS. Sem isso o poll de 15s reescrevia a lista
+    // com eventos da cidade do usuário enquanto o mapa mostrava outra.
+    const vc = viewCenterRef.current;
+    const evQ = vc
+      ? `/events?lat=${p ? p[0] : vc[0]}&lon=${p ? p[1] : vc[1]}&clat=${vc[0]}&clon=${vc[1]}`
+      : (p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events');
     const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
@@ -627,8 +656,9 @@ export default function Home() {
       if (!r.ok || !r.data?.collecting) return;
       // coleta disparada no server — mostra a barra e re-busca os
       // eventos até a publicação (Sympla ~1min, varredura da cidade
-      // do Rolebom ~5-10min); collected_at encerra a barra sozinho
+      // do Rolebom ~5-10min); sync.pct=100 da cidade encerra a barra
       evSyncStart.current = Date.now();
+      evSyncCityRef.current = r.data.city || '';
       setEvSync({ city: r.data.city || 'sua cidade', pct: 4 });
       [45000, 120000, 300000, 600000].forEach(ms => setTimeout(() => {
         api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(applyEvents).catch(() => {});
