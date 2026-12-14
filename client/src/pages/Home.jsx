@@ -16,6 +16,38 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+// tempo de chegada no popup do mapa — SEMPRE mostra algo quando tem GPS:
+// evento já traz eta_min do /api/events; os que faltam (TomTom fora/cota)
+// e os rolês orgânicos buscam /api/route ao abrir o popup; se a rota
+// falhar, estimativa por distância (a pé ~5km/h, carro ~30km/h).
+function EtaBit({ pos, to, preset }) {
+  const [eta, setEta] = useState(preset ? { min: preset.min, km: preset.km, walk: preset.walk } : null);
+  const toKey = to ? `${to[0].toFixed(4)},${to[1].toFixed(4)}` : null;
+  const fromKey = pos ? `${pos[0].toFixed(4)},${pos[1].toFixed(4)}` : null;
+  useEffect(() => {
+    if (preset || !pos || !to) return;
+    let dead = false;
+    (async () => {
+      try {
+        const r = await api(`/route?from=${pos[0]},${pos[1]}&to=${to[0]},${to[1]}`);
+        if (dead) return;
+        if (r.ok && r.data?.minutes) {
+          setEta({ min: r.data.minutes, km: r.data.km });
+        } else {
+          const d = haversineKm(pos[0], pos[1], to[0], to[1]);
+          setEta(d < 1.2
+            ? { min: Math.max(1, Math.round(d * 12)), km: Math.round(d * 10) / 10, walk: true }
+            : { min: Math.max(1, Math.round(d * 2)), km: Math.round(d * 10) / 10 });
+        }
+      } catch { /* sem ETA — estimativa já cobre; não mostra erro no popup */ }
+    })();
+    return () => { dead = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromKey, toKey, preset]);
+  if (!eta) return <><br />🚗 calculando trajeto…</>;
+  return <><br />{eta.walk ? '🚶' : '🚗'} ~{eta.min} min{eta.walk ? ' a pé' : ''}{eta.km ? ` · ${eta.km} km` : ''}</>;
+}
+
 const STATUS_STYLE = {
   LIVE: { color: '#22c55e', label: 'AO VIVO', emoji: '🎉' },
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
@@ -944,6 +976,7 @@ export default function Home() {
                     {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
+                    <EtaBit pos={pos} to={[p.lat, p.lng]} />
                     <br />
                     <button className="btn-primary"
                       onClick={() => openParty(p)}>
@@ -973,7 +1006,8 @@ export default function Home() {
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
                   {ev.venue ? <><br />📍 {ev.venue}</> : null}
-                  {ev.eta_min ? <><br />{ev.eta_walk ? '🚶' : '🚗'} ~{ev.eta_min} min{ev.eta_walk ? ' a pé' : ''}{ev.eta_km ? ` · ${ev.eta_km} km` : ''}</> : null}
+                  <EtaBit pos={pos} to={[ev.lat, ev.lng]}
+                    preset={ev.eta_min ? { min: ev.eta_min, km: ev.eta_km, walk: ev.eta_walk } : null} />
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
                   {ev.description ? <><br /><small>{clipDesc(ev.description)}</small></> : null}
                   <br />
