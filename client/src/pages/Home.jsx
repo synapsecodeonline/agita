@@ -551,20 +551,32 @@ export default function Home() {
   const applyEvents = (r) => {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
-    // progresso REAL do job (estágios sympla→rolebom→ingresse→publish)
-    // — SÓ da cidade que a barra está seguindo: collected_at é global
-    // (qualquer cidade) e não pode mais derrubar a barra no meio
+    // sync = coleta RODANDO AGORA na cidade da posição (manual ou a
+    // agendada de fundo — tanto faz: a barra aparece SEMPRE). pct=100
+    // é a entrada "recém-terminada" que fica 20min no server — serve
+    // pra fechar a barra, mas NÃO pode reabri-la.
     const sy = r.data.sync;
-    if (sy && evSyncStart.current) {
-      if (!evSyncCityRef.current) evSyncCityRef.current = sy.city || '';
+    if (sy && (sy.pct || 0) < 100) {
+      if (!evSyncStart.current) {
+        // job detectado do nada (coletor agendado) — abre a barra já
+        // no estágio real reportado pelo server
+        evSyncStart.current = Date.now();
+        evSyncCityRef.current = sy.city || '';
+        setEvSync({ city: sy.city || 'sua cidade', pct: Math.max(4, Math.min(96, sy.pct || 0)) });
+      } else if (!evSyncCityRef.current) {
+        evSyncCityRef.current = sy.city || '';
+      }
       if (!sy.city || sy.city === evSyncCityRef.current) {
         setEvSync(s => s ? { ...s, city: sy.city || s.city, pct: Math.max(s.pct, Math.min(96, sy.pct || 0)) } : s);
       }
-      // terminou = a cidade DA BARRA chegou a 100% (publish concluído)
-      if (sy.city === evSyncCityRef.current && (sy.pct || 0) >= 100) { evSyncDone(); return; }
+    } else if (sy && (sy.pct || 0) >= 100 && evSyncStart.current &&
+               sy.city === evSyncCityRef.current) {
+      // a cidade DA BARRA publicou — fim
+      evSyncDone();
+      return;
     }
-    // fallback: sem sync (cidade >60km do centro?), collected_at global
-    // só encerra se for DEPOIS do pedido E não houver sync de outra cidade
+    // fallback sem sync: collected_at global só encerra se for DEPOIS
+    // do pedido (cobre o caso da cidade ficar >60km do centro)
     const ca = r.data.collected_at;
     if (evSyncStart.current && !sy && ca &&
         new Date(String(ca).replace(' ', 'T') + 'Z').getTime() > evSyncStart.current) {
