@@ -1251,7 +1251,7 @@ export default function Party() {
         setConfirmReqs(r.data.confirm_reqs || []);
         fetchFlirts();
         fetchRides();
-        setDistance(r.data.distance_m);
+        if (r.data.distance_m != null) setDistance(r.data.distance_m);
         // auto check-in: dentro do raio e festa ativa → presença confirmada sozinha
         // se falhar (GPS ainda carregando, leitura torta), tenta de novo a cada 15s
         const active = !['ENDED', 'ARCHIVED'].includes(r.data.party.status);
@@ -2687,6 +2687,18 @@ export default function Party() {
         </button>
       </div>
 
+      {/* distância FIXADA — fora da área de scroll, nunca some nem
+          rola junto com as mensagens */}
+      {view === 'chat' && pos && distance !== null && (
+        <div className="msg-geo msg-geo-pin">
+          {tooFar ? (
+            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — o bate-papo fica aberto por 24h, mas 😘 paquera, 🔴 live e 🚗 carona só destravam de dentro do rolê</>
+          ) : (
+            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
+          )}
+        </div>
+      )}
+
       {view === 'photos' ? (
         <div className="photos-grid">
           {photos.length === 0 && <p className="empty">Nenhuma mídia ainda — registra o primeiro momento 📸</p>}
@@ -2708,15 +2720,6 @@ export default function Party() {
         </div>
       ) : (
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
-        {pos && distance !== null && (
-          <div className="msg-geo">
-            {tooFar ? (
-              <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — o bate-papo fica aberto por 24h, mas 😘 paquera, 🔴 live e 🚗 carona só destravam de dentro do rolê</>
-            ) : (
-              <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
-            )}
-          </div>
-        )}
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
             <p>O chat tá em silêncio...</p>

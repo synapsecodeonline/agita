@@ -1134,6 +1134,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   font-size: .85rem; font-weight: 700; line-height: 1.4;
 }
 .msg-geo b { color: #bae6fd; }
+.msg-geo-pin { display: block; margin: 6px 16px 0; flex-shrink: 0; }
 
 /* ---------- lista de conversas ---------- */
 .chat-list { padding: 0 16px 20px; }
