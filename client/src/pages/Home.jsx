@@ -1160,7 +1160,7 @@ export default function Home() {
         )}
         {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
           <>
-            <h2 className="chat-section">📅 Eventos hoje</h2>
+            <h2 className="chat-section">📅 Bate-papos dos eventos de hoje</h2>
             <p className="chat-group-hint">Eventos do dia e rolês rolando por perto — tudo junto, do mais perto pro mais longe.</p>
             {[
               // rolês de usuário primeiro na ordenação por distância —

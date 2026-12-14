@@ -631,8 +631,14 @@ async function collectSympla(cityParam = 'all') {
       const text = `${name} ${desc} ${venueTxt} ${i.location || ''}`;
       const geo = await catalogGeoNat(name, venueTxt, det?.lat, det?.lng, cityLabel);
       if (!geo) return null;
-      const sIso = det?.start_at || (i.startsAt ? new Date(i.startsAt * 1000).toISOString() : null);
-      const eIso = det?.end_at || (i.endsAt ? new Date(i.endsAt * 1000).toISOString() : null);
+      let sIso = det?.start_at || (i.startsAt ? new Date(i.startsAt * 1000).toISOString() : null);
+      let eIso = det?.end_at || (i.endsAt ? new Date(i.endsAt * 1000).toISOString() : null);
+      // fonte às vezes manda data podre ("Brasil + pagode" com fim em
+      // 2036, aniversário de 1 mês) — evento que "dura" >30 dias não é
+      // agenda de hoje, é sujeira que polui o mapa todo dia. Clampa.
+      if (sIso && eIso && (new Date(eIso) - new Date(sIso)) > 30 * 86400e3) {
+        eIso = new Date(new Date(sIso).getTime() + 2 * 86400e3).toISOString();
+      }
       return {
         id: `sympla-${i.id}`, name, description: desc, source: 'sympla',
         category: eventCategory(text),

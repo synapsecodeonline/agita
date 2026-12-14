@@ -156,7 +156,10 @@ export const isElectronicText = t => ELECTRONIC_RE.test(t || '');
 const EVENT_CATEGORY_RULES = [
   ['comedia', catRE('stand[\\s-]?up|com[eé]dia|improviso|humor|palestrante c[oô]mico|risadas? garantidas?')],
   ['infantil', catRE('infantil|kids|children\'?s|circo|m[aá]gica para crian|personagens?|princesas?|kids club|teatro infantil|festa infantil')],
-  ['esportes', catRE('futebol|fut[ée]is|society|basquete|v[oô]lei|handebol|futsal|corrida|maratona|meia maratona|ciclismo|bike|pedal|trilha|trilhada|caminhada|surf|skate|gin[aá]stica|yoga|crossfit|corrida de rua|desafio|campeonato|competi[cç][aã]o|exposi[cç][aã]o|treino funcional')],
+  // esportes foi pro FIM das regras (antes de 'outros'): "Piseiro dos
+  // sem freio" no Socyete Futebol Clube é FESTA — o nome do venue
+  // roubava a classificação e o evento sumia do mapa. Termo de
+  // esporte só decide quando nada de festa/show casou antes.
   ['teatro', catRE('pe[cç]a|teatro|musical|mon[oó]logo|[oó]pera|ballet|dramaturgia|espet[aá]culo teatral|mostra de teatro|encontro de teatro')],
   // sufixo [\p{L}\p{N}]* só em stems inequívocos de gênero; termos curtos
   // ambíguos (pop, rap, rock, metal, soul, trap, psy, techno, show) ficam
@@ -183,6 +186,7 @@ const EVENT_CATEGORY_RULES = [
   // Depois de festa/shows/religioso pra termo explícito sempre vencer
   // ("festa no bar" é festa; "happy hour" já caiu em festa antes).
   ['bares', catRE('boteco|buteco|choperia|cervejaria|brewpub|brewery|growler|adega|barzinho|\\bbar\\b|\\bpub\\b|lounge|irish|chopp|chope|vinho|open bar|mundial|libertadores|champions league|brasileir[aã]o|copa do brasil|olimp[ií]ada|cop[a] do mundo|jogo do|partida|transmiss[aã]o|tel[aã]o|vingamento|derby|cl[aá]ssico')],
+  ['esportes', catRE('futebol|fut[ée]is|society|basquete|v[oô]lei|handebol|futsal|corrida|maratona|meia maratona|ciclismo|bike|pedal|trilha|trilhada|caminhada|surf|skate|gin[aá]stica|yoga|crossfit|corrida de rua|desafio|campeonato|competi[cç][aã]o|exposi[cç][aã]o|treino funcional')],
 ];
 
 // devolve a chave da categoria dominante do texto (nome+desc+venue+org).
