@@ -264,6 +264,7 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
 
 export default function Home() {
   const [pos, setPos] = useState(null);
+  const [posLive, setPosLive] = useState(false); // pos veio de fix de GPS real — cache sozinho NÃO registra cidade
   const homeZoomRef = useRef(null); // zoom da abertura (todos os pontos) — usado no botão 📍
   const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m) — vai pro servidor na tolerância
   const [geoErr, setGeoErr] = useState('');
@@ -428,6 +429,7 @@ export default function Home() {
       accRef.current = acc;
       posAtRef.current = Date.now();
       setPos([lat, lng]);
+      setPosLive(true); // fix real confirmado — a partir daqui a posição é confiável
       setPosAcc(acc);
       saveGeo(p.coords.latitude, p.coords.longitude, acc);
       setGeoErr(''); setGeoStale(false);
@@ -656,7 +658,12 @@ export default function Home() {
   // Sympla sai em ~1min, a varredura da cidade do Rolebom em ~5-10min.
   const cityPingRef = useRef('');
   useEffect(() => {
-    if (!pos || !posKey || cityPingRef.current === posKey) return;
+    // SÓ registra cidade com posição CONFIRMADA por GPS (posLive) —
+    // o cache pinta a tela na hora mas não pode disparar job: era ele
+    // registrando a cidade velha 1s antes do GPS confirmar a nova
+    // (Goiânia e Brasília nasciam juntas a cada abertura). Se o GPS
+    // falhou de vez (geoErr), o cache vira o melhor palpite.
+    if (!pos || !posKey || (!posLive && !geoErr) || cityPingRef.current === posKey) return;
     cityPingRef.current = posKey;
     api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
       if (!r.ok || !r.data?.collecting) return;
@@ -670,7 +677,7 @@ export default function Home() {
         api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(applyEvents).catch(() => {});
       }, ms));
     }).catch(() => {});
-  }, [posKey]);
+  }, [posKey, posLive, geoErr]);
   // o mapa muda de altura entre as abas (Seu rolê = compacto) — o Leaflet
   // não percebe sozinho e os tiles ficam desalinhados sem invalidateSize
   useEffect(() => {
