@@ -999,9 +999,10 @@ export default function Home() {
   // Sem GPS não dá pra provar que tá longe → continua seu.
   const nearMine = p => isMine(p) && !p.event_id && !partyFar(p);
   const myParties = sortedParties.filter(nearMine);
-  // aba Encontrar: rolês orgânicos que NÃO são seus-perto — os de outras
-  // pessoas + os seus que ficaram pra trás (você saiu do raio)
-  const othersParties = sortedParties.filter(p => !p.event_id && !nearMine(p));
+  // aba Encontrar: TODOS os rolês orgânicos de usuário — os de outras
+  // pessoas E os seus (rolê de usuário é evento de usuário: aparece
+  // nas duas abas; o seu continua destacado na aba Seu rolê)
+  const othersParties = sortedParties.filter(p => !p.event_id);
   const eventParties = sortedParties.filter(p => p.event_id);
   // 1 rolê ativo por vez conta só os que ainda são seus (perto)
   const hasActiveRola = myParties.some(p => p.status !== 'ENDED' && p.status !== 'ARCHIVED');
