@@ -909,7 +909,7 @@ export default function Home() {
           cima dos popups dos eventos (o X de fechar ficava coberto) */}
       <div className="map-bar">
         <span className="map-bar-title">🗺️ Mapa</span>
-        <button className="map-collapse-btn" title="Recolher mapa" onClick={toggleMap}>▴ Recolher</button>
+        <button className="map-collapse-btn" title="Fechar mapa" onClick={toggleMap}>✕ Fechar mapa</button>
       </div>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
