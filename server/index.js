@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1175,6 +1175,17 @@ app.get('/api/parties', auth, async (req, res) => {
     `).all(req.user.id, req.user.id)).map(partyWithLastMsg);
   }
   res.json({ parties, state_v: stateV });
+});
+
+// app abriu com GPS → registra a cidade do usuário e dispara a coleta
+// dos sites de festa dela (Sympla/Rolebom/Ingresse por cidade) se a
+// última tiver mais de 20min. Responde na hora; a coleta roda em
+// background e o client re-busca /api/events quando ela publicar.
+app.get('/api/local-events', auth, async (req, res) => {
+  const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon ?? req.query.lng);
+  if (!isFinite(lat) || !isFinite(lon)) return res.json({ ok: false });
+  try { res.json(await localEventsFor(lat, lon)); }
+  catch { res.json({ ok: false }); }
 });
 
 // eventos agendados de HOJE (Sympla, Rolebom, Ingresse, Bilheteria) —

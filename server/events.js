@@ -556,13 +556,13 @@ function overlapsTodaySP(startISO, endISO) {
 // startsAt,endsAt}. Pagina até passar de hoje; detalhe de cada evento de
 // hoje vem do hydration da página (venue + coords exatas), com cache
 // eterno em event_detail — sem cache seriam ~200 fetches a cada 30min.
-async function collectSympla() {
+async function collectSympla(cityParam = 'all') {
   const { y, m, d } = todaySP();
   const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
   const dayEnd = dayStart.getTime() + 86400e3;
   const items = [];
   for (let page = 1; page <= 15; page++) {
-    const json = await fetchText(`https://www.sympla.com.br/eventos.data?city=all&page=${page}`, 15000, BROWSER_UA);
+    const json = await fetchText(`https://www.sympla.com.br/eventos.data?city=${cityParam}&page=${page}`, 15000, BROWSER_UA);
     const ev = symplaEventsData(symplaDecode(JSON.parse(json)));
     if (!ev?.items?.length) break;
     items.push(...ev.items);
@@ -617,7 +617,10 @@ async function collectSympla() {
 const BR_UFS = ['ac','al','am','ap','ba','ce','df','es','go','ma','mt','ms','mg','pa','pb','pr','pe','pi','rj','rn','rs','ro','rr','sc','sp','se','to'];
 const UF_NAMES = { ac:'AC',al:'AL',am:'AM',ap:'AP',ba:'BA',ce:'CE',df:'DF',es:'ES',go:'GO',ma:'MA',mt:'MT',ms:'MS',mg:'MG',pa:'PA',pb:'PB',pr:'PR',pe:'PE',pi:'PI',rj:'RJ',rn:'RN',rs:'RS',ro:'RO',rr:'RR',sc:'SC',sp:'SP',se:'SE',to:'TO' };
 
-async function collectIngresseState(state) {
+const normCity = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+async function collectIngresseState(state, cityName = null) {
+  const want = cityName ? normCity(cityName) : null;
   const rows = [];
   for (let offset = 0; offset < 400; offset += 100) {
     const url = `https://event-search.ingresse.com/1?state=${state}&size=100&from=now-2d&to=now+120d&offset=${offset}`;
@@ -632,6 +635,11 @@ async function collectIngresseState(state) {
       const s = h._source || {};
       const place = s.place || {};
       if ((place.state || '').toUpperCase() !== state.toUpperCase()) continue;
+      // coleta por cidade: place.city tem que bater com a cidade do usuário
+      if (want) {
+        const got = normCity(place.city || '');
+        if (got !== want && !(want.length > 3 && got.includes(want))) continue;
+      }
       const lat = parseFloat(place.latitude), lng = parseFloat(place.longitude);
       const sessions = (s.sessions || []).filter(x => x?.dateTime);
       if (!sessions.length) continue;
@@ -998,6 +1006,84 @@ function parseSymplaDetail(html) {
   } catch { return null; }
 }
 
+// ---------- cidades locais (coleta sob demanda por localização) ----------
+// Em vez de varrer o país inteiro, o app registra a cidade do usuário
+// (reverse geocode do GPS ao abrir) e a coleta passa a mirar SÓ as
+// cidades com gente usando o app:
+//   • Sympla  → /eventos.data?city={slug}-{uf} (API filtra por cidade)
+//   • Rolebom → /pt-br/{slug}/calendar — agrega os sites de festa da
+//     cidade (é o "descobridor" de fontes locais)
+//   • Ingresse→ API de busca por estado + filtro place.city
+// O catálogo multi-dia (Ingresse/Bilheteria/MeuBilhete/Funwave) continua
+// nacional — é o que cobre eventos que esses sites não têm.
+const slugify = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+let localTablesReady = null;
+async function ensureLocalTables() {
+  if (!localTablesReady) localTablesReady = (async () => {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS local_cities (
+        city_key TEXT PRIMARY KEY, name TEXT, uf TEXT,
+        sympla_slug TEXT, rolebom_slug TEXT,
+        lat REAL, lng REAL, last_collect TEXT
+      );
+      CREATE TABLE IF NOT EXISTS geo_reverse (
+        key TEXT PRIMARY KEY, name TEXT, uf TEXT, lat REAL, lng REAL
+      )`);
+    const cols = await db.prepare('PRAGMA table_info(scheduled_events)').all();
+    if (!cols.some(c => c.name === 'city')) {
+      await db.exec(`ALTER TABLE scheduled_events ADD COLUMN city TEXT DEFAULT ''`);
+    }
+  })().catch(e => { localTablesReady = null; throw e; });
+  return localTablesReady;
+}
+
+// GPS → cidade/UF via Nominatim reverse (zoom 10 = nível municipal).
+// Cache por ~1km em geo_reverse — app abre o tempo todo.
+async function reverseCity(lat, lng) {
+  const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+  try {
+    const row = await db.prepare('SELECT name,uf,lat,lng FROM geo_reverse WHERE key=?').get(key);
+    if (row?.name && row?.uf) return cityFrom(row.name, row.uf, row.lat, row.lng);
+  } catch {}
+  try {
+    const j = await fetchText(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&accept-language=pt-BR`,
+      8000);
+    const a = JSON.parse(j)?.address || {};
+    // municipality é o nível certo (SP/RJ/BH retornam nele); city/town
+    // podem ser bairro ("Plano Piloto" no DF) — só entram de fallback
+    let name = a.municipality || a.city || a.town || a.village || '';
+    const iso = a['ISO3166-2-lvl4'] || '';
+    const uf = iso.includes('-') ? iso.split('-')[1].toLowerCase() : '';
+    // DF não tem municípios: as fontes indexam tudo como "Brasília"
+    // (rolebom.com/pt-br/brasilia, sympla brasilia-df) — "Plano Piloto"
+    // e cia. são regiões administrativas, não cidades de evento
+    if (uf === 'df') name = 'Brasília';
+    if (!name || !UF_NAMES[uf]) return null;
+    const out = cityFrom(name, uf, lat, lng);
+    try {
+      await db.prepare('INSERT OR REPLACE INTO geo_reverse (key,name,uf,lat,lng) VALUES (?,?,?,?,?)')
+        .run(key, name, uf, lat, lng);
+    } catch {}
+    return out;
+  } catch { return null; }
+}
+
+// monta o descritor da cidade com os slugs das fontes:
+// Sympla usa "slug-da-cidade-uf" (testado: sao-paulo-sp, brasilia-df)
+// Rolebom usa só o slug da cidade (sao-paulo, campinas...)
+function cityFrom(name, uf, lat, lng) {
+  const s = slugify(name);
+  return {
+    name, uf, lat, lng,
+    city_key: `${s}-${uf}`,
+    sympla_slug: `${s}-${uf}`,
+    rolebom_slug: s,
+  };
+}
+
 // ---------- coleta ----------
 let lastCatalogRun = 0;
 
@@ -1090,12 +1176,15 @@ const ROLEBOM_CITIES = [
 ];
 const rolebomCityName = slug => slug.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 
-async function collectRolebomCity(citySlug, y, m, d) {
+async function collectRolebomCity(citySlug, y, m, d, uf = null) {
   const calUrl = `https://rolebom.com/pt-br/${citySlug}/calendar/${y}/${parseInt(m)}/${parseInt(d)}`;
   const html = await fetchText(calUrl, 15000);
   const slugs = calendarSlugs(html);
   if (!slugs.length) return [];
   const cityName = rolebomCityName(citySlug);
+  // "Cidade, UF" ancora o geocoder — sem UF, "Boa Vista"/"Santana" etc.
+  // resolvem pro lugar errado
+  const locality = uf ? `${cityName}, ${UF_NAMES[uf] || uf.toUpperCase()}` : cityName;
   const rows = await mapPool(slugs, CONCURRENCY, async (slug) => {
     try {
       const url = `https://rolebom.com/pt-br/${citySlug}/events/${slug}`;
@@ -1109,12 +1198,12 @@ async function collectRolebomCity(citySlug, y, m, d) {
       const { start, end } = eventDates(ev);
       if (!start && !end) return null;
       const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
-      const locality = ev.location?.address?.addressLocality || cityName;
+      const evLocality = ev.location?.address?.addressLocality || locality;
       // pin de fonte (JSON-LD às vezes traz geo) → valida contra a cidade
       const gl = ev.location?.geo || {};
       const lat = parseFloat(gl.latitude ?? ev.location?.latitude);
       const lng = parseFloat(gl.longitude ?? ev.location?.longitude);
-      const geo = await catalogGeoNat(ev.name, loc, lat, lng, locality);
+      const geo = await catalogGeoNat(ev.name, loc, lat, lng, evLocality);
       if (!geo) return null;
       return {
         id: `rolebom-${citySlug}-${slug}`, name: ev.name.slice(0, 140),
@@ -1130,48 +1219,140 @@ async function collectRolebomCity(citySlug, y, m, d) {
   return rows.filter(Boolean);
 }
 
+// coleta de UMA cidade registrada: Sympla (API por cidade) + Rolebom
+// (página da cidade — agrega os sites de festa locais) + Ingresse
+// (estado + filtro place.city). Cada fonte falha isolada.
+async function collectCityRows(city, y, m, d) {
+  const rows = [];
+  const jobs = [
+    () => collectSympla(city.sympla_slug),
+    () => collectRolebomCity(city.rolebom_slug, y, m, d, city.uf),
+    () => collectIngresseState(city.uf, city.name),
+  ];
+  for (const job of jobs) {
+    try { rows.push(...await job()); }
+    catch (e) { console.error(`events ${city.city_key}:`, e.message); }
+  }
+  return rows.map(r => ({ ...r, city: city.city_key }));
+}
+
 export async function collectEvents() {
   const { y, m, d } = todaySP();
-  // Sympla primeiro: coordenada exata do local (sem geocode) e cobre
-  // festinhas que o Rolebom não agrega. Falha nela não derruba o resto.
-  let symplaRows = [];
-  try { symplaRows = await collectSympla(); }
-  catch (e) { console.error('events sympla:', e.message); }
-
-  // PUBLICA SYMPLA JÁ — coordenada exata, sem geocode. Não espera o
-  // Rolebom×31 cidades (geocode de centenas de venues é a parte lenta);
-  // sem prune: linhas velhas saem no publish final
-  try { await publishScheduled([...symplaRows, ...await catalogToday()], false); }
-  catch (e) { console.error('events publish sympla:', e.message); }
-
-  // Rolebom: ~30 cidades, cada calendário + páginas de evento (cache
-  // eterno em event_detail — primeira passada é pesada, depois é local)
-  const rolebomRows = [];
-  for (const city of ROLEBOM_CITIES) {
-    try { rolebomRows.push(...await collectRolebomCity(city, y, m, d)); }
-    catch (e) { console.error(`events rolebom ${city}:`, e.message); }
+  await ensureLocalTables();
+  // SÓ as cidades onde tem gente usando o app — nada de varrer o país.
+  // Cidade que falhou na coleta mantém as linhas antigas (não entra em
+  // collectedCities → publishScheduled não poda ela).
+  const cities = await db.prepare('SELECT * FROM local_cities').all();
+  const cityRows = [];
+  const collectedCities = new Set();
+  for (const c of cities) {
+    try {
+      const rows = await collectCityRows(c, y, m, d);
+      cityRows.push(...rows);
+      collectedCities.add(c.city_key);
+      await db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(c.city_key);
+    } catch (e) { console.error(`events city ${c.city_key}:`, e.message); }
   }
-  console.log(`📅 events: ${rolebomRows.length} eventos rolebom em ${ROLEBOM_CITIES.length} cidades`);
-  // catálogo multi-dia (Ingresse + Bilheteria Digital): renova ~2x ao dia,
-  // mas os eventos de HOJE entram no mapa em toda coleta
+  // catálogo multi-dia (Ingresse + Bilheteria Digital): renova a cada
+  // CATALOG_EVERY_MS; os eventos de HOJE entram no mapa em toda coleta.
+  // Linhas do catálogo têm city='' — cobrem o Brasil todo e a leitura
+  // (/api/events) já filtra por raio de 200km do usuário.
   const catalogDue = Date.now() - lastCatalogRun > CATALOG_EVERY_MS;
-  // PUBLICA JÁ com o que tem — sem prune quando o catálogo vai renovar:
-  // o mapa enche em minutos em vez de esperar a varredura nacional
-  // (Ingresse×27 estados + Funwave) terminar. Linhas velhas são limpas
-  // no publish final, com prune.
-  const n1 = await publishScheduled([...symplaRows, ...await catalogToday(), ...rolebomRows], !catalogDue);
-  let today = n1;
+  const buildAll = async () => [
+    // cidades primeiro: em empate de nome+data o dedupe fica com a
+    // fonte local (mais precisa pro pin) e o catálogo só preenche lacuna
+    ...cityRows,
+    ...(await catalogToday()).map(e => ({ ...e, city: '' })),
+  ];
+  let today = (await publishScheduled(await buildAll(), true, collectedCities)).length;
   if (catalogDue) {
     lastCatalogRun = Date.now();
     await refreshCatalog();
-    today = await publishScheduled([...symplaRows, ...await catalogToday(), ...rolebomRows], true);
+    today = (await publishScheduled(await buildAll(), true, collectedCities)).length;
   }
-  return { scanned: symplaRows.length + rolebomRows.length, today };
+  return { scanned: cityRows.length, today, cities: collectedCities.size };
 }
 
-// ordem de precedência no dedupe: Sympla > catálogo (Ingresse/
-// Bilheteria — coords exatas) > Rolebom (geocodificado, menos preciso)
-async function publishScheduled(all, prune) {
+// endpoint /api/local-events: app abre → registra a cidade do usuário e
+// dispara a coleta dela se estiver velha (>20min). Retorna na hora —
+// a coleta roda em background e o client re-busca /api/events depois.
+const cityCollectAt = new Map();
+export async function localEventsFor(lat, lng) {
+  await ensureLocalTables();
+  const city = await reverseCity(lat, lng);
+  if (!city) return { ok: false, reason: 'no-city' };
+  await db.prepare(`
+    INSERT INTO local_cities (city_key, name, uf, sympla_slug, rolebom_slug, lat, lng, last_collect)
+    VALUES (?,?,?,?,?,?,?,NULL)
+    ON CONFLICT(city_key) DO UPDATE SET
+      name=excluded.name, uf=excluded.uf,
+      sympla_slug=excluded.sympla_slug, rolebom_slug=excluded.rolebom_slug,
+      lat=excluded.lat, lng=excluded.lng
+  `).run(city.city_key, city.name, city.uf, city.sympla_slug, city.rolebom_slug, city.lat, city.lng);
+  const row = await db.prepare('SELECT last_collect FROM local_cities WHERE city_key=?').get(city.city_key);
+  const last = row?.last_collect ? new Date(String(row.last_collect).replace(' ', 'T') + 'Z').getTime() : 0;
+  const stale = !last || Date.now() - last > 20 * 60e3;
+  if (stale && !cityCollectAt.has(city.city_key)) {
+    cityCollectAt.set(city.city_key, Date.now());
+    const { y, m, d } = todaySP();
+    collectCityRows({ ...city }, y, m, d)
+      .then(rows => publishCityRows(city.city_key, rows))
+      .then(() => db.prepare(`UPDATE local_cities SET last_collect=datetime('now') WHERE city_key=?`).run(city.city_key))
+      .catch(e => console.error('local-events collect:', e.message))
+      .finally(() => cityCollectAt.delete(city.city_key));
+  }
+  return { ok: true, city: city.name, uf: city.uf.toUpperCase(), collecting: stale };
+}
+
+// upsert de UM evento em scheduled_events — compartilhado entre o
+// publish global (todas as cidades) e o publish por cidade (coleta
+// sob demanda). Coordenada boa nunca regride: se a linha já tem
+// geo_fallback=0, coords novas só entram se forem precise E não
+// pularem >1.5km (geocode é instável; o upsert sobrescrevia o lugar
+// certo pelo centroide).
+async function upsertScheduled(e) {
+  const ex = await db.prepare('SELECT id, lat, lng, geo_fallback FROM scheduled_events WHERE id=?').get(e.id);
+  if (ex && !e.trusted && !ex.geo_fallback && !isCentroidCoord(ex.lat, ex.lng) && typeof ex.lat === 'number') {
+    const jumped = haversineM(ex.lat, ex.lng, e.lat, e.lng) > 1500;
+    if (e.geo_fallback || jumped) {
+      e.lat = ex.lat; e.lng = ex.lng; e.geo_fallback = 0;
+    }
+  }
+  await db.prepare(`
+    INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source, geo_fallback, city)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom', e.geo_fallback || 0, e.city || '');
+}
+
+// publish de UMA cidade (chamado pela coleta sob demanda): upsert dos
+// eventos dela + delete dos que saíram. Não toca em outras cidades nem
+// no catálogo.
+async function publishCityRows(cityKey, rows) {
+  const seen = new Set();
+  const uniq = rows.filter(e => {
+    const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
+    if (!e.name || seen.has(key)) return false;
+    seen.add(key); return true;
+  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible);
+  for (const e of uniq) await upsertScheduled(e);
+  if (uniq.length) {
+    const ph = uniq.map(() => '?').join(',');
+    await db.prepare(`DELETE FROM scheduled_events WHERE city=? AND id NOT IN (${ph})`).run(cityKey, ...uniq.map(e => e.id));
+  } else {
+    await db.prepare(`DELETE FROM scheduled_events WHERE city=?`).run(cityKey);
+  }
+  console.log(`📍 ${cityKey}: ${uniq.length} eventos de hoje`);
+  return uniq.length;
+}
+
+// ordem de precedência no dedupe: fontes locais (city=key) > catálogo
+// (city=''). scheduled_events = só os de HOJE. Upsert + delete dos que
+// saíram: nunca fica vazia no meio da reconstrução.
+//
+// prune é POR CIDADE: collectedCities = cidades coletadas nesta rodada
+// com sucesso — apaga só as linhas delas que não voltaram. Cidades que
+// falharam e o catálogo de outras regiões ficam intactos.
+async function publishScheduled(all, prune, collectedCities = new Set()) {
   const seen = new Set();
   const uniq = all.filter(e => {
     const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
@@ -1179,45 +1360,23 @@ async function publishScheduled(all, prune) {
     seen.add(key); return true;
   }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible);
 
-  // scheduled_events = só os de HOJE. Upsert + delete dos que saíram:
-  // nunca fica vazia no meio da reconstrução (evita marcador piscando
-  // e cor trocando na tela)
-  //
-  // coordenada boa NUNCA regride: geocode é instável (Nominatim rate-
-  // limita, Photon cai, query resolve um ponto diferente da hora) e o
-  // upsert sobrescrevia o lugar certo pelo centroide — o "ponto aparece
-  // certo e depois vai pro errado". Se a linha já tem geo_fallback=0,
-  // coords novas só entram se forem precise E não pularem >1.5km.
-  const prevCoords = new Map();
-  if (uniq.length) {
-    const ph = uniq.map(() => '?').join(',');
-    const prev = await db.prepare(
-      `SELECT id, lat, lng, geo_fallback FROM scheduled_events WHERE id IN (${ph})`
-    ).all(...uniq.map(e => e.id));
-    for (const r of prev) prevCoords.set(r.id, r);
-  }
-  for (const e of uniq) {
-    const ex = prevCoords.get(e.id);
-    // trusted = coordenada de fonte exata ou venue curado — sempre vence,
-    // mesmo "pulando" (venue não muda de lugar; geocode comum é que oscila)
-    if (ex && !e.trusted && !ex.geo_fallback && !isCentroidCoord(ex.lat, ex.lng) && typeof ex.lat === 'number') {
-      const jumped = haversineM(ex.lat, ex.lng, e.lat, e.lng) > 1500;
-      if (e.geo_fallback || jumped) {
-        e.lat = ex.lat; e.lng = ex.lng; e.geo_fallback = 0;
-      }
-    }
-    await db.prepare(`
-      INSERT OR REPLACE INTO scheduled_events (id, name, description, category, lat, lng, radius_m, starts_at, ends_at, url, venue, source, geo_fallback)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-    `).run(e.id, e.name, e.description || '', e.category || 'outros', e.lat, e.lng, e.radius_m, e.start_at, e.end_at, e.url, e.venue, e.source || 'rolebom', e.geo_fallback || 0);
-  }
+  for (const e of uniq) await upsertScheduled(e);
   if (prune) {
-    if (uniq.length) {
-      const ph = uniq.map(() => '?').join(',');
-      // linhas 'fake' (dados demo semeados p/ prints/marketing) nunca saem
-      await db.prepare(`DELETE FROM scheduled_events WHERE id NOT IN (${ph}) AND COALESCE(source,'') != 'fake'`).run(...uniq.map(e => e.id));
+    // catálogo nacional (city='') — republicado inteiro a cada run
+    const catIds = uniq.filter(e => !e.city).map(e => e.id);
+    if (catIds.length) {
+      await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(city,'')='' AND id NOT IN (${catIds.map(() => '?').join(',')}) AND COALESCE(source,'') != 'fake'`).run(...catIds);
     } else {
-      await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(source,'') != 'fake'`).run();
+      await db.prepare(`DELETE FROM scheduled_events WHERE COALESCE(city,'')='' AND COALESCE(source,'') != 'fake'`).run();
+    }
+    // cidades coletadas nesta rodada — apaga o que não voltou
+    for (const ck of collectedCities) {
+      const ids = uniq.filter(e => e.city === ck).map(e => e.id);
+      if (ids.length) {
+        await db.prepare(`DELETE FROM scheduled_events WHERE city=? AND id NOT IN (${ids.map(() => '?').join(',')})`).run(ck, ...ids);
+      } else {
+        await db.prepare(`DELETE FROM scheduled_events WHERE city=?`).run(ck);
+      }
     }
   }
   // revincula rolês que já existem pra esses eventos (a tabela é
@@ -1230,8 +1389,8 @@ async function publishScheduled(all, prune) {
       LIMIT 1
     )
   `);
-  console.log(`📅 events: ${uniq.length} eventos de HOJE na agenda${prune ? '' : ' (parcial — catálogo renovando)'}`);
-  return uniq.length;
+  console.log(`📅 events: ${uniq.length} eventos de HOJE na agenda (${collectedCities.size} cidades)`);
+  return uniq;
 }
 
 // ms até a próxima 0h em America/Sao_Paulo — a rotina diária roda no

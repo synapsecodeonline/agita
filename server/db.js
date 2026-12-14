@@ -290,6 +290,7 @@ if (!seCols.includes('description')) await db.exec('ALTER TABLE scheduled_events
 if (!seCols.includes('source')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN source TEXT DEFAULT \'rolebom\'');
 if (!seCols.includes('category')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN category TEXT DEFAULT \'outros\'');
 if (!seCols.includes('geo_fallback')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN geo_fallback INTEGER DEFAULT 0');
+if (!seCols.includes('city')) await db.exec('ALTER TABLE scheduled_events ADD COLUMN city TEXT DEFAULT \'\'');
 const ecCols = (await db.prepare('PRAGMA table_info(event_catalog)').all()).map(c => c.name);
 if (!ecCols.includes('source')) await db.exec('ALTER TABLE event_catalog ADD COLUMN source TEXT');
 if (!ecCols.includes('category')) await db.exec('ALTER TABLE event_catalog ADD COLUMN category TEXT');

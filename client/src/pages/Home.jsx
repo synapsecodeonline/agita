@@ -500,6 +500,23 @@ export default function Home() {
   // com raio de 150km, 11km de defasagem não muda nada.
   const posKey = pos ? pos.map(c => Math.round(c * 10) / 10).join(',') : '';
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
+  // app abriu com GPS → server registra a cidade e coleta os eventos
+  // dela nos sites de festa locais (Sympla/Rolebom/Ingresse por cidade).
+  // Se a coleta disparou, re-busca /api/events quando ela publicar —
+  // Sympla sai em ~1min, a varredura da cidade do Rolebom em ~5-10min.
+  const cityPingRef = useRef('');
+  useEffect(() => {
+    if (!pos || !posKey || cityPingRef.current === posKey) return;
+    cityPingRef.current = posKey;
+    api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
+      if (!r.ok || !r.data?.collecting) return;
+      [45000, 120000, 300000].forEach(ms => setTimeout(() => {
+        api(`/events?lat=${pos[0]}&lon=${pos[1]}`).then(r2 => {
+          if (r2.ok) setEvents(r2.data.events || []);
+        }).catch(() => {});
+      }, ms));
+    }).catch(() => {});
+  }, [posKey]);
   // o mapa muda de altura entre as abas (Seu rolê = compacto) — o Leaflet
   // não percebe sozinho e os tiles ficam desalinhados sem invalidateSize
   useEffect(() => {
