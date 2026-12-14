@@ -1441,7 +1441,7 @@ export async function localEventsFor(lat, lng) {
   await ensureLocalTables();
   let city = await reverseCity(lat, lng);
   if (!city) {
-    console.log(`📍 local-events ${lat.toFixed(3)},${lon.toFixed(3)} → SEM CIDADE (geocoder falhou)`);
+    console.log(`📍 local-events ${lat.toFixed(3)},${lng.toFixed(3)} → SEM CIDADE (geocoder falhou)`);
     return { ok: false, reason: 'no-city' };
   }
   // snap pra cidade já registrada num raio de 60km: distrito novo na
@@ -1466,7 +1466,7 @@ export async function localEventsFor(lat, lng) {
       lat=excluded.lat, lng=excluded.lng,
       last_seen=datetime('now')
   `).run(city.city_key, city.name, city.uf, city.sympla_slug, city.rolebom_slug, city.lat, city.lng);
-  console.log(`📍 local-events ${lat.toFixed(3)},${lon.toFixed(3)} → ${city.name}/${city.uf}`);
+  console.log(`📍 local-events ${lat.toFixed(3)},${lng.toFixed(3)} → ${city.name}/${city.uf}`);
   const row = await db.prepare('SELECT last_collect FROM local_cities WHERE city_key=?').get(city.city_key);
   const last = row?.last_collect ? new Date(String(row.last_collect).replace(' ', 'T') + 'Z').getTime() : 0;
   // a cada abertura do app dispara a coleta da cidade — só não repete
