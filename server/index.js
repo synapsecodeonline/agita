@@ -1242,14 +1242,17 @@ app.get('/api/events', auth, async (req, res) => {
   // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
   const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
-  // agenda é nacional: sem filtro de distância o client receberia
-  // ~1-2 mil eventos do Brasil inteiro (mapa inutilizável + ETA estouraria
-  // a cota do TomTom). Só eventos a <=200km do usuário, mais perto primeiro.
+  // mapa = agenda DA CIDADE do usuário: só eventos a <=80km (cobre a
+  // região metropolitana inteira — Águas Lindas, Luziânia, Valparaíso
+  // pra Brasília; Grande SP pro paulistano) e corta evento de outro
+  // estado que por acaso tenha pin errado perto do usuário. Pin de
+  // fonte errado a >80km simplesmente não aparece — distância exibida
+  // no popup é sempre real.
   let near = visible;
   if (userPos) {
     near = visible
       .map(e => ({ ...e, _d: haversineM(e.lat, e.lng, userPos[0], userPos[1]) }))
-      .filter(e => e._d <= 200000)
+      .filter(e => e._d <= 80000)
       .sort((a, b) => a._d - b._d)
       .slice(0, 100);
   } else {
