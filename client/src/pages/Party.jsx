@@ -2327,7 +2327,7 @@ export default function Party() {
         </div>
         <div className="party-actions">
           <div className="menu-wrap">
-            <button className="btn-mini ghost" ref={menuBtnRef} onClick={toggleMenu} title="Opções"><Icon name="gear" size={20} /></button>
+            <button className="btn-mini ghost hdr-icon" ref={menuBtnRef} onClick={toggleMenu} title="Opções"><Icon name="gear" size={16} /></button>
             {menuOpen && (
               <>
                 <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
@@ -2368,8 +2368,8 @@ export default function Party() {
               </>
             )}
           </div>
-          <button className="btn-mini ghost" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={19} /></button>
-          <button className="btn-mini ghost" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={18} /></button>
+          <button className="btn-mini ghost hdr-icon" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={15} /></button>
+          <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={14} /></button>
         </div>
       </div>
 
