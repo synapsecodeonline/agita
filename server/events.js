@@ -1086,6 +1086,17 @@ async function ensureLocalTables() {
     if (!cols.some(c => c.name === 'city')) {
       await db.exec(`ALTER TABLE scheduled_events ADD COLUMN city TEXT DEFAULT ''`);
     }
+    const lc = await db.prepare('PRAGMA table_info(local_cities)').all();
+    if (!lc.some(c => c.name === 'last_seen')) {
+      // last_seen = ÚLTIMA ATIVIDADE real (alguém abriu o app nessa
+      // cidade). last_collect é renovado pela própria coleta agendada
+      // — filtrar por ele nunca expirava cidade nenhuma
+      await db.exec(`ALTER TABLE local_cities ADD COLUMN last_seen TEXT`);
+      await db.exec(`UPDATE local_cities SET last_seen=last_collect`);
+    }
+    // cidade sem atividade há 7 dias sai de vez — a próxima visita
+    // registra de novo pelo /api/local-events
+    await db.exec(`DELETE FROM local_cities WHERE COALESCE(last_seen,last_collect) < datetime('now','-7 days')`);
     await mergeNearbyCities();
   })().catch(e => { localTablesReady = null; throw e; });
   return localTablesReady;
@@ -1353,7 +1364,8 @@ export async function collectEvents() {
   // collectedCities → publishScheduled não poda ela).
   const cities = await db.prepare(`
     SELECT * FROM local_cities
-    WHERE last_collect IS NOT NULL AND last_collect > datetime('now','-1 day')
+    WHERE COALESCE(last_seen, last_collect) IS NOT NULL
+      AND COALESCE(last_seen, last_collect) > datetime('now','-1 day')
   `).all();
   const cityRows = [];
   const collectedCities = new Set();
@@ -1407,13 +1419,15 @@ export async function localEventsFor(lat, lng) {
       lat: known.lat, lng: known.lng };
   }
   await db.prepare(`
-    INSERT INTO local_cities (city_key, name, uf, sympla_slug, rolebom_slug, lat, lng, last_collect)
-    VALUES (?,?,?,?,?,?,?,NULL)
+    INSERT INTO local_cities (city_key, name, uf, sympla_slug, rolebom_slug, lat, lng, last_collect, last_seen)
+    VALUES (?,?,?,?,?,?,?,?,datetime('now'))
     ON CONFLICT(city_key) DO UPDATE SET
       name=excluded.name, uf=excluded.uf,
       sympla_slug=excluded.sympla_slug, rolebom_slug=excluded.rolebom_slug,
-      lat=excluded.lat, lng=excluded.lng
+      lat=excluded.lat, lng=excluded.lng,
+      last_seen=datetime('now')
   `).run(city.city_key, city.name, city.uf, city.sympla_slug, city.rolebom_slug, city.lat, city.lng);
+  console.log(`📍 local-events ${lat.toFixed(3)},${lon.toFixed(3)} → ${city.name}/${city.uf}`);
   const row = await db.prepare('SELECT last_collect FROM local_cities WHERE city_key=?').get(city.city_key);
   const last = row?.last_collect ? new Date(String(row.last_collect).replace(' ', 'T') + 'Z').getTime() : 0;
   // a cada abertura do app dispara a coleta da cidade — só não repete
