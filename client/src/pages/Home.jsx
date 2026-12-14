@@ -239,26 +239,25 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
     flewOnceRef.current = true;
     const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
-    if (pts.length === 1) {
-      flew = true;
-      onFlight?.(true);
-      map.flyTo(pts[0], 10, { duration: 0.9 });
-      if (autoCamUntil) { map.once('moveend', markAuto); setTimeout(markAuto, 2500); }
-      return;
-    }
+    const mark = () => { if (autoCamUntil) { map.once('moveend', markAuto); setTimeout(markAuto, 2500); } };
     flew = true;
     onFlight?.(true);
-    map.flyToBounds(pts, {
-      padding: [40, 40],
-      maxZoom: smartMaxZoom(pts.length - (posPt ? 1 : 0)),
-      duration: 0.9,
-    });
-    // marca o fim do voo automático — o MapMoveSync ignora o moveend
-    // que esse fly gerar (done() roda no moveend + fallback de 2s)
-    if (autoCamUntil) {
-      map.once('moveend', markAuto);
-      setTimeout(markAuto, 2500);
+    if (pos) {
+      // REGRA: o mapa ABRE focado na localização atual — zoom de cidade
+      // (~11), não abraçado em todos os pontos (antes o flyToBounds
+      // mostrava Brasília inteira e eventos de longe pareciam "daqui")
+      map.flyTo(pos, 11, { duration: 0.9 });
+    } else if (pts.length === 1) {
+      map.flyTo(pts[0], 10, { duration: 0.9 });
+    } else {
+      // sem GPS: única vez que vale enquadrar os pontos do mundo
+      map.flyToBounds(pts, {
+        padding: [40, 40],
+        maxZoom: smartMaxZoom(pts.length),
+        duration: 0.9,
+      });
     }
+    mark();
   }, [parties, events, pos, booted, gpsDone, paused]);
   return null;
 }
