@@ -2692,7 +2692,7 @@ export default function Party() {
       {view === 'chat' && pos && distance !== null && (
         <div className="msg-geo msg-geo-pin">
           {tooFar ? (
-            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — o bate-papo fica aberto por 24h, mas 😘 paquera, 🔴 live e 🚗 carona só destravam de dentro do rolê</>
+            <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início</>
           ) : (
             <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
           )}
@@ -3049,7 +3049,7 @@ export default function Party() {
             <>
               <button type="button" className="btn-attach" onClick={() => fileRef.current?.click()} title="Foto da galeria"><Icon name="photo" /></button>
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
-              {youHere && active && (
+              {active && (
                 live?.is_me
                   ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
                   : (live && !(dj && dj.id === user?.id))
