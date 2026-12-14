@@ -208,6 +208,8 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   margin: 0 16px 8px; padding: 0 2px;
 }
 .map-bar-title { font-size: .85rem; font-weight: 800; color: var(--muted); }
+/* toggle "Mapa de eventos" dentro da barra — mesmo lugar do "Fechar mapa" */
+.map-bar .map-collapsed { width: 100%; margin: 0 0 12px; padding: 12px 16px; }
 .map-collapse-btn {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 6px 13px; border-radius: 999px;

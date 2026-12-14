@@ -1221,29 +1221,30 @@ export default function Home() {
           <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
         </div>
       )}
-      {!mapOpen ? (
-        // mapa recolhido: botão evidenciado — ícone + "Abrir mapa" +
-        // contagem do que tem dentro; tocar expande e lembra a escolha
-        <button className="map-collapsed" onClick={toggleMap}>
-          <span className="map-collapsed-icon">🗺️</span>
-          <span className="map-collapsed-text">
-            <b>Abrir mapa</b>
-            <small>
-              {[
-                mapEvents.length > 0 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''}` : null,
-                mapParties.length > 0 ? `${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}` : null,
-              ].filter(Boolean).join(' · ') || 'toque pra ver'}
-            </small>
-          </span>
-          <span className="map-collapsed-chev">▾</span>
-        </button>
-      ) : (<>
-      {/* barra fora do mapa — o botão de recolher não pode ficar por
-          cima dos popups dos eventos (o X de fechar ficava coberto) */}
+      {/* toggle do mapa — MESMO lugar nos dois estados: mapa aberto
+          mostra "✕ Fechar mapa", fechado mostra "🗺️ Mapa de eventos" com
+          a contagem do que tem dentro; tocar alterna e lembra a escolha */}
       <div className="map-bar">
-        <span className="map-bar-title">🗺️ Mapa</span>
-        <button className="map-collapse-btn" title="Fechar mapa" onClick={toggleMap}>✕ Fechar mapa</button>
+        {mapOpen ? (<>
+          <span className="map-bar-title">🗺️ Mapa de eventos</span>
+          <button className="map-collapse-btn" title="Fechar mapa" onClick={toggleMap}>✕ Fechar mapa</button>
+        </>) : (
+          <button className="map-collapsed" onClick={toggleMap}>
+            <span className="map-collapsed-icon">🗺️</span>
+            <span className="map-collapsed-text">
+              <b>Mapa de eventos</b>
+              <small>
+                {[
+                  mapEvents.length > 0 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''}` : null,
+                  mapParties.length > 0 ? `${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}` : null,
+                ].filter(Boolean).join(' · ') || 'toque pra ver'}
+              </small>
+            </span>
+            <span className="map-collapsed-chev">▾</span>
+          </button>
+        )}
       </div>
+      {mapOpen && (<>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
