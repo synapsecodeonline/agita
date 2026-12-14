@@ -713,9 +713,6 @@ export default function Home() {
     e.stopPropagation();
   }
 
-  // contador do Explorar: "rolê no ar" conta SÓ os de evento (o mapa é
-  // agenda do dia — rolê orgânico não entra nessa conta)
-  const liveCount = parties.filter(p => p.event_id && p.status === 'LIVE').length;
   // regra: 1 rolê ativo por vez — usado no check-in e no gate do segredo.
   // Declarado depois de myParties (precisa do partyFar) — ver abaixo.
 
@@ -955,9 +952,6 @@ export default function Home() {
           <h1>Encontre seu rolê.</h1>
           <p>Toque nos eventos exibidos no mapa para ver mais informações e também acessar o bate-papo.</p>
         </div>
-        {(liveCount > 0 || eventParties.length > 0) && <p>{liveCount > 0
-          ? `🔥 ${liveCount} rolê${liveCount > 1 ? 's' : ''} no ar agora`
-          : `🎉 ${eventParties.length} evento${eventParties.length > 1 ? 's' : ''} rolando por aí`}</p>}
       </div>
       )}
 
