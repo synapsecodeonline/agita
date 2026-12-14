@@ -3048,7 +3048,7 @@ export default function Party() {
                   ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
                   : (live && !(dj && dj.id === user?.id))
                     ? null
-                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}`} onClick={startLive} title={dj && dj.id === user?.id && live ? 'Live do DJ — toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)'}><Icon name="video" /></button>
+                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={startLive} title={!inRange ? 'Você tá longe do rolê — live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do DJ — toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>
               )}
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
               <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
@@ -3159,7 +3159,7 @@ export default function Party() {
             <p className="hint">No rolê</p>
             {active && (
               <div className="confirm-actions">
-                <button className="btn-secondary" disabled={!inRange}
+                <button className={`btn-secondary${!inRange ? ' far-off' : ''}`}
                   title={!inRange ? farFeatureMsg : undefined}
                   onClick={() => {
                     if (!inRange) return flash(farFeatureMsg);
@@ -3167,7 +3167,7 @@ export default function Party() {
                   }}>
                   😘 Paquerar
                 </button>
-                <button className="btn-primary" disabled={!inRange}
+                <button className={`btn-primary${!inRange ? ' far-off' : ''}`}
                   title={!inRange ? farFeatureMsg : undefined}
                   onClick={() => {
                     if (!inRange) return flash(farFeatureMsg);
@@ -3257,13 +3257,13 @@ export default function Party() {
               <p className="hint">🚗 Você já tem carona combinada — desfaz o combinado no card pra oferecer de novo.</p>
             ) : (<>
             <div className="ride-actions">
-              <button className="btn-primary" disabled={!inRange}
+              <button className={`btn-primary${!inRange ? ' far-off' : ''}`}
                 title={!inRange ? farFeatureMsg : undefined}
                 onClick={() => {
                   if (!inRange) return flash(farFeatureMsg);
                   setRideDraft('offer'); setRideNote('');
                 }}>🚗 Posso dar carona</button>
-              <button className="btn-secondary" disabled={!inRange}
+              <button className={`btn-secondary${!inRange ? ' far-off' : ''}`}
                 title={!inRange ? farFeatureMsg : undefined}
                 onClick={() => {
                   if (!inRange) return flash(farFeatureMsg);

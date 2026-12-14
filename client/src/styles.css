@@ -813,6 +813,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .style-chip.voted { background: var(--accent); border-color: var(--accent); color: #1a0e08; }
 .party-styles-line { font-size: .72rem; color: var(--muted); margin-top: 1px; }
 .dist-blue { color: #7dd3fc; font-weight: 700; }
+.far-off { opacity: .4; filter: grayscale(.35); }
 .card-styles { color: var(--accent); font-weight: 700; }
 
 /* ---------- chat tabs / fotos ---------- */
