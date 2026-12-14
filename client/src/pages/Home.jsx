@@ -286,7 +286,10 @@ export default function Home() {
   // multi-dia que começou ontem e segue hoje continua aparecendo)
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
-    const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' ');
+    // en-CA devolve "2026-12-14,  21:00" — vírgula + espaço duplo. Sem
+    // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
+    // quebrava e TODO evento do dia era descartado (só multi-dia passava)
+    const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/[,\s]+/g, ' ').trim();
     const nowSP = fmt(Date.now());
     const dayStart = nowSP.slice(0, 10) + ' 00:00';
     const dayEnd = nowSP.slice(0, 10) + ' 23:59';
