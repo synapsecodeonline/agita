@@ -298,51 +298,11 @@ export default function Home() {
   const [mapOpen, setMapOpen] = useState(() => {
     try { return localStorage.getItem('agita-map-open-v2') === '1'; } catch { return false; }
   });
-  const toggleMap = () => {
-    if (lpFired.current) { lpFired.current = false; return; } // long-press consumiu o clique
-    setMapOpen(o => {
-      const v = !o;
-      try { localStorage.setItem('agita-map-open-v2', v ? '1' : '0'); } catch {}
-      return v;
-    });
-  };
-  // CIDADES DE TESTE: segurar o botão do mapa ~1.2s cicla a posição
-  // fake (salva em agita_debug_pos — o efeito de geo lê e ignora o GPS).
-  // Funciona no APK também, sem app de mock e sem mexer na URL.
-  const DBG_CITIES = [
-    ['', 'GPS real'],
-    ['-15.8267,-47.9218', 'Brasília'],
-    ['-16.6869,-49.2644', 'Goiânia'],
-    ['-7.1195,-34.8450', 'João Pessoa'],
-    ['-23.5505,-46.6333', 'São Paulo'],
-    ['-22.9068,-43.1729', 'Rio de Janeiro'],
-  ];
-  const dbgLabel = (() => {
-    try {
-      const s = localStorage.getItem('agita_debug_pos');
-      const hit = DBG_CITIES.find(c => c[0] === s);
-      return hit && hit[0] ? hit[1] : null;
-    } catch { return null; }
-  })();
-  const lpTimer = useRef(null);
-  const lpFired = useRef(false);
-  const [, setDbgTick] = useState(0); // força re-render do badge de cidade fake
-  const cycleDebugPos = () => {
-    lpFired.current = true;
-    try {
-      const cur = localStorage.getItem('agita_debug_pos') || '';
-      const i = DBG_CITIES.findIndex(c => c[0] === cur);
-      const next = DBG_CITIES[(i + 1) % DBG_CITIES.length];
-      if (next[0]) localStorage.setItem('agita_debug_pos', next[0]);
-      else localStorage.removeItem('agita_debug_pos');
-      setDbgTick(t => t + 1); // re-render do badge
-      setToast(next[0] ? `🧪 Teste: ${next[1]}` : '🧪 Teste: GPS real');
-      setTimeout(() => setToast(null), 2500);
-    } catch {}
-    setGeoRetry(r => r + 1); // re-executa o efeito de geo → aplica a posição fake
-  };
-  const lpStart = () => { lpTimer.current = setTimeout(cycleDebugPos, 1200); };
-  const lpCancel = () => { if (lpTimer.current) { clearTimeout(lpTimer.current); lpTimer.current = null; } };
+  const toggleMap = () => setMapOpen(o => {
+    const v = !o;
+    try { localStorage.setItem('agita-map-open-v2', v ? '1' : '0'); } catch {}
+    return v;
+  });
   const [secretInfo, setSecretInfo] = useState(false);
   const [events, setEvents] = useState([]);
   const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
@@ -453,31 +413,9 @@ export default function Home() {
   const posAccRef = useRef(null);   // precisão (m) do fix atual — trava fix grosseiro
   const lastGeoRestart = useRef(0); // throttle do auto-restart (máx 1x/30s)
   useEffect(() => {
-    // OVERRIDE DE TESTE: ?mock=lat,lng na URL grava agita_debug_pos e
-    // fixa a posição sem usar o GPS (testar outra cidade sem app de
-    // mock). ?mock=off volta pro GPS real. O override vence o cache e
-    // nunca é apagado pelo watch — GPS real fica desligado enquanto ativo.
-    try {
-      const q = new URLSearchParams(window.location.search).get('mock');
-      if (q === 'off') localStorage.removeItem('agita_debug_pos');
-      else if (q) {
-        const [a, b] = q.split(',').map(Number);
-        if (isFinite(a) && isFinite(b)) {
-          localStorage.setItem('agita_debug_pos', `${a},${b}`);
-          window.history.replaceState(null, '', window.location.pathname);
-        }
-      }
-    } catch {}
-    let dbg = null;
-    try {
-      const s = localStorage.getItem('agita_debug_pos');
-      if (s) { const [a, b] = s.split(',').map(Number); if (isFinite(a) && isFinite(b)) dbg = [a, b]; }
-    } catch {}
-    if (dbg) {
-      setPos(dbg); setPosAcc(15); setPosLive(true);
-      saveGeo(dbg[0], dbg[1], 15);
-      return () => {};
-    }
+    // limpa override de teste antigo (?mock= / agita_debug_pos) — a
+    // posição é SEMPRE o GPS real do usuário
+    try { localStorage.removeItem('agita_debug_pos'); } catch {}
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
     let alive = true;
     let retryTimer = null;
@@ -1290,11 +1228,7 @@ export default function Home() {
       {/* toggle do mapa — MESMO lugar nos dois estados: mapa aberto
           mostra "✕ Fechar mapa", fechado mostra "🗺️ Mapa de eventos" com
           a contagem do que tem dentro; tocar alterna e lembra a escolha */}
-      <div className="map-bar"
-        onTouchStart={lpStart} onTouchEnd={lpCancel} onTouchMove={lpCancel}
-        onMouseDown={lpStart} onMouseUp={lpCancel} onMouseLeave={lpCancel}
-        onContextMenu={e => e.preventDefault()}>
-        {dbgLabel && <span className="dbg-pos-badge" title="Posição de teste — segure o botão do mapa pra trocar">🧪 {dbgLabel}</span>}
+      <div className="map-bar">
         {mapOpen ? (<>
           <span className="map-bar-title">🗺️ Mapa de eventos</span>
           <button className="map-collapse-btn" title="Fechar mapa" onClick={toggleMap}>✕ Fechar mapa</button>
