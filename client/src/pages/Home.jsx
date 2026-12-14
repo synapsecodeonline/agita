@@ -421,6 +421,14 @@ export default function Home() {
           haversineKm(pend[0], pend[1], lat, lng) < 20;
         if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); return; }
         jumpRef.pending = null;
+      } else if (!lowQuality) {
+        // fix de GPS perto da posição atual CANCELA o salto pendente —
+        // sem isso, fixes alternando (mock Goiânia ↔ rede Brasília)
+        // confirmavam o pending um do outro e o pos pingava entre as
+        // cidades pra sempre: job das duas, barra alternando, eventos
+        // sumindo. A cidade já confirmada vence; rede não limpa
+        // pending (ela não pode vetar o GPS).
+        jumpRef.pending = null;
       }
       if (!lowQuality) gpsFreshAt.t = Date.now();
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
