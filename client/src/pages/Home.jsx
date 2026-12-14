@@ -919,7 +919,9 @@ export default function Home() {
           onPointerDown={onPickerDown}
           onClickCapture={onPickerClickCapture}>
           {Object.entries(partyTypes).map(([key, t]) => {
-            const cnt = parties.filter(p => p.party_type === key).length;
+            // conta só rolês orgânicos — bate-papo auto-criado de evento
+            // (event_id) não é "rolê aberto", é a conversa do evento
+            const cnt = parties.filter(p => p.party_type === key && !p.event_id).length;
             return (
             <button key={key}
               className={`type-chip ${ptype === key ? 'sel' : ''}`}
