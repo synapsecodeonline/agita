@@ -2428,18 +2428,6 @@ export default function Party() {
         </div>
       )}
 
-      {/* distância sempre visível no chat — azul claro; muda o recado
-          conforme o usuário tá dentro ou longe do rolê */}
-      {pos && distance !== null && (
-        <div className="chat-notice geo">
-          {tooFar ? (
-            <>📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início · paquera, carona e live são presenciais</>
-          ) : (
-            <>📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
-          )}
-        </div>
-      )}
-
       <>
           <button className="people-toggle" onClick={() => setPeopleOpen(o => !o)}>
             <span className="people-toggle-face">
@@ -2717,6 +2705,15 @@ export default function Party() {
         </div>
       ) : (
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
+        {pos && distance !== null && (
+          <div className="msg-geo">
+            {tooFar ? (
+              <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — o bate-papo fica aberto por 24h, mas 😘 paquera, 🔴 live e 🚗 carona só destravam de dentro do rolê</>
+            ) : (
+              <>📍 Você tá a <b>{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
+            )}
+          </div>
+        )}
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
             <p>O chat tá em silêncio...</p>

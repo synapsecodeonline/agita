@@ -1127,6 +1127,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   font-size: .82rem; font-weight: 700; text-align: center;
 }
 .chat-notice.geo { border-color: rgba(56, 189, 248, .4); color: #7dd3fc; }
+.msg-geo {
+  align-self: flex-start; max-width: 88%;
+  background: rgba(56, 189, 248, .13); border: 1px solid rgba(56, 189, 248, .45);
+  color: #7dd3fc; border-radius: 14px; padding: 9px 13px;
+  font-size: .85rem; font-weight: 700; line-height: 1.4;
+}
+.msg-geo b { color: #bae6fd; }
 
 /* ---------- lista de conversas ---------- */
 .chat-list { padding: 0 16px 20px; }
