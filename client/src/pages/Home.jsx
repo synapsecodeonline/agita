@@ -190,13 +190,16 @@ function MapMoveSync({ onMove, autoCamUntil }) {
 // o usuário fica olhando exatamente onde clicou, não no meio do nada
 function PopupRecenter() {
   const map = useMap();
+  const zoomRef = useRef(null); // zoom do momento em que o popup abriu
   useEffect(() => {
-    const h = (e) => {
+    const onOpen = () => { zoomRef.current = map.getZoom(); };
+    const onClose = (e) => {
       const ll = e?.popup?.getLatLng?.() || map._popup?._latlng;
-      if (ll) map.flyTo([ll.lat, ll.lng], 14, { duration: 0.6 });
+      if (ll) map.flyTo([ll.lat, ll.lng], zoomRef.current ?? 14, { duration: 0.6 });
     };
-    map.on('popupclose', h);
-    return () => map.off('popupclose', h);
+    map.on('popupopen', onOpen);
+    map.on('popupclose', onClose);
+    return () => { map.off('popupopen', onOpen); map.off('popupclose', onClose); };
   }, [map]);
   return null;
 }
