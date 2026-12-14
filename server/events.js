@@ -467,9 +467,15 @@ async function catalogGeoNat(name, venue, lat, lng, cityLabel) {
   if (v) return { lat: v.lat, lng: v.lng, trusted: true, fallback: false };
   const cg = cityLabel ? await cityGeo(cityLabel) : null;
   const anchor = cg ? { lat: cg.lat, lng: cg.lng, km: 80 } : null;
+  // fonte que diz "local a definir" manda o pin do CENTRO da cidade —
+  // aceitar isso é errar a localização. Sem venue útil, pin a <3km do
+  // centróide é palpite, não coordenada.
+  const centroidish = !!(cg && typeof lat === 'number' && Number.isFinite(lat)
+    && haversineM(lat, lng, cg.lat, cg.lng) < 3000);
   const srcOk = typeof lat === 'number' && Number.isFinite(lat)
     && inBrazil(lat, lng)
-    && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000);
+    && (!cg || haversineM(lat, lng, cg.lat, cg.lng) <= 150000)
+    && !(centroidish && !venueUsable(venue));
   if (srcOk) return { lat, lng, trusted: true, fallback: false };
   const g = await geoByText(name, venue, cityLabel || '', anchor);
   if (g && !g.fallback) return { lat: g.lat, lng: g.lng, trusted: !!g.trusted, fallback: false };
