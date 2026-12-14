@@ -771,7 +771,7 @@ export default function Home() {
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-            {' '}· {p.people || 0} no rolê
+            {' '}· {p.people || 0} no rolê · rolê de usuário
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
@@ -991,6 +991,7 @@ export default function Home() {
                   <Popup>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
+                    <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
                     <EtaBit pos={pos} to={[p.lat, p.lng]} />
@@ -1012,13 +1013,14 @@ export default function Home() {
               <Circle center={[ev.lat, ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev.lat, ev.lng]}
-                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-dot${ev.party_status === 'LIVE' ? ' live' : ''}" style="background:${ec}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] })}>
+                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-ev-dot${ev.party_status === 'LIVE' ? ' live' : ''}" style="background:${ec}">${ci.icon}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] })}>
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
                 <Popup className="ev-popup">
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
+                  <><br /><small>🎟️ evento oficial — site de ingressos</small></>
                   {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
@@ -1147,7 +1149,7 @@ export default function Home() {
                       <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
                     </span>
                     <span className="chat-preview">
-                      {ci.label}{ev.venue ? ` · ${ev.venue}` : ''}
+                      {ci.label} · evento oficial{ev.venue ? ` · ${ev.venue}` : ''}
                     </span>
                     <span className="chat-meta">
                       {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}

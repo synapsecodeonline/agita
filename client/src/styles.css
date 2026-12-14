@@ -1533,7 +1533,16 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   border: 2.5px solid #fff;
   box-shadow: 0 1px 4px rgba(0,0,0,.55);
 }
-.map-dot.live { animation: mapDotPulse 1.6s ease-out infinite; }
+.map-dot.live, .map-ev-dot.live { animation: mapDotPulse 1.6s ease-out infinite; }
+/* evento de site oficial: quadrado arredondado com emoji da categoria —
+   visualmente distinto da bolinha redonda dos rolês de usuário */
+.map-ev-dot {
+  display: flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 8px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.55);
+  font-size: 13px; line-height: 1;
+}
 @keyframes mapDotPulse {
   0% { box-shadow: 0 0 0 0 rgba(255,255,255,.55), 0 1px 4px rgba(0,0,0,.55); }
   70% { box-shadow: 0 0 0 9px rgba(255,255,255,0), 0 1px 4px rgba(0,0,0,.55); }
