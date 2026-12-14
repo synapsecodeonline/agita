@@ -2428,16 +2428,19 @@ export default function Party() {
         </div>
       )}
 
-      {/* modo "longe": fixo no topo do chat — só pra participante de verdade;
-          quem só abriu a página sem check-in não vê esse aviso */}
-      {tooFar && youParticipant && (
+      {/* distância sempre visível no chat — azul claro; muda o recado
+          conforme o usuário tá dentro ou longe do rolê */}
+      {pos && distance !== null && (
         <div className="chat-notice geo">
-          📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início · paquera, carona e live são presenciais
+          {tooFar ? (
+            <>📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — bate-papo aberto por 24h a partir do início · paquera, carona e live são presenciais</>
+          ) : (
+            <>📍 Você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê — rolê rolando por aqui ✓</>
+          )}
         </div>
       )}
 
-      {peopleList.length > 0 && (
-        <>
+      <>
           <button className="people-toggle" onClick={() => setPeopleOpen(o => !o)}>
             <span className="people-toggle-face">
               {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).slice(0, 4).map(p => (
@@ -2453,6 +2456,7 @@ export default function Party() {
           </button>
           {peopleOpen && (
         <div className="people-panel">
+          {peopleList.length === 0 && <p className="hint">Ninguém por aqui ainda — chega primeiro 😎</p>}
           {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).map(p => {
             const fresh = p.last_seen && (Date.now() - new Date(p.last_seen + 'Z').getTime()) < 5 * 60000;
             const presColor = p.id !== user?.id
@@ -2497,7 +2501,6 @@ export default function Party() {
         </div>
           )}
         </>
-      )}
 
       {dayEvents.length > 0 && (
         <>
