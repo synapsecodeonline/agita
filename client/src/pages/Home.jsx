@@ -869,8 +869,8 @@ export default function Home() {
           <span className="map-collapsed-text">
             <b>Eventos hoje</b>
             <small>
-              {mapEvents.length + mapParties.length > 0
-                ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''} · ${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}`
+              {mapEvents.length > 0
+                ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''} no mapa`
                 : 'toque pra ver'}
               {' · tocar pra abrir'}
             </small>
