@@ -1186,10 +1186,39 @@ app.get('/api/events', auth, async (req, res) => {
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at
   `).all();
+  // REGRA DURAS: o mapa mostra SÓ eventos do dia (America/Sao_Paulo).
+  // scheduled_events é reconstruída a cada coleta, mas se uma coleta
+  // falhar ou uma linha ficar stale, filtra na leitura — evento de outro
+  // dia NUNCA pode vazar pro mapa. "Hoje" = o período do evento
+  // sobrepõe o dia corrente (festival multi-dia que começou ontem e
+  // segue hoje continua aparecendo).
+  const spParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(new Date());
+  const spGet = t => spParts.find(p => p.type === t)?.value;
+  const todayKey = `${spGet('year')}-${spGet('month')}-${spGet('day')}`;
+  const spFmt = iso => {
+    const d = new Date(iso);
+    if (isNaN(d)) return null;
+    const p = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(d);
+    const g = t => p.find(x => x.type === t)?.value;
+    return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
+  };
+  const dayStart = `${todayKey} 00:00`, dayEnd = `${todayKey} 23:59`;
+  const todayOnly = events.filter(e => {
+    const s = e.starts_at ? spFmt(e.starts_at) : null;
+    const en = e.ends_at ? spFmt(e.ends_at) : s;
+    if (!s) return true; // sem data: a coleta só grava eventos de hoje
+    return s <= dayEnd && (en || s) >= dayStart;
+  });
   // reclassifica na leitura: a categoria gravada pode estar errada/stale
   // (o classificador evoluiu, ou a fonte classificou com texto parcial).
   // Custo irrisório — são ~4-20 linhas por dia.
-  const reclassified = events.map(e => ({
+  const reclassified = todayOnly.map(e => ({
     ...e,
     category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`),
   }));
