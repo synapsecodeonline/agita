@@ -313,6 +313,44 @@ p.section-sub { text-align: center; color: var(--muted); max-width: 620px; margi
   font-size: 6.5px; font-weight: 700; color: #fff;
   background: rgba(0,0,0,.55); padding: 1px 5px; border-radius: 6px;
 }
+
+/* mock de live AO VIVO dentro do chat */
+.ps-liveview {
+  height: 108px; margin-bottom: 4px;
+  display: flex; flex-direction: column; align-items: stretch;
+  justify-content: flex-end; gap: 4px; padding: 6px 6px 5px;
+}
+.ps-lbadge {
+  position: absolute; top: 5px; left: 6px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 6px; font-weight: 800; letter-spacing: .5px;
+  color: #fff; background: #e11d48;
+  padding: 2px 6px; border-radius: 999px;
+}
+.ps-lbadge i {
+  width: 5px; height: 5px; border-radius: 50%; background: #fff;
+  animation: ps-blink 1.1s ease-in-out infinite;
+}
+@keyframes ps-blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+.ps-viewers {
+  position: absolute; top: 5px; right: 6px; z-index: 2;
+  font-size: 6px; font-weight: 800; color: #fff;
+  background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 999px;
+}
+.ps-float {
+  align-self: flex-start;
+  font-size: 6.5px; font-weight: 700; color: #fff;
+  background: rgba(0,0,0,.5); border-radius: 999px;
+  padding: 2px 7px; max-width: 110px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ps-float.f2 { align-self: flex-end; }
+.ps-float.f3 { align-self: flex-start; }
+.ps-livebar {
+  font-size: 7px; color: rgba(255,255,255,.85); font-weight: 600;
+  background: rgba(0,0,0,.45); border-radius: 999px;
+  padding: 3px 9px; text-align: center;
+}
 .recap-list { list-style: none; padding: 0; margin: 14px 0 0; }
 .recap-list li { color: var(--muted); font-size: .95rem; padding: 5px 0; font-weight: 600; }
 
