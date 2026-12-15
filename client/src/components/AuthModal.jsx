@@ -8,7 +8,7 @@ const AVATARS = ['🎉', '🔥', '⚡', '🎧', '🕺', '🥁', '🎸', '😎', 
 
 export default function AuthModal({ onClose }) {
   const { user, setUser } = useAuth();
-  // is_anon vem do SQLite como 0/1 — !! evita que {isAnon && ...} renderize um "0" na tela
+  // is_anon vem do SQLite como 0/1, !! evita que {isAnon && ...} renderize um "0" na tela
   const isAnon = !!user?.is_anon;
   const isNative = !!window.Capacitor?.isNativePlatform?.();
   const [mode, setMode] = useState('login'); // login | profile
@@ -49,7 +49,7 @@ export default function AuthModal({ onClose }) {
         catch { setError('Não consegui abrir o navegador: ' + (e?.message || e)); return; }
       }
     }
-    // desktop: popup — a telinha de conclusão fecha sozinha e o chat de trás
+    // desktop: popup, a telinha de conclusão fecha sozinha e o chat de trás
     // atualiza na hora via BroadcastChannel/localStorage. Mobile: redirect na
     // mesma aba (popup não existe de verdade no Safari/iOS).
     const isMobile = isTouchMobile();
@@ -60,7 +60,7 @@ export default function AuthModal({ onClose }) {
       if (w && w !== window) {
         loginPopup.current = w;
         try { sessionStorage.setItem('agita_login_popup', '1'); } catch {}
-        return; // popup abriu — a janela principal fecha quando o login terminar
+        return; // popup abriu, a janela principal fecha quando o login terminar
       }
       // popup bloqueado: cai pro redirect na mesma aba (a telinha de conclusão volta pro chat)
     }
@@ -102,7 +102,7 @@ export default function AuthModal({ onClose }) {
       if (r.ok) { setToken(r.data.token); setUser(r.data.user); onClose(); }
       else setError(r.data.error || 'Erro no login Apple');
     } catch (e) {
-      if (e?.error !== 'popup_closed_by_user') setError('Login Apple falhou — tenta de novo');
+      if (e?.error !== 'popup_closed_by_user') setError('Login Apple falhou, tenta de novo');
     }
   }
 
@@ -113,7 +113,7 @@ export default function AuthModal({ onClose }) {
     setDeleting(true); setError('');
     const res = await api('/me/delete', { method: 'POST' });
     if (res.ok) {
-      // sessão morre no server — limpa token e vira anônimo novo, igual logout
+      // sessão morre no server, limpa token e vira anônimo novo, igual logout
       setToken(null);
       rotateDeviceId();
       try { sessionStorage.setItem('agita_quiet_join', '1'); } catch {}
@@ -123,18 +123,18 @@ export default function AuthModal({ onClose }) {
       return;
     }
     setDeleting(false);
-    setError(res.data?.error || 'Não consegui excluir — tenta de novo');
+    setError(res.data?.error || 'Não consegui excluir, tenta de novo');
   }
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' });
     setToken(null);
     rotateDeviceId(); // garante um anônimo NOVO, não reutiliza o antigo
-    try { sessionStorage.setItem('agita_quiet_join', '1'); } catch {} // o anon novo não anuncia "chegou" — só vale o "saiu da conta"
+    try { sessionStorage.setItem('agita_quiet_join', '1'); } catch {} // o anon novo não anuncia "chegou", só vale o "saiu da conta"
     const anon = await ensureAuth();
     if (anon) setUser(anon);
     // status mudou (conta → anônimo): recarrega a página pra atualizar o
-    // contexto inteiro — nome, permissões, features visíveis
+    // contexto inteiro, nome, permissões, features visíveis
     window.location.reload();
   }
 
@@ -153,7 +153,7 @@ export default function AuthModal({ onClose }) {
       setUser(res.data.user);
       setSaved(true);
       // perfil mudou (nome/avatar/cor): recarrega pra propagar o novo visual
-      // em chat, lista, mapa — igual ao fluxo de login
+      // em chat, lista, mapa, igual ao fluxo de login
       setTimeout(() => window.location.reload(), 700);
     } else setError(res.data.error || 'Erro');
   }
@@ -197,7 +197,7 @@ export default function AuthModal({ onClose }) {
             <button className="btn-primary big" type="submit">Salvar perfil</button>
             {isAnon && (
               <p className="hint">
-                Você tá no modo anônimo 🎭 — dá pra conversar e reagir normal.
+                Você tá no modo anônimo 🎭, dá pra conversar e reagir normal.
                 {' '}<button type="button" className="link-btn" onClick={() => setMode('login')}>Entra com Google ou Apple</button> pra ter o mesmo nome em qualquer aparelho.
               </p>
             )}
@@ -206,7 +206,7 @@ export default function AuthModal({ onClose }) {
           <div className="social-login">
             {user && !isAnon ? (
               <>
-                <p className="hint">Você tá logado{user?.display_name ? ` como ${user.display_name}` : ''} ✅{user?.username ? ` — ${user.username}` : ''}</p>
+                <p className="hint">Você tá logado{user?.display_name ? ` como ${user.display_name}` : ''} ✅{user?.username ? `, ${user.username}` : ''}</p>
                 <button type="button" className="btn-secondary big" onClick={logout}>
                   🚪 Sair da conta
                 </button>
@@ -248,10 +248,10 @@ export default function AuthModal({ onClose }) {
               </button>
             )}
             {!googleId && !appleReady && (
-              <p className="hint">Login social indisponível no momento — usa o modo anônimo por enquanto 🎭</p>
+              <p className="hint">Login social indisponível no momento, usa o modo anônimo por enquanto 🎭</p>
             )}
             {error && <p className="error">{error}</p>}
-            <p className="hint">Sem senha, sem cadastro — toca e entra. Anônimo também curte o rolê inteiro.</p>
+            <p className="hint">Sem senha, sem cadastro, toca e entra. Anônimo também curte o rolê inteiro.</p>
             </>)}
           </div>
         )}

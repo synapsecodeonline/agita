@@ -12,11 +12,11 @@ import IntroGate from './components/IntroGate.jsx';
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
-// Premium abre como modal por cima do app — ✕ ou clique fora volta pra onde estava
+// Premium abre como modal por cima do app, ✕ ou clique fora volta pra onde estava
 function PremiumRoute() {
   const navigate = useNavigate();
   const close = () => {
-    // volta pra tela que abriu o Premium (chat, mapa...) — nunca pra página do Stripe.
+    // volta pra tela que abriu o Premium (chat, mapa...), nunca pra página do Stripe.
     // localStorage: sessionStorage morre quando o WebView é recriado no pagamento
     let from = null;
     try {
@@ -43,7 +43,7 @@ export default function App() {
   const [showAuth, setShowAuth] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  // lembra a última tela pra voltar depois do pagamento — sessionStorage
+  // lembra a última tela pra voltar depois do pagamento, sessionStorage
   // morre quando o Android recria o WebView durante o checkout no Chrome
   useEffect(() => {
     try {
@@ -75,7 +75,7 @@ export default function App() {
     });
     return () => { alive = false; };
   }, []);
-  // "Acessar o app": depois de baixar o APK o anon do navegador morreu —
+  // "Acessar o app": depois de baixar o APK o anon do navegador morreu -
   // flag permanente em api.js bloqueia recriar anon; aqui é só o estado do banner
   const [appOnly, setAppOnly] = useState(appOnlyMode);
   // sessão migrou pro app (evento disparado pelo ensureAuth quando o token
@@ -96,16 +96,16 @@ export default function App() {
       const raw = localStorage.getItem('agita_claim_sent');
       if (raw && user?.id) {
         const [uid, ts] = raw.split('|');
-        // claim tem a mesma janela de 10min — passou disso sem migrar, limpa a flag
+        // claim tem a mesma janela de 10min, passou disso sem migrar, limpa a flag
         if (ts && Date.now() - parseInt(ts) > 600000) localStorage.removeItem('agita_claim_sent');
         else if (uid !== user.id) { setShowClaimed(true); localStorage.removeItem('agita_claim_sent'); }
       }
     } catch {}
   }, [user?.id]);
-  // depois de um login social, ignora openAuth() por 10s — respostas 403 atrasadas
+  // depois de um login social, ignora openAuth() por 10s, respostas 403 atrasadas
   // (de requests feitos ainda como anônimo) não podem reabrir o modal sozinho
   const loginGrace = useRef(0);
-  // promessa do processamento de ?g_token= — segura o loading até o login terminar,
+  // promessa do processamento de ?g_token=, segura o loading até o login terminar,
   // senão a página da festa monta com token morto e chuta pra home
   const socialPending = useRef(null);
   const openAuth = () => {
@@ -128,7 +128,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // app nativo: só dispara o pedido de localização aqui — a sequência
+    // app nativo: só dispara o pedido de localização aqui, a sequência
     // completa (localização → notificação → GPS) é feita no Home.jsx,
     // que confirma a permissão antes de pedir a próxima
     if (window.Capacitor?.isNativePlatform?.()) {
@@ -137,7 +137,7 @@ export default function App() {
     const attempt = (first) => {
       ensureAuth().then(u => {
         if (u) setUser(u);
-        // appOnly: ensureAuth retorna null de propósito — reflete no estado
+        // appOnly: ensureAuth retorna null de propósito, reflete no estado
         // pra Home/banner reagirem sem precisar de reload
         else if (appOnlyMode()) setUser(null);
         if (first) {
@@ -162,14 +162,14 @@ export default function App() {
     if (errMsg || token === '__error__') { alert('Login Google: ' + (errMsg || 'erro')); return; }
     if (!token) return;
     setToken(token);
-    // /me pode falhar numa falha transitória — tenta de novo antes de desistir
+    // /me pode falhar numa falha transitória, tenta de novo antes de desistir
     let me = await api('/me');
     if (!me.ok) {
       await new Promise(r => setTimeout(r, 800));
       me = await api('/me');
     }
     if (!me.ok) {
-      // token fica salvo — o ensureAuth de 5s tenta de novo; se era transitório
+      // token fica salvo, o ensureAuth de 5s tenta de novo; se era transitório
       // entra sozinho. Loga o motivo pra diagnóstico (login "presa" no IntroGate)
       try {
         api('/client-diag', { method: 'POST', body: JSON.stringify({
@@ -182,7 +182,7 @@ export default function App() {
       setUser(me.data.user);
       setShowAuth(false);
       // volta pra tela onde o login começou (path + query) e RECARREGA a
-      // página — token já tá no localStorage, o reload abre logado e
+      // página, token já tá no localStorage, o reload abre logado e
       // re-renderiza tudo (chat, premium, permissões) do zero
       let dest = window.location.pathname + window.location.search;
       try {
@@ -197,7 +197,7 @@ export default function App() {
 
   // login Google no APK: o deep link agita:// nem sempre chega no WebView
   // (Chrome exige gesto do usuário pra scheme customizado). O OAuth deixa o
-  // token pendente no server por device_id — o app busca sozinho a cada 2.5s
+  // token pendente no server por device_id, o app busca sozinho a cada 2.5s
   // enquanto estiver deslogado. Uso único + expira em 3min no server.
   useEffect(() => {
     if (!isNative || user) return;
@@ -215,10 +215,10 @@ export default function App() {
     return () => clearInterval(t);
   }, [isNative, user?.id]);
 
-  // popup de login (navegador): a aba do Google grava o token no localStorage e se fecha —
+  // popup de login (navegador): a aba do Google grava o token no localStorage e se fecha -
   // TODAS as abas do app processam uma vez cada (evento 'storage' + checagem a cada 2.5s).
   // O token não é apagado ao ler: ele vale por 2min e cada aba marca o que já viu,
-  // assim a aba do chat E a aba que fez login atualizam juntas — sem corrida.
+  // assim a aba do chat E a aba que fez login atualizam juntas, sem corrida.
   useEffect(() => {
     const handlePayload = (d) => {
       try {
@@ -228,7 +228,7 @@ export default function App() {
         const seen = +sessionStorage.getItem('agita_social_seen') || 0;
         if (ts <= seen) return;
         sessionStorage.setItem('agita_social_seen', String(ts));
-        // SÓ fecha o popup num evento de login NOVO — antes das validações
+        // SÓ fecha o popup num evento de login NOVO, antes das validações
         // o poll de 2.5s reprocessava token velho e fechava o popup que
         // acabava de abrir ("abre e já fecha direto")
         closeLoginPopup();
@@ -267,7 +267,7 @@ export default function App() {
     // app nativo: agita://auth?token=...
     if (window.Capacitor?.isNativePlatform?.()) {
       let listener;
-      // APKs velhos tinham App Link do domínio INTEIRO — link do site
+      // APKs velhos tinham App Link do domínio INTEIRO, link do site
       // (/, /site, /Agita.apk…) abria o app com tela de login. Como o JS é
       // remoto, este guarda já vale pros APKs antigos: path que não é do
       // app vai pro navegador externo em vez de navegar pra dentro.
@@ -280,12 +280,12 @@ export default function App() {
           try {
             const u = new URL(url);
             // App Link https: abre a rota direto no app.
-            // /billing/return não é rota React — o Stripe cai nela e o
+            // /billing/return não é rota React, o Stripe cai nela e o
             // Android abre aqui; traduz pra /premium senão renderiza vazio.
             // agitaweb.tech é o domínio atual; onrender fica pra links velhos.
             if (u.protocol === 'https:' && (u.host === 'agitaweb.tech' || u.host === 'www.agitaweb.tech' || u.host.includes('onrender.com'))) {
               if (!APP_PATH.test(u.pathname)) { openExternal(u.href); return; }
-              // pathname vem com /app (URL real) — o router já tem basename,
+              // pathname vem com /app (URL real), o router já tem basename,
               // então tira o prefixo senão vira /app/app/...
               let p = u.pathname === '/billing/return' ? '/premium' : u.pathname;
               if (p === '/app') p = '/';
@@ -313,7 +313,7 @@ export default function App() {
               navigate('/premium' + u.search, { replace: true });
               return;
             }
-            // agita://auth?token= — login Google voltando do navegador.
+            // agita://auth?token=, login Google voltando do navegador.
             // beacon confirma no log do server que o deep link chegou no app
             if (u.protocol === 'agita:' && u.host === 'auth') {
               try {
@@ -378,7 +378,7 @@ export default function App() {
     }
   }, []);
 
-  // cold start do app sempre abre em '/' — se a última tela era um rolê,
+  // cold start do app sempre abre em '/', se a última tela era um rolê,
   // volta direto pro chat (login/pagamento com WebView morto não perdem a tela)
   const restoredRef = useRef(false);
   useEffect(() => {
@@ -393,7 +393,7 @@ export default function App() {
   if (loading) return <div className="loading"><div className="logo-bounce">🎉</div><p>Carregando o rolê...</p></div>;
 
   // login obrigatório: sem conta (ou sessão anônima antiga) só existe a
-  // tela de entrada — vídeo + Google. Nada de mapa, check-in ou chat.
+  // tela de entrada, vídeo + Google. Nada de mapa, check-in ou chat.
   if (!user) return <IntroGate />;
 
   return (
@@ -401,7 +401,7 @@ export default function App() {
       <div className="app">
         {!user && !claimPending() && !showClaimed && !appOnlyMode() && (
           <div className="conn-error" onClick={() => window.location.reload()}>
-            ⚠️ Sem conexão com o servidor — toca pra tentar de novo
+            ⚠️ Sem conexão com o servidor, toca pra tentar de novo
           </div>
         )}
         <header className="topbar">
@@ -422,7 +422,7 @@ export default function App() {
             <span className="app-banner-icon"><img className="app-banner-logo" src="/icon-180.png" alt="Agita" /></span>
             <span className="app-banner-text">
               <b>Agita na Tela de Início</b>
-              <small>No Safari: <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b> — vira app com ícone próprio</small>
+              <small>No Safari: <b>Compartilhar</b> → <b>"Adicionar à Tela de Início"</b>, vira app com ícone próprio</small>
             </span>
             <button className="app-banner-x" onClick={() => { sessionStorage.setItem('agita_noapk', '1'); setShowAppBanner(false); }}>✕</button>
           </div>
@@ -443,7 +443,7 @@ export default function App() {
             <span className="app-banner-icon">📲</span>
             <span className="app-banner-text">
               <b>Acessar o app</b>
-              <small>Seu participante continua no Agita — abra o app por lá</small>
+              <small>Seu participante continua no Agita, abra o app por lá</small>
             </span>
             <button className="app-banner-x" title="Voltar a usar no navegador"
               onClick={() => { setAppOnlyMode(false); setAppOnly(false); window.location.reload(); }}>✕</button>
@@ -458,7 +458,7 @@ export default function App() {
             </span>
             <button className="app-banner-btn" onClick={() => {
               try {
-                // participante do navegador morre na hora — o app cria o dele.
+                // participante do navegador morre na hora, o app cria o dele.
                 // flag só se o servidor confirmar: se falhar, anon atual segue vivo
                 api('/migrate-intent', { method: 'POST', body: '{}' })
                   .then(r => { if (r.ok) { setAppOnlyMode(true); setAppOnly(true); } })
@@ -490,7 +490,7 @@ export default function App() {
             <span className="app-banner-icon">🎉</span>
             <span className="app-banner-text">
               <b>Sessão continua no app</b>
-              <small>Sua participação migrou pro Agita — pode fechar esta aba</small>
+              <small>Sua participação migrou pro Agita, pode fechar esta aba</small>
             </span>
             <button className="app-banner-x" onClick={() => setShowClaimed(false)}>✕</button>
           </div>
@@ -503,7 +503,7 @@ export default function App() {
             <Route path="/arquivo" element={<Archive />} />
           </Routes>
         </main>
-        {/* Premium como overlay global (fora do <main>) — cobre topbar/nav e
+        {/* Premium como overlay global (fora do <main>), cobre topbar/nav e
             não é clipado pelo overflow do main; o scroll fica só no conteúdo */}
         {location.pathname === '/premium' && <PremiumRoute />}
         {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}

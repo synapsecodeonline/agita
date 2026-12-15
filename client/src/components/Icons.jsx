@@ -1,6 +1,6 @@
 import React from 'react';
 
-// ícones SVG — traço fino, herda a cor do botão
+// ícones SVG, traço fino, herda a cor do botão
 const PATHS = {
   photo: (
     <>

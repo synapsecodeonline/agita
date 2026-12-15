@@ -1,4 +1,4 @@
-// iPhone/iPad no navegador: APK do Android não serve — troca os CTAs de
+// iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
 // download por links que abrem o app direto no Safari/PWA
 (function () {
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) ||

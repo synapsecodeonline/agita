@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import './styles.css';
 
-// deploy novo troca os hashes dos chunks — se a página ficou com JS velho em cache,
+// deploy novo troca os hashes dos chunks, se a página ficou com JS velho em cache,
 // o import dinâmico falha: recarrega uma vez pra pegar a versão nova
 window.addEventListener('vite:preloadError', () => {
   if (!sessionStorage.getItem('agita_chunk_reload')) {
@@ -32,7 +32,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>
 );
 
-// o ?_rv= do cache-bust já fez o trabalho — tira da barra de endereço
+// o ?_rv= do cache-bust já fez o trabalho, tira da barra de endereço
 try {
   const u = new URL(location.href);
   if (u.searchParams.has('_rv')) { u.searchParams.delete('_rv'); history.replaceState({}, '', u); }
@@ -44,14 +44,14 @@ try {
 // e o app abria sempre a versão antiga. Push no APK vai por FCM, não por SW.
 const isNativeApp = !!window.Capacitor?.isNativePlatform?.();
 // versão: compara o hash do bundle carregado com o do servidor; divergiu →
-// recarrega 1x. Roda no nativo E no navegador — o SW do navegador pode
+// recarrega 1x. Roda no nativo E no navegador, o SW do navegador pode
 // servir index.html/bundle velhos do precache e sem isso o deploy não aparece
 const checkVersion = () => {
   fetch('/api/client-version', { cache: 'no-store' }).then(r => r.json()).then(d => {
     const s = [...document.scripts].map(x => x.src).find(x => x.includes('/assets/index-'));
     const m = s && s.match(/index-([A-Za-z0-9_-]+)\.js/);
     if (d.v && m && m[1] !== d.v) {
-      // versão nova no ar: reload COM cache-bust (?_rv=) — sem isso o HTTP
+      // versão nova no ar: reload COM cache-bust (?_rv=), sem isso o HTTP
       // cache/WebView podia seguir servindo o index.html velho indefinidamente.
       // Uma tentativa por versão: se continuar divergindo, não entra em loop.
       if (sessionStorage.getItem('agita_ver_reload') !== d.v) {
@@ -67,7 +67,7 @@ if (isNativeApp && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations()
     .then((rs) => rs.forEach((r) => r.unregister()))
     .catch(() => {});
-  // limpa o CacheStorage também — o precache do SW fica em caches.*, não no HTTP cache
+  // limpa o CacheStorage também, o precache do SW fica em caches.*, não no HTTP cache
   if ('caches' in window) {
     caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
   }
@@ -83,9 +83,9 @@ if (isNativeApp && 'serviceWorker' in navigator) {
     location.reload();
   });
   // rede de segurança: se o SW ainda servir bundle velho, o check de versão
-  // recarrega — na próxima carga o SW já deve ter atualizado
+  // recarrega, na próxima carga o SW já deve ter atualizado
   setTimeout(checkVersion, 3000);
 }
 
-// app carregou de boa — libera a trava pra próximos deploys poderem recarregar de novo
+// app carregou de boa, libera a trava pra próximos deploys poderem recarregar de novo
 setTimeout(() => { sessionStorage.removeItem('agita_chunk_reload'); sessionStorage.removeItem('agita_ver_reload'); }, 15000);

@@ -16,7 +16,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-// tempo de chegada no popup do mapa — SEMPRE mostra algo quando tem GPS:
+// tempo de chegada no popup do mapa - SEMPRE mostra algo quando tem GPS:
 // evento já traz eta_min do /api/events; os que faltam (TomTom fora/cota)
 // e os rolês orgânicos buscam /api/route ao abrir o popup; se a rota
 // falhar, estimativa por distância (a pé ~5km/h, carro ~30km/h).
@@ -39,7 +39,7 @@ function EtaBit({ pos, to, preset }) {
             ? { min: Math.max(1, Math.round(d * 12)), km: Math.round(d * 10) / 10, walk: true }
             : { min: Math.max(1, Math.round(d * 2)), km: Math.round(d * 10) / 10 });
         }
-      } catch { /* sem ETA — estimativa já cobre; não mostra erro no popup */ }
+      } catch { /* sem ETA, estimativa já cobre; não mostra erro no popup */ }
     })();
     return () => { dead = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,7 +53,7 @@ const STATUS_STYLE = {
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
   CANDIDATE: { color: '#a78bfa', label: 'AQUECENDO', emoji: '✨' },
 };
-// cor por TIPO de rolê — marcador do mapa e borda do chip seletor
+// cor por TIPO de rolê, marcador do mapa e borda do chip seletor
 const TYPE_COLORS = {
   festinha: '#22c55e',
   after: '#a78bfa',
@@ -63,7 +63,7 @@ const TYPE_COLORS = {
   estudio: '#3b82f6',
 };
 const typeColor = (t) => TYPE_COLORS[t] || '#94a3b8';
-// eventos externos = ponto LARANJA sempre — categoria aparece só por
+// eventos externos = ponto LARANJA sempre, categoria aparece só por
 // ícone/label (chips, popup, legenda). Cores por categoria se misturavam
 // com as cores dos tipos de rolê no mapa (eletrônica rosa = rave rosa…).
 const EVENT_COLOR = '#f59e0b';
@@ -107,7 +107,7 @@ function msgTime(s) {
 
 // enquadra rolês E eventos no mapa; sem nada, centraliza na posição do usuário
 // zoom inteligente: quanto mais pontos no mapa, mais longe a câmera
-// fica — sempre enquadrando rolês + eventos + o próprio usuário.
+// fica, sempre enquadrando rolês + eventos + o próprio usuário.
 function smartMaxZoom(n) {
   if (n <= 1) return 16;
   if (n <= 4) return 15;
@@ -117,7 +117,7 @@ function smartMaxZoom(n) {
   return 9;
 }
 
-// "começa em 2h" / "acontecendo agora" — urgência no popup do evento
+// "começa em 2h" / "acontecendo agora", urgência no popup do evento
 function startsIn(ts) {
   if (!ts) return null;
   const d = new Date(ts).getTime() - Date.now();
@@ -128,7 +128,7 @@ function startsIn(ts) {
 }
 
 // descrição de evento: colapsa whitespace (fontes mandam texto com
-// quebras/markdown) e corta no limite de PALAVRA — slice(0,160) cortava
+// quebras/markdown) e corta no limite de PALAVRA, slice(0,160) cortava
 // "INFORMAÇÕES:" no meio e poluía o popup
 function clipDesc(d, max = 180) {
   const t = (d || '').replace(/\s+/g, ' ').trim();
@@ -137,7 +137,7 @@ function clipDesc(d, max = 180) {
 }
 
 // esconde os overlays do mapa (chips/legenda) enquanto um popup está
-// aberto — o popup do Leaflet não consegue ficar acima deles por causa
+// aberto, o popup do Leaflet não consegue ficar acima deles por causa
 // do stacking context do map-pane
 function PopupSync({ onPopup }) {
   const map = useMap();
@@ -151,12 +151,12 @@ function PopupSync({ onPopup }) {
   return null;
 }
 
-// a cada movimento do mapa (debounce) avisa o centro da vista — o Home
+// a cada movimento do mapa (debounce) avisa o centro da vista, o Home
 // re-busca /api/events com clat/clon e o raio de 80km acompanha o mapa
 function MapMoveSync({ onMove, autoCamUntil }) {
   const map = useMap();
   const timer = useRef(null);
-  const last = useRef(null); // {pt, zoom} — pinch/zoom muda zoom sem mover o centro
+  const last = useRef(null); // {pt, zoom}, pinch/zoom muda zoom sem mover o centro
   useEffect(() => {
     const h = () => {
       clearTimeout(timer.current);
@@ -165,7 +165,7 @@ function MapMoveSync({ onMove, autoCamUntil }) {
         const pt = [c.lat, c.lng];
         const z = map.getZoom();
         // qualquer moveend do usuário (arraste, pinça, zoom) marca que a
-        // câmera é dele — o auto-enquadrar para até ele apertar 📍.
+        // câmera é dele, o auto-enquadrar para até ele apertar 📍.
         // Voo automático (FitAll/📍) é ignorado pela janela autoCamUntil
         if (autoCamUntil && Date.now() < autoCamUntil.current) {
           last.current = { pt, zoom: z };
@@ -186,7 +186,7 @@ function MapMoveSync({ onMove, autoCamUntil }) {
   return null;
 }
 
-// ao fechar o popup (X), o mapa voa até o ponto do evento/rolê —
+// ao fechar o popup (X), o mapa voa até o ponto do evento/rolê -
 // o usuário fica olhando exatamente onde clicou, não no meio do nada
 function PopupRecenter() {
   const map = useMap();
@@ -206,34 +206,34 @@ function PopupRecenter() {
 
 function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoCamUntil, paused, onReady, onFlight }) {
   const map = useMap();
-  const lastKey = useRef(null); // null ≠ '' — primeiro enquadramento sempre voa
+  const lastKey = useRef(null); // null ≠ '', primeiro enquadramento sempre voa
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
   useEffect(() => {
     if (!booted || !gpsDone) return; // espera dados + GPS resolver (com folga)
-    // câmera CONGELADA durante a atualização de eventos — sem isso o
+    // câmera CONGELADA durante a atualização de eventos, sem isso o
     // mapa ficava voando entre cidades a cada lote de pontos novo
     if (paused) { readyRef.current?.(); return; }
     const worldPts = [
       ...parties.map(p => [p.lat, p.lng]),
       ...(events || []).map(e => [e.lat, e.lng]),
     ];
-    // pos arredondado (~11km) — GPS refina a posição várias vezes na
+    // pos arredondado (~11km) - GPS refina a posição várias vezes na
     // abertura e não pode disparar flyToBounds toda hora
     const posPt = pos ? pos.map(c => Math.round(c * 10) / 10) : null;
     const pts = posPt ? [...worldPts, posPt] : worldPts;
     if (!pts.length) { readyRef.current?.(); return; }
     // moveend + timeout de segurança: se a câmera já estiver no lugar
     // o evento pode não disparar e o preload ficaria preso.
-    // reporta o zoom final — o botão "voltar pra mim" usa esse zoom
+    // reporta o zoom final, o botão "voltar pra mim" usa esse zoom
     // pra voltar à visão geral de todos os pontos. Só reporta quando
-    // um fly real aconteceu nesta execução — re-runs por GPS não
+    // um fly real aconteceu nesta execução, re-runs por GPS não
     // podem sobrescrever o zoom da abertura com o zoom do pinch
     let finished = false;
     let flew = false;
     const done = () => {
       if (finished) return; finished = true;
-      // só limpa o "em voo" se ESTE run voou — re-runs por GPS/dados
+      // só limpa o "em voo" se ESTE run voou, re-runs por GPS/dados
       // com os mesmos pontos caiam aqui no meio da animação e faziam
       // os dots pipocarem antes do zoom terminar
       if (flew) onFlight?.(false);
@@ -242,13 +242,13 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     map.once('moveend', done);
     setTimeout(done, 2000);
     // re-voa SÓ quando os pontos do MUNDO mudam (rolê/evento novo).
-    // GPS andando ou usuário dando pinça/arrasto NUNCA reenquadram —
+    // GPS andando ou usuário dando pinça/arrasto NUNCA reenquadram -
     // antes o pos saindo dos bounds (ou o caso de 1 ponto só) disparava
     // flyTo/flyToBounds e o mapa "voltava pro zoom anterior" após o gesto
     const wKey = worldPts.map(p => p.join(',')).sort().join('|');
     if (wKey === lastKey.current) { done(); return; }
     lastKey.current = wKey;
-    // RE-ENQUADRA SEMPRE que o conjunto de pontos muda — a regra do
+    // RE-ENQUADRA SEMPRE que o conjunto de pontos muda, a regra do
     // usuário é "nenhum evento escondido": chegou evento/role novo ou
     // saiu (filtro de categoria), o flyToBounds recalcula o zoom pra
     // todos caberem. As travas abaixo garantem que isso NUNCA briga
@@ -257,11 +257,11 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     //  - camHold: usuário comandou a câmera → automático morto até 📍
     //  - navLock 8s: gesto muito recente não é sequestrado
     //  - wKey igual: nada mudou de verdade → nem tenta
-    // usuário comandou a câmera (arrastou, pinçou ou apertou 📍) — a
+    // usuário comandou a câmera (arrastou, pinçou ou apertou 📍), a
     // atualização de eventos NUNCA pode sequestrar a vista de volta;
     // camHold só sai quando ele aperta 📍 de novo
     if (camHold && camHold.current) { done(); return; }
-    // usuário acabou de comandar a câmera (botão 📍) — um refly automático
+    // usuário acabou de comandar a câmera (botão 📍), um refly automático
     // por ponto novo não pode sequestrar o retorno pra posição dele
     if (navLock && Date.now() - navLock.current < 8000) { done(); return; }
     const markAuto = () => { if (autoCamUntil) autoCamUntil.current = Date.now() + 2500; };
@@ -273,7 +273,7 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
       map.flyTo(pts[0], 12, { duration: 0.9 });
     } else {
       // enquadra TUDO que está no mapa: sua posição + todos os eventos
-      // e roles do raio — o flyToBounds calcula o zoom que faz todos
+      // e roles do raio, o flyToBounds calcula o zoom que faz todos
       // os marcadores caberem; maxZoom limita a aproximação quando os
       // pontos estão colados (não pode virar pin de quarteirão)
       map.flyToBounds(pts, {
@@ -289,9 +289,9 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
 
 export default function Home() {
   const [pos, setPos] = useState(null);
-  const [posLive, setPosLive] = useState(false); // pos veio de fix de GPS real — cache sozinho NÃO registra cidade
-  const homeZoomRef = useRef(null); // zoom da abertura (todos os pontos) — usado no botão 📍
-  const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m) — vai pro servidor na tolerância
+  const [posLive, setPosLive] = useState(false); // pos veio de fix de GPS real, cache sozinho NÃO registra cidade
+  const homeZoomRef = useRef(null); // zoom da abertura (todos os pontos), usado no botão 📍
+  const [posAcc, setPosAcc] = useState(null); // precisão do último fix (m), vai pro servidor na tolerância
   const [geoErr, setGeoErr] = useState('');
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
@@ -313,10 +313,10 @@ export default function Home() {
   const [partyTypes, setPartyTypes] = useState({});
   const [ptype, setPtype] = useState('festinha');
   const [eventCats, setEventCats] = useState({});
-  // filtro de categoria dos eventos do mapa — NÃO persiste: reabrir o
+  // filtro de categoria dos eventos do mapa - NÃO persiste: reabrir o
   // app sempre mostra TODOS os eventos (um 'festa' salvo escondia os outros)
   const [evCat, setEvCat] = useState('all');
-  // camada de trânsito TomTom — DESLIGADA por padrão a cada abertura do
+  // camada de trânsito TomTom - DESLIGADA por padrão a cada abertura do
   // mapa (visual polui); usuário liga no botão 🚦 e a escolha persiste
   const [traffic, setTraffic] = useState(() => {
     try { return sessionStorage.getItem('agita:traffic') === '1'; } catch { return false; }
@@ -329,8 +329,8 @@ export default function Home() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const mapRef = useRef(null);
-  const navLockRef = useRef(0); // ts do último comando manual de câmera — FitAll não re-voa em cima
-  const camHoldRef = useRef(false); // usuário arrastou o mapa — FitAll nunca mais re-enquadra até apertar 📍
+  const navLockRef = useRef(0); // ts do último comando manual de câmera - FitAll não re-voa em cima
+  const camHoldRef = useRef(false); // usuário arrastou o mapa - FitAll nunca mais re-enquadra até apertar 📍
   const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
   const socketRef = useRef(null);
 
@@ -353,7 +353,7 @@ export default function Home() {
 
   // ---------- filtro de eventos por categoria ----------
   // cor SEMPRE laranja (evento ≠ rolê no mapa); o config só empresta
-  // ícone/label/descrição — a cor por categoria dele é ignorada de propósito
+  // ícone/label/descrição, a cor por categoria dele é ignorada de propósito
   const evCatInfo = (c) => {
     const cfg = eventCats[c];
     const fb = EVENT_CAT_META[c] || { icon: '🎪', label: c || 'Evento' };
@@ -362,16 +362,16 @@ export default function Home() {
   };
   const pickEvCat = (c) => setEvCat(c);
   // eventos que sobrepõem HOJE (America/Sao_Paulo) E estão no raio de
-  // 80km da LOCALIZAÇÃO ATUAL — base do mapa E dos chips: chip só
+  // 80km da LOCALIZAÇÃO ATUAL, base do mapa E dos chips: chip só
   // aparece se tiver evento visível no mapa (defesa em profundidade: o
-  // server já manda só hoje+raio, mas filtra de novo — "evento de hoje"
+  // server já manda só hoje+raio, mas filtra de novo, "evento de hoje"
   // = o período SOBREPÕE o dia, então festival multi-dia que começou
   // ontem e segue hoje continua aparecendo). Raio de 80km da posição
-  // do GPS — o mapa pode ser arrastado à vontade, os dados não mudam.
+  // do GPS, o mapa pode ser arrastado à vontade, os dados não mudam.
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
     const anchor = pos;
-    // en-CA devolve "2026-12-14,  21:00" — vírgula + espaço duplo. Sem
+    // en-CA devolve "2026-12-14,  21:00", vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
     const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/[,\s]+/g, ' ').trim();
@@ -394,22 +394,22 @@ export default function Home() {
       return true;
     });
   }, [tab, events, pos]);
-  // contagem por categoria só das que TEM evento hoje no mapa — chip
+  // contagem por categoria só das que TEM evento hoje no mapa, chip
   // some quando não tem evento daquele tipo (sem filtro morto)
-  // 'eletronica' é sinônimo de 'festa' — categoria velha/stale nunca
+  // 'eletronica' é sinônimo de 'festa', categoria velha/stale nunca
   // ganha chip próprio, conta junto com Festas
   const normEvCat = (c) => (c === 'eletronica' ? 'festa' : (c || 'outros'));
   const evCatCounts = {};
   todayEvents.forEach(e => { const c = normEvCat(e.category); evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
-  // união das chaves do config + categorias presentes — se o /config
+  // união das chaves do config + categorias presentes, se o /config
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
     .filter(k => evCatCounts[k]);
   // categoria salva no localStorage pode ter morrido (ex.: 'eletronica'
-  // virou 'festa') — sem eventos dela hoje, volta pro "Todas"
+  // virou 'festa'), sem eventos dela hoje, volta pro "Todas"
   const evCatActive = (evCat === 'all' || evCatCounts[evCat]) ? evCat : 'all';
 
-  // posição instantânea do cache (Home/chat salvam a cada fix) — a tela
+  // posição instantânea do cache (Home/chat salvam a cada fix), a tela
   // "localiza" na hora e o GPS real refina em seguida
   useEffect(() => {
     // cache de qualquer idade: pinta o mapa na hora; o watch corrige em segundos
@@ -417,15 +417,15 @@ export default function Home() {
     if (c) { setPos([c.lat, c.lng]); setPosAcc(typeof c.acc === 'number' ? c.acc : null); saveGeo(c.lat, c.lng, c.acc); }
   }, []);
 
-  // geolocalização — watch contínuo mantém o ponto atualizado
+  // geolocalização, watch contínuo mantém o ponto atualizado
   const [geoRetry, setGeoRetry] = useState(0);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [geoStale, setGeoStale] = useState(false); // GPS sem fix novo há >45s
-  const posAtRef = useRef(0);       // ts do último fix — sobrevive a restarts
-  const posAccRef = useRef(null);   // precisão (m) do fix atual — trava fix grosseiro
+  const posAtRef = useRef(0);       // ts do último fix, sobrevive a restarts
+  const posAccRef = useRef(null);   // precisão (m) do fix atual, trava fix grosseiro
   const lastGeoRestart = useRef(0); // throttle do auto-restart (máx 1x/30s)
   useEffect(() => {
-    // limpa override de teste antigo (?mock= / agita_debug_pos) — a
+    // limpa override de teste antigo (?mock= / agita_debug_pos), a
     // posição é SEMPRE o GPS real do usuário
     try { localStorage.removeItem('agita_debug_pos'); } catch {}
     if (!navigator.geolocation) { setGeoErr('Seu navegador não suporta localização'); return; }
@@ -433,24 +433,24 @@ export default function Home() {
     let retryTimer = null;
     const watchIds = [];
     const effectStart = Date.now();
-    // accRef espelha a precisão do fix atual — fix de baixa precisão
+    // accRef espelha a precisão do fix atual, fix de baixa precisão
     // (rede/Wi-Fi, erro de centenas de metros) NÃO pode sobrescrever
     // um fix de GPS melhor; só entra se não há fix ou se for mais preciso
     const accRef = posAccRef;
-    // SALTO DE CIDADE: dois sensores podem divergir — app de fake
+    // SALTO DE CIDADE: dois sensores podem divergir, app de fake
     // GPS injeta a cidade no sensor de GPS, mas a REDE/Wi-Fi continua
     // reportando o lugar real. Os dois watchers brigavam e o app
     // oscilava de cidade sem parar (job de uma, depois da outra,
     // pontos sumindo). Regras:
-    //  - fix de REDE nunca contradiz GPS fresco (<10min) — rede não
+    //  - fix de REDE nunca contradiz GPS fresco (<10min), rede não
     //    pode dar salto de cidade nem marcar posLive enquanto o GPS vive
     //  - salto >80km via GPS exige MAIORIA dos fixes recentes na
-    //    mesma área + cooldown pós-salto — oscilação nunca troca
+    //    mesma área + cooldown pós-salto, oscilação nunca troca
     //    a cidade, mudança real confirma em ~6 fixes
     const jumpRef = { pending: null, at: 0, cooldownUntil: 0 };
     const gpsFreshAt = { t: 0 };
-    const recentGps = []; // últimos fixes GPS [lat,lng,ts] — salto exige maioria
-    // telemetria: cada fix/rejeição vai pro /api/geo-log do servidor —
+    const recentGps = []; // últimos fixes GPS [lat,lng,ts], salto exige maioria
+    // telemetria: cada fix/rejeição vai pro /api/geo-log do servidor -
     // sem isso o app era uma caixa-preta (cidade errada sem rastro)
     const geoLog = (event, extra = {}) => {
       api('/geo-log', { method: 'POST', body: JSON.stringify({ event, ...extra }) }).catch(() => {});
@@ -460,7 +460,7 @@ export default function Home() {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const cur = posRef.current;
-      // histórico dos fixes GPS (não-rede) — base da regra de maioria
+      // histórico dos fixes GPS (não-rede), base da regra de maioria
       // pro salto de cidade; fixes de rede não entram (já são vetados)
       if (!lowQuality) {
         const now = Date.now();
@@ -476,15 +476,15 @@ export default function Home() {
           acc: acc == null ? null : Math.round(acc), lowq: !!lowQuality, ...extra });
       };
       if (cur && haversineKm(cur[0], cur[1], lat, lng) > 80) {
-        // SALTO DE CIDADE — regra única e simples:
+        // SALTO DE CIDADE, regra única e simples:
         //  - fix de REDE nunca salta enquanto o GPS está fresco (<30s)
         //  - qualquer salto >80km precisa de um 2º fix confirmando na
-        //    mesma área (~1-2s de watch) — bloqueia fix de GPS ruim
+        //    mesma área (~1-2s de watch), bloqueia fix de GPS ruim
         //    ( indoor/cell tower erra centenas de km às vezes) sem
         //    travar mudança real de cidade
         //  - um fix de GPS na cidade atual cancela o salto pendente
         //    (os fixes não se revezam confirmando um ao outro)
-        // rede nunca dá salto de cidade enquanto o GPS está vivo —
+        // rede nunca dá salto de cidade enquanto o GPS está vivo -
         // janela de 10min (fake GPS manda fix esparso; com 30s a rede
         // reportando a cidade REAL roubava a cidade de volta depois de
         // meio minuto = oscilação de job Brasília↔cidade do mock)
@@ -499,7 +499,7 @@ export default function Home() {
           logFix('jump-ok');
         } else {
           // GPS: salto exige MAIORIA dos fixes dos últimos 45s na mesma
-          // área — mock de uma cidade + GPS real de outra chegam JUNTOS
+          // área, mock de uma cidade + GPS real de outra chegam JUNTOS
           // em rajadas de ~2 fixes e a regra antiga (2 fixes) deixava
           // cada rajada virar a cidade = oscilação de job entre cidades.
           // Com maioria, streams empatados (50/50) nunca saltam; mudança
@@ -526,7 +526,7 @@ export default function Home() {
       accRef.current = acc;
       posAtRef.current = Date.now();
       // setPos a CADA fix (~1Hz) re-renderizava a Home inteira e o
-      // partyFar/nearMine reavaliava o raio a cada jitter de GPS —
+      // partyFar/nearMine reavaliava o raio a cada jitter de GPS -
       // rolê na borda do raio ficava entrando e saindo das listas.
       // Só atualiza o estado se moveu >20m; acc/live continuam na hora.
       const prev = posRef.current;
@@ -535,7 +535,7 @@ export default function Home() {
         saveGeo(lat, lng, acc);
       }
       // posLive = posição CONFIRMADA por GPS real. Fix de rede sozinho
-      // NÃO marca live enquanto o GPS está vivo (janela de 10min) —
+      // NÃO marca live enquanto o GPS está vivo (janela de 10min) -
       // senão o Wi-Fi/cell da cidade real registrava a cidade errada
       // quando o usuário estava com a posição mudada (mock/GPS novo)
       if (!lowQuality || Date.now() - gpsFreshAt.t > 600000) setPosLive(true);
@@ -548,15 +548,15 @@ export default function Home() {
     const startWatch = () => {
       geoLog('home-watch-start');
       // DOIS watches: alta precisão (GPS) + baixa (rede/Wi-Fi). Indoor o GPS
-      // demora ou não fixa nunca — a rede responde em ~1s. Antes era só alta.
+      // demora ou não fixa nunca, a rede responde em ~1s. Antes era só alta.
       const mk = opts => {
         try { watchIds.push(navigator.geolocation.watchPosition(ok, onWatchErr, opts)); } catch {}
       };
       mk({ enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
-      // baixa precisão: maximumAge baixo — posição de rede com até 60s
+      // baixa precisão: maximumAge baixo, posição de rede com até 60s
       // de atraso jogava o ponto no lugar errado por quase 1min
       mk({ enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 });
-      // fix rápido em paralelo: baixa precisão via rede/Wi-Fi (~1s) — a lista
+      // fix rápido em paralelo: baixa precisão via rede/Wi-Fi (~1s), a lista
       // e o mapa já reagem; o watch de alta precisão refina depois
       navigator.geolocation.getCurrentPosition(okLow, () => {},
         { enableHighAccuracy: false, maximumAge: 10000, timeout: 8000 });
@@ -564,7 +564,7 @@ export default function Home() {
     const onWatchErr = (e) => {
       geoLog('home-watch-err', { code: e?.code ?? null, msg: e?.message || null });
       setGeoErr('📍 Liga a localização pra entrar no rolê');
-      // permissão pode ter sido concedida DEPOIS do pedido — retenta sozinho
+      // permissão pode ter sido concedida DEPOIS do pedido, retenta sozinho
       if (alive && !retryTimer) retryTimer = setTimeout(() => {
         retryTimer = null;
         if (!alive) return;
@@ -573,14 +573,14 @@ export default function Home() {
         startWatch();
       }, 5000);
     };
-    // no APK: sequência rígida — 1) diálogo de localização, 2) diálogo de
+    // no APK: sequência rígida, 1) diálogo de localização, 2) diálogo de
     // notificação, 3) liga o GPS. Pedidos simultâneos = Android mostra só um.
     if (window.Capacitor?.isNativePlatform?.()) {
       (async () => {
         try {
           const { Geolocation } = await import('@capacitor/geolocation');
           requestNativeGeoPermission(); // dispara o diálogo (compartilhado c/ App)
-          // espera a permissão RESOLVER de verdade — a promessa do plugin pode
+          // espera a permissão RESOLVER de verdade, a promessa do plugin pode
           // travar, então confirma por polling do checkPermissions (até ~60s)
           let perm = 'prompt';
           for (let i = 0; i < 30 && (perm === 'prompt' || perm === 'prompt-with-rationale'); i++) {
@@ -591,7 +591,7 @@ export default function Home() {
           ensurePushSubscription(); // 2º: notificação, um diálogo de cada vez
           startWatch();              // 3º: GPS
           // reforço: posição via plugin nativo também (o watch do WebView
-          // pode falhar no 1º boot — o que vier primeiro destrava o botão)
+          // pode falhar no 1º boot, o que vier primeiro destrava o botão)
           Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 10000, timeout: 8000 }).then(p => {
             if (alive && p?.coords) setFix(p, true);
           }).catch(() => {});
@@ -599,7 +599,7 @@ export default function Home() {
       })();
     } else startWatch();
     // stale-check: watch pode morrer em silêncio (background, economia de
-    // bateria) sem disparar erro — sem isso o pos ficava congelado PRA
+    // bateria) sem disparar erro, sem isso o pos ficava congelado PRA
     // SEMPRE e o check-in mandava coordenada velha ("longe demais"/rolê errado)
     const staleT = setInterval(() => {
       if (!alive) return;
@@ -621,7 +621,7 @@ export default function Home() {
 
   const [booted, setBooted] = useState(false);
   const [framed, setFramed] = useState(false);
-  // pontos do mapa só aparecem quando o zoom de abertura termina — antes
+  // pontos do mapa só aparecem quando o zoom de abertura termina, antes
   // eles pipocavam no meio do voo (GPS resolvia antes das festas chegarem
   // e o 2º flyToBounds via os dots já renderizados)
   const [mapFlying, setMapFlying] = useState(false);
@@ -629,7 +629,7 @@ export default function Home() {
   const overlayStyle = popupOpen
     ? { opacity: 0, pointerEvents: 'none', transition: 'opacity .15s' }
     : { opacity: 1, transition: 'opacity .15s' };
-  // folga pro GPS: no APK a permissão pode demorar ~60s — sem isso o
+  // folga pro GPS: no APK a permissão pode demorar ~60s, sem isso o
   // preload ficava preso esperando pos/geoErr. Passados 5s a câmera
   // enquadra sem o ponto do usuário e o GPS entra depois sem re-voar
   // (FitAll só re-voa se ele estiver fora dos bounds).
@@ -638,13 +638,13 @@ export default function Home() {
   // socket + polling de festas
   // throttling: geoErr/posKey/os sockets disparam load() em rajada na
   // abertura (GPS erra→conserta→confirma) e cada chamada refazia os 2
-  // fetches — era o "carrega 3x". Mínimo de 4s entre cargas + ignora
+  // fetches, era o "carrega 3x". Mínimo de 4s entre cargas + ignora
   // se já tem uma voando.
   const lastLoadAt = useRef(0);
-  const stateVRef = useRef(null); // state_v do servidor — reset admin dispara reload
+  const stateVRef = useRef(null); // state_v do servidor, reset admin dispara reload
   const loadInFlight = useRef(false);
   const pendingLoad = useRef(false);
-  // load() é registrada UMA vez nos sockets com a closure do mount —
+  // load() é registrada UMA vez nos sockets com a closure do mount -
   // sem ref, todo evento de socket rebuscava '/events' com pos=null e
   // APAGAVA o eta_min que o load do intervalo tinha trazido
   const posRef = useRef(null);
@@ -654,7 +654,7 @@ export default function Home() {
   // do /api/events avisa quando ela publicou → completa a barra.
   const [evSync, setEvSync] = useState(null);
   const evSyncStart = useRef(0);
-  const evSyncCityRef = useRef(''); // cidade que a barra está seguindo — sync só completa se bater
+  const evSyncCityRef = useRef(''); // cidade que a barra está seguindo, sync só completa se bater
   const evSyncDone = () => {
     evSyncStart.current = 0;
     evSyncCityRef.current = '';
@@ -665,13 +665,13 @@ export default function Home() {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
     // sync = coleta RODANDO AGORA na cidade da posição (manual ou a
-    // agendada de fundo — tanto faz: a barra aparece SEMPRE). pct=100
-    // é a entrada "recém-terminada" que fica 20min no server — serve
+    // agendada de fundo, tanto faz: a barra aparece SEMPRE). pct=100
+    // é a entrada "recém-terminada" que fica 20min no server, serve
     // pra fechar a barra, mas NÃO pode reabri-la.
     const sy = r.data.sync;
     if (sy && (sy.pct || 0) < 100) {
       if (!evSyncStart.current) {
-        // job detectado do nada (coletor agendado) — abre a barra já
+        // job detectado do nada (coletor agendado), abre a barra já
         // no estágio real reportado pelo server
         evSyncStart.current = Date.now();
         evSyncCityRef.current = sy.city || '';
@@ -684,7 +684,7 @@ export default function Home() {
       }
     } else if (sy && (sy.pct || 0) >= 100 && evSyncStart.current &&
                sy.city === evSyncCityRef.current) {
-      // a cidade DA BARRA publicou — fim
+      // a cidade DA BARRA publicou, fim
       evSyncDone();
       return;
     }
@@ -700,7 +700,7 @@ export default function Home() {
     if (!evSync) return;
     const iv = setInterval(() => {
       // trava de fuga: coleta morta no server (fonte pendurada, sync
-      // zumbi) não pode deixar a barra presa pra sempre — desiste em
+      // zumbi) não pode deixar a barra presa pra sempre, desiste em
       // 12min (Rolebom ~10min é o pior caso saudável)
       if (evSyncStart.current && Date.now() - evSyncStart.current > 12 * 60e3) {
         evSyncDone();
@@ -714,10 +714,10 @@ export default function Home() {
   }, [evSync?.city]);
 
   // ---- movimento do mapa: SÓ câmera ----
-  // arrastar o mapa não dispara job nem troca dados — eventos e roles
+  // arrastar o mapa não dispara job nem troca dados, eventos e roles
   // são sempre os do raio da localização atual (GPS). O ciclo
   // job→barra→pontos acontece só quando a posição muda de cidade
-  // (abrir o app / GPS trocar) — ver o efeito cityPing.
+  // (abrir o app / GPS trocar), ver o efeito cityPing.
   const handleMapMove = useCallback(() => {
     navLockRef.current = Date.now();
     camHoldRef.current = true; // a partir daqui a câmera é do usuário
@@ -733,7 +733,7 @@ export default function Home() {
     loadInFlight.current = true;
     const p = posRef.current;
     // NUNCA esperar o GPS pra buscar: sem posição o servidor devolve o
-    // fallback global + os rolês onde a pessoa já fez check-in — a lista
+    // fallback global + os rolês onde a pessoa já fez check-in, a lista
     // pinta na hora e o posKey refaz a busca com raio quando o GPS chega.
     // Antes o fetch ficava bloqueado até pos/geoErr (permissão nativa
     // podia levar ~60s) = "rolês não carregam / demora muito".
@@ -751,7 +751,7 @@ export default function Home() {
       }
     });
     // eventos de hoje de TODAS as fontes (Sympla, Rolebom, Ingresse,
-    // Bilheteria) — SEMPRE da localização atual (GPS), nunca do centro
+    // Bilheteria) - SEMPRE da localização atual (GPS), nunca do centro
     // do mapa: arrastar o mapa não pode trocar a agenda da tela.
     // Manda a posição: o server devolve eta_min/eta_km por evento.
     const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
@@ -766,34 +766,34 @@ export default function Home() {
   };
   // posKey: GPS refina a posição 2-3x na abertura (cache → fix → alta
   // precisão) e cada mudança disparava load()+refetch+refly da câmera.
-  // Arredonda pra ~11km: só refaz quando o usuário anda de verdade —
+  // Arredonda pra ~11km: só refaz quando o usuário anda de verdade -
   // com raio de 150km, 11km de defasagem não muda nada.
   const posKey = pos ? pos.map(c => Math.round(c * 10) / 10).join(',') : '';
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
   // app abriu com GPS → server registra a cidade e coleta os eventos
   // dela nos sites de festa locais (Sympla/Rolebom/Ingresse por cidade).
-  // Se a coleta disparou, re-busca /api/events quando ela publicar —
+  // Se a coleta disparou, re-busca /api/events quando ela publicar -
   // Sympla sai em ~1min, a varredura da cidade do Rolebom em ~5-10min.
   const cityPingRef = useRef('');
   const [cityRetry, setCityRetry] = useState(0); // re-ping se o geocoder falhou
   useEffect(() => {
     // SÓ registra cidade com posição CONFIRMADA por GPS real (posLive).
-    // O cache pinta a tela na hora mas NUNCA registra cidade — nem com
+    // O cache pinta a tela na hora mas NUNCA registra cidade, nem com
     // geoErr: se o GPS falhou de vez, o cache pode ser de OUTRA cidade
     // (Goiânia dos testes de mock registrava Brasília/Goiânia errada).
-    // Sem GPS não há job local — o catálogo nacional continua valendo.
+    // Sem GPS não há job local, o catálogo nacional continua valendo.
     if (!pos || !posKey || !posLive || cityPingRef.current === posKey) return;
     cityPingRef.current = posKey;
     api('/geo-log', { method: 'POST', body: JSON.stringify({ event: 'home-cityping', posKey, posLive, geoErr: !!geoErr }) }).catch(() => {});
     api(`/local-events?lat=${pos[0]}&lon=${pos[1]}`).then(r => {
-      // geocoder do server pode falhar (timeout) — sem isso o app
+      // geocoder do server pode falhar (timeout), sem isso o app
       // desistia da cidade local até a posição mudar: retenta em 1min
       if (!r.data?.ok) {
         setTimeout(() => { cityPingRef.current = ''; setCityRetry(c => c + 1); }, 60000);
         return;
       }
       if (!r.data?.collecting) return;
-      // coleta disparada no server — mostra a barra e re-busca os
+      // coleta disparada no server, mostra a barra e re-busca os
       // eventos até a publicação (Sympla ~1min, varredura da cidade
       // do Rolebom ~5-10min); sync.pct=100 da cidade encerra a barra
       evSyncStart.current = Date.now();
@@ -804,13 +804,13 @@ export default function Home() {
       }, ms));
     }).catch(() => {});
   }, [posKey, posLive, geoErr, cityRetry]);
-  // o mapa muda de altura entre as abas (Seu rolê = compacto) — o Leaflet
+  // o mapa muda de altura entre as abas (Seu rolê = compacto), o Leaflet
   // não percebe sozinho e os tiles ficam desalinhados sem invalidateSize
   useEffect(() => {
     const t = setTimeout(() => mapRef.current?.invalidateSize?.(), 80);
     return () => clearTimeout(t);
   }, [tab]);
-  // FCM é registrado pela sequência de permissões abaixo (depois do GPS) —
+  // FCM é registrado pela sequência de permissões abaixo (depois do GPS) -
   // chamar aqui no mount disparava o pedido de notificação JUNTO com o de
   // localização e o Android auto-negava um dos dois
 
@@ -820,8 +820,8 @@ export default function Home() {
     socket.on('party:new', load);
     socket.on('party:live', ({ id, name, people }) => { load(true);
       // APK: notificação do sistema. Navegador: mensagem dentro do app.
-      if (isNative) nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${name} — ${people} pessoas no rolê`);
-      else setToast(`🎧 ${name} tá rolando agora — ${people} pessoas`);
+      if (isNative) nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${name}, ${people} pessoas no rolê`);
+      else setToast(`🎧 ${name} tá rolando agora, ${people} pessoas`);
       load();
     });
     socket.on('party:state', load);
@@ -840,7 +840,7 @@ export default function Home() {
   }, []);
 
   // permissão de notificação: o pedido acontece na sequência de permissões
-  // (depois do GPS). Se terminar negada, oferece atalho pros ajustes do app —
+  // (depois do GPS). Se terminar negada, oferece atalho pros ajustes do app -
   // checa a cada 10s por até ~1min pra cobrir a espera do diálogo de localização
   useEffect(() => {
     if (!window.Capacitor?.isNativePlatform?.()) return;
@@ -859,7 +859,7 @@ export default function Home() {
   }, []);
 
   // posição fresca de alta precisão pro check-in: se o fix atual tem acc
-  // ruim (>120m — indoor/ GPS drift), tenta um getCurrentPosition dedicado
+  // ruim (>120m, indoor/ GPS drift), tenta um getCurrentPosition dedicado
   // antes de criar o rolê. Sem isso, coordenada imprecisa fazia o servidor
   // criar um SEGUNDO rolê pro mesmo lugar (raio de auto-join estourava).
   function freshCheckinPos() {
@@ -877,20 +877,20 @@ export default function Home() {
     });
   }
 
-  // regra do usuário: 1 rolê ativo por vez — só cria outro quando o
+  // regra do usuário: 1 rolê ativo por vez, só cria outro quando o
   // atual acabar (dura até 24h) ou for encerrado. Rolê de EVENTO não
   // conta (esse é o bate-papo do evento, não um rolê criado por você)
   async function checkin(privateParty = false) {
     if (!pos) return;
     if (hasActiveRola) {
-      setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
+      setToast('🎉 Você já tem um rolê rolando, ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
       return;
     }
     setChecking(true);
     const fp = await freshCheckinPos();
     const body = { lat: fp.lat, lng: fp.lng, acc: fp.acc ?? undefined, install_id: getInstallId() };
     if (!privateParty) body.type = ptype;
-    if (privateParty) body.private = true; // nome vem do app (pool secreto) — sem digitar nada
+    if (privateParty) body.private = true; // nome vem do app (pool secreto), sem digitar nada
     try {
       const res = await api('/checkin', {
         method: 'POST',
@@ -904,14 +904,14 @@ export default function Home() {
       }
       else notify(res.data.error || 'Erro ao fazer check-in');
     } catch (e) {
-      notify('Sem conexão com o servidor — tenta de novo');
+      notify('Sem conexão com o servidor, tenta de novo');
     } finally {
       setChecking(false);
     }
   }
 
   // evento agendado: se já tem rolê criado, entra direto; senão abre a
-  // página do evento — o bate-papo SÓ nasce quando a pessoa toca em
+  // página do evento, o bate-papo SÓ nasce quando a pessoa toca em
   // "Entrar" lá (antes o toque na lista já criava o rolê + push pra
   // todo mundo, e os chats pareciam nascer "do nada")
   function openEvent(ev) {
@@ -935,7 +935,7 @@ export default function Home() {
     })();
   }
 
-  // drag-to-scroll do seletor de tipos — no desktop (mouse) o overflow-x
+  // drag-to-scroll do seletor de tipos, no desktop (mouse) o overflow-x
   // não responde a swipe; com pointer events o usuário arrasta a file.
   // Touch fica de fora: scroll nativo já funciona.
   const pickerRef = useRef(null);
@@ -1000,10 +1000,10 @@ export default function Home() {
     e.stopPropagation();
   }
 
-  // regra: 1 rolê ativo por vez — usado no check-in e no gate do segredo.
-  // Declarado depois de myParties (precisa do partyFar) — ver abaixo.
+  // regra: 1 rolê ativo por vez, usado no check-in e no gate do segredo.
+  // Declarado depois de myParties (precisa do partyFar), ver abaixo.
 
-  // lista ordenada por proximidade — sem GPS ainda, mantém a ordem do servidor.
+  // lista ordenada por proximidade, sem GPS ainda, mantém a ordem do servidor.
   // Rolê secreto só chega aqui pra quem criou/entrou (party_access no server)
   // e aparece com cadeado 🔒.
   const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
@@ -1014,7 +1014,7 @@ export default function Home() {
     : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
   // "longe do rolê" = fora do raio dele (mesma tolerância do tooFar do
   // chat: radius_m + 200m). Sem GPS não dá pra provar que tá longe.
-  // HISTERESE de ±80m: o GPS erra dezenas de metros o tempo todo — sem
+  // HISTERESE de ±80m: o GPS erra dezenas de metros o tempo todo, sem
   // isso um rolê na borda do raio virava "perto" e "longe" a cada fix
   // ("aparecendo e sumindo" das listas). Só cruza a fronteira depois
   // de passar 80m pra dentro/fora da zona morta.
@@ -1033,18 +1033,18 @@ export default function Home() {
     farMemRef.current[p.id] = { far };
     return far;
   };
-  // aba "Seu rolê": SÓ os rolês do usuário — sem mapa
+  // aba "Seu rolê": SÓ os rolês do usuário, sem mapa
   // aba "Encontrar rolês": mapa com eventos + todos os rolês rolando
-  // (inclusive os seus — "seu rolê no mapa") + listas de eventos e de
+  // (inclusive os seus, "seu rolê no mapa") + listas de eventos e de
   // rolês criados por outras pessoas
   const isMine = p => p.created_by === user?.id || !!p.you_in;
   // REGRA DO USUÁRIO: "seu rolê" = rolê orgânico onde você está DENTRO
   // do raio (criador ou participante). Quem criou e SAIU do raio perde
-  // o rolê — ele aparece no Encontrar junto com os das outras pessoas.
+  // o rolê, ele aparece no Encontrar junto com os das outras pessoas.
   // Sem GPS não dá pra provar que tá longe → continua seu.
   const nearMine = p => isMine(p) && !p.event_id && !partyFar(p);
   const myParties = sortedParties.filter(nearMine);
-  // aba Encontrar: TODOS os rolês orgânicos de usuário — os de outras
+  // aba Encontrar: TODOS os rolês orgânicos de usuário, os de outras
   // pessoas E os seus (rolê de usuário é evento de usuário: aparece
   // nas duas abas; o seu continua destacado na aba Seu rolê)
   const othersParties = sortedParties.filter(p => !p.event_id);
@@ -1052,19 +1052,19 @@ export default function Home() {
   // 1 rolê ativo por vez conta só os que ainda são seus (perto)
   const hasActiveRola = myParties.some(p => p.status !== 'ENDED' && p.status !== 'ARCHIVED');
   // mapa da aba Encontrar = eventos de hoje + rolês orgânicos rolando
-  // (criadas por usuários — evento agendado já aparece como marcador de
+  // (criadas por usuários, evento agendado já aparece como marcador de
   // evento; privada nunca vai pro mapa público)
   const mapParties = useMemo(() =>
     sortedParties.filter(p => !p.event_id && !p.is_private),
   [sortedParties]);
   // marcadores do mapa = eventos de hoje ∩ categoria ativa no filtro.
-  // Durante a atualização (evSync) os eventos SEGUEM na tela — a barra
+  // Durante a atualização (evSync) os eventos SEGUEM na tela, a barra
   // de progresso roda por cima e os pontos novos só entram quando a
   // coleta publica (o usuário nunca fica olhando mapa vazio)
   const syncing = !!evSync;
   const mapEvents = useMemo(() => {
     const list = todayEvents.filter(e => evCatActive === 'all' || normEvCat(e.category) === evCatActive);
-    // fonte sem endereço do venue pin o evento no CENTROIDE da cidade —
+    // fonte sem endereço do venue pin o evento no CENTROIDE da cidade -
     // vários eventos caem no mesmo ponto e os marcadores se empilham
     // ("faltam pontos no mapa"). Agrupa os a <400m e espalha num círculo
     // de ~450m ao redor do ponto real (_mlat/_mlng só pro desenho).
@@ -1081,7 +1081,7 @@ export default function Home() {
     }
     return out;
   }, [todayEvents, evCatActive]);
-  // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo —
+  // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo -
   // rolês de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
   const visibleParties = catFiltered ? [] : mapParties;
@@ -1110,7 +1110,7 @@ export default function Home() {
   };
   const openParty = (p) => {
     // sem guard de GPS: a página do rolê pede a localização sozinha e o
-    // chat abre direto (modo longe se precisar) — antes o toque no popup
+    // chat abre direto (modo longe se precisar), antes o toque no popup
     // morria num toast quando o fix do GPS ainda não tinha chegado
     navigate('/festa/' + p.id);
   };
@@ -1137,14 +1137,14 @@ export default function Home() {
       if (!seenLive.current.has(p.id)) {
         seenLive.current.add(p.id);
         try { localStorage.setItem('agita_seen_live', JSON.stringify([...seenLive.current].slice(-300))); } catch {}
-        nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${p.name} — toca pra entrar no rolê`);
+        nativeNotify('🎧 Rolê agora!', `Dá uma olhada: ${p.name}, toca pra entrar no rolê`);
       }
     });
   }
 
   // chegando perto de uma festa (dentro de radius+200m) → notifica 1x a
   // cada 6h por festa. SÓ se tem gente no bate-papo (people>0 ou LIVE) e
-  // não é um rolê seu (you_in) — passar perto de rolê vazio não avisa.
+  // não é um rolê seu (you_in), passar perto de rolê vazio não avisa.
   function checkNearParty(list) {
     if (!pos) return;
     const pings = JSON.parse(storeGet('agita_party_ping') || '{}');
@@ -1160,9 +1160,9 @@ export default function Home() {
       pings[p.id] = now; dirty = true;
       const dist = d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`;
       const title = '🎧 Rolê perto de você!';
-      const body = `${p.name} — a ${dist}. Tem gente no bate-papo.`;
+      const body = `${p.name}, a ${dist}. Tem gente no bate-papo.`;
       if (isNative) nativeNotify(title, body);
-      else setToast(`${title} — ${p.name} a ${dist}`);
+      else setToast(`${title}, ${p.name} a ${dist}`);
     });
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
@@ -1178,7 +1178,7 @@ export default function Home() {
     // zoom da abertura (todos os pontos); fallback pro zoom atual
     const go = p => m.flyTo(p, homeZoomRef.current ?? m.getZoom(), { duration: 0.8 });
     go(pos);
-    // re-voa no fix mais fresco que chegar em ~4s — o pos do state
+    // re-voa no fix mais fresco que chegar em ~4s, o pos do state
     // pode ser o cache antigo (localização de ontem) e o primeiro
     // toque "não fazia nada" porque a câmera já estava nele
     navigator.geolocation?.getCurrentPosition(
@@ -1214,10 +1214,10 @@ export default function Home() {
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
           <button className="btn-secondary big" disabled={!pos || checking || hasActiveRola}
-            title={hasActiveRola ? 'Você já tem um rolê rolando — quando acabar, cria o próximo' : 'Rolê invisível no mapa — só entra quem tiver o link'}
+            title={hasActiveRola ? 'Você já tem um rolê rolando, quando acabar, cria o próximo' : 'Rolê invisível no mapa, só entra quem tiver o link'}
             onClick={() => {
               if (hasActiveRola) {
-                setToast('🎉 Você já tem um rolê rolando — ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
+                setToast('🎉 Você já tem um rolê rolando, ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
                 return;
               }
               setSecretInfo(true);
@@ -1230,7 +1230,7 @@ export default function Home() {
           onPointerDown={onPickerDown}
           onClickCapture={onPickerClickCapture}>
           {Object.entries(partyTypes).map(([key, t]) => {
-            // conta só rolês orgânicos — bate-papo auto-criado de evento
+            // conta só rolês orgânicos, bate-papo auto-criado de evento
             // (event_id) não é "rolê aberto", é a conversa do evento
             const cnt = parties.filter(p => p.party_type === key && !p.event_id).length;
             return (
@@ -1277,7 +1277,7 @@ export default function Home() {
           <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
         </div>
       )}
-      {/* toggle do mapa — MESMO lugar nos dois estados: mapa aberto
+      {/* toggle do mapa - MESMO lugar nos dois estados: mapa aberto
           mostra "✕ Fechar mapa", fechado mostra "🗺️ Mapa de eventos" com
           a contagem do que tem dentro; tocar alterna e lembra a escolha */}
       <div className="map-bar">
@@ -1307,10 +1307,10 @@ export default function Home() {
           zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; OpenStreetMap' />
-          {/* trânsito TomTom via proxy /api/traffic — key fica no server;
+          {/* trânsito TomTom via proxy /api/traffic, key fica no server;
               toggle no botão 🚦 do mapa (preferência persiste) */}
           {traffic && <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />}
-          {/* seu ponto também só aparece no FIM do voo — antes ele
+          {/* seu ponto também só aparece no FIM do voo, antes ele
               pipocava no meio da animação de zoom junto com os eventos */}
           {framed && !mapFlying && pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
           {framed && !mapFlying && visibleParties.map(p => {
@@ -1361,7 +1361,7 @@ export default function Home() {
                 <Popup className="ev-popup">
                   <b>🎫 {ev.name}</b><br />
                   {ci.icon} {ci.label}
-                  <><br /><small>🎟️ evento oficial — site de ingressos</small></>
+                  <><br /><small>🎟️ evento oficial, site de ingressos</small></>
                   {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
                   {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {ev.ends_at ? <> → {new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}</> : null}
@@ -1397,7 +1397,7 @@ export default function Home() {
           <PopupSync onPopup={setPopupOpen} />
           <PopupRecenter />
           <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
-          {/* raio de cobertura dos eventos: 80km ao redor de você —
+          {/* raio de cobertura dos eventos: 80km ao redor de você -
               o que está dentro aparece, fora não */}
           {pos && (
             <Circle center={pos} radius={80000}
@@ -1411,7 +1411,7 @@ export default function Home() {
         </MapContainer>
         {framed && (
           <button className={`map-traffic${traffic ? ' on' : ''}`}
-            title={traffic ? 'Trânsito ligado — tocar pra desligar' : 'Trânsito desligado — tocar pra ligar'}
+            title={traffic ? 'Trânsito ligado, tocar pra desligar' : 'Trânsito desligado, tocar pra ligar'}
             onClick={toggleTraffic}>
             🚦
           </button>
@@ -1449,7 +1449,7 @@ export default function Home() {
           const items = [];
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
             items.push({ icon: typeInfo(t).icon, label: typeInfo(t).label }));
-          // eventos = UMA entrada por categoria REALMENTE no mapa —
+          // eventos = UMA entrada por categoria REALMENTE no mapa -
           // legenda: só a descrição (sem contagem), igual à pin
           const evCatsOnMap = new Set();
           mapEvents.forEach(e => evCatsOnMap.add(normEvCat(e.category)));
@@ -1477,7 +1477,7 @@ export default function Home() {
           );
         })()}
         {/* coleta rodando (barra de progresso): mapa fica visualmente
-            normal mas TODO gesto é bloqueado — nada de arrastar, pinçar,
+            normal mas TODO gesto é bloqueado, nada de arrastar, pinçar,
             clicar em marcador ou botão do mapa até a atualização acabar */}
         {syncing && <div className="map-sync-lock" />}
       </div>
@@ -1488,7 +1488,7 @@ export default function Home() {
       <section className="chat-list">
         {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
         {tab === 'mine' && pos && myParties.length === 0 && (
-          <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
+          <p className="empty">Cada rolê começa como um bate-papo, crie o seu pra organizar o encontro.</p>
         )}
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0) && (
           <p className="empty">Nenhum evento hoje, explore a aba <b>Faça seu rolê</b> para criar o seu.</p>
@@ -1496,9 +1496,9 @@ export default function Home() {
         {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
           <>
             <h2 className="chat-section">📅 Bate-papos dos eventos de hoje</h2>
-            <p className="chat-group-hint">Eventos do dia e rolês rolando por perto — tudo junto, do mais perto pro mais longe.</p>
+            <p className="chat-group-hint">Eventos do dia e rolês rolando por perto, tudo junto, do mais perto pro mais longe.</p>
             {[
-              // rolês de usuário primeiro na ordenação por distância —
+              // rolês de usuário primeiro na ordenação por distância -
               // o evento de site e o rolê orgânico dividem a mesma lista
               ...(catFiltered ? [] : othersParties).map(p => ({
                 d: pos && p.lat != null ? haversineKm(pos[0], pos[1], p.lat, p.lng) : 0,
@@ -1534,7 +1534,7 @@ export default function Home() {
         {tab === 'mine' && myParties.length > 0 && (
           <>
             <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
-            <p className="chat-group-hint">Aqui é onde o rolê acontece — encontros, fotos e a conversa da noite.</p>
+            <p className="chat-group-hint">Aqui é onde o rolê acontece, encontros, fotos e a conversa da noite.</p>
             {myParties.map(p => partyRow(p, true))}
           </>
         )}
@@ -1545,7 +1545,7 @@ export default function Home() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setSecretInfo(false)}>✕</button>
             <h2>🔒 Rolê secreto</h2>
-            <p>O rolê secreto é <b>invisível</b>: não aparece no mapa, nas listas nem pras pessoas que passam perto. Só entra quem tiver o <b>link direto</b> — perfeito pra chamar só os amigos certos.</p>
+            <p>O rolê secreto é <b>invisível</b>: não aparece no mapa, nas listas nem pras pessoas que passam perto. Só entra quem tiver o <b>link direto</b>, perfeito pra chamar só os amigos certos.</p>
             <p className="hint">Depois de criado, o link fica no topo do bate-papo pra você copiar e mandar no WhatsApp. Recurso premium 🔒</p>
             <div className="confirm-actions">
               <button className="btn-secondary" onClick={() => setSecretInfo(false)}>Agora não</button>

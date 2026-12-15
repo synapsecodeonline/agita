@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile, requestNativeGeoPermission, requestNotifPermissionOnly } from '../api.js';
 
 // Tela de entrada obrigatória: vídeo de intro + login Google.
-// Não existe mais modo anônimo — sem conta o app não abre o mapa nem os rolês.
+// Não existe mais modo anônimo, sem conta o app não abre o mapa nem os rolês.
 export default function IntroGate() {
   const [googleReady, setGoogleReady] = useState(false);
-  // vídeo só aparece quando o play real começa — antes disso o WebView do
+  // vídeo só aparece quando o play real começa, antes disso o WebView do
   // Android mostra o poster/1º frame (a arte do logo com cara de "play")
   // por um instante na abertura do app
   const [vidOn, setVidOn] = useState(false);
@@ -22,7 +22,7 @@ export default function IntroGate() {
     }).catch(() => {});
   }, []);
 
-  // APK: pede os 2 diálogos de permissão ANTES do login — localização e
+  // APK: pede os 2 diálogos de permissão ANTES do login, localização e
   // notificação, um de cada vez (o Android só mostra um por vez). O token
   // FCM só registra depois do login, no Home, já autenticado.
   useEffect(() => {
@@ -43,9 +43,9 @@ export default function IntroGate() {
 
   // mesmo fluxo do AuthModal: APK abre o navegador do sistema e volta por
   // deep link (agita://auth?token=); desktop web usa popup; mobile web cai
-  // em redirect na mesma aba — o ?g_token= é processado no App.jsx
+  // em redirect na mesma aba, o ?g_token= é processado no App.jsx
   async function googleLogin() {
-    // next = path atual do app (/app ou /app/festa/x) — '/' puro cai no site
+    // next = path atual do app (/app ou /app/festa/x), '/' puro cai no site
     // institucional, nunca no app. Mantém o deep link se a pessoa abriu um rolê.
     const here = window.location.pathname + window.location.search;
     const next = here === '/' ? '/app' : here;
@@ -70,7 +70,7 @@ export default function IntroGate() {
       if (w && w !== window) {
         loginPopup.current = w;
         try { sessionStorage.setItem('agita_login_popup', '1'); } catch {}
-        return; // popup abriu — a janela principal fecha quando o login terminar
+        return; // popup abriu, a janela principal fecha quando o login terminar
       }
     }
     window.location.href = url;
@@ -89,7 +89,7 @@ export default function IntroGate() {
       <div className="intro-content">
         <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
         <p className="intro-sub">
-          Os rolês rolando perto de você — mapa ao vivo, chat, fotos e paquera.
+          Os rolês rolando perto de você, mapa ao vivo, chat, fotos e paquera.
           Entra pra ver quem tá na festa e chamar a galera.
         </p>
         {googleReady ? (
@@ -103,14 +103,14 @@ export default function IntroGate() {
             Entrar com Google
           </button>
         ) : (
-          <p className="intro-sub">Login indisponível no momento — tenta de novo já já.</p>
+          <p className="intro-sub">Login indisponível no momento, tenta de novo já já.</p>
         )}
         <p className="intro-legal">
           Ao continuar você aceita os <a href="/site/termos.html" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/site/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
         </p>
         {slow && (
           <p className="intro-legal" style={{ marginTop: 10, color: '#ffb08a' }}>
-            🐌 Muitos logins agora — se o app não responder, fecha e tenta de novo em alguns segundos.
+            🐌 Muitos logins agora, se o app não responder, fecha e tenta de novo em alguns segundos.
           </p>
         )}
       </div>

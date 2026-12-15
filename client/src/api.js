@@ -1,6 +1,6 @@
 const TOKEN_KEY = 'agita_token';
 const DEVICE_KEY = 'agita_device';
-// travado no carregamento do módulo — antes de qualquer efeito limpar a URL.
+// travado no carregamento do módulo, antes de qualquer efeito limpar a URL.
 // Só bloqueia anon por 20s: se o token social falhar, o app volta a criar anônimo
 // em vez de ficar preso eternamente em "Entrando na festa..."
 const SOCIAL_LOGIN_TS =
@@ -10,7 +10,7 @@ const SOCIAL_LOGIN_TS =
     ? Date.now() : 0;
 const SOCIAL_LOGIN_PENDING = () => SOCIAL_LOGIN_TS && Date.now() - SOCIAL_LOGIN_TS < 8000;
 
-// janela do popup de login social — a principal fecha quando o login
+// janela do popup de login social, a principal fecha quando o login
 // termina (pai fechando filho sempre funciona; o window.close() da
 // telinha final falha quando o navegador corta o vínculo de "aberta por
 // script" no meio do redirect do Google)
@@ -18,7 +18,7 @@ export const loginPopup = { current: null };
 
 // fecha o popup de login por qualquer caminho: referência viva, ou
 // re-aquisição pela janela nomeada 'agita_login' quando a aba principal
-// recarregou no meio do OAuth (SW update / F5) e a ref se perdeu —
+// recarregou no meio do OAuth (SW update / F5) e a ref se perdeu -
 // window.open com URL vazia devolve a janela existente sem navegar nela.
 // A flag em sessionStorage evita abrir uma janela em branco à toa.
 export function closeLoginPopup() {
@@ -36,7 +36,7 @@ export function closeLoginPopup() {
   try { sessionStorage.removeItem('agita_login_popup'); } catch {}
 }
 
-// iPhone/iPad: o iPadOS em "modo desktop" manda UA de Mac — sem o check de
+// iPhone/iPad: o iPadOS em "modo desktop" manda UA de Mac, sem o check de
 // touch points ele caía no fluxo de popup e o Safari não fechava
 export function isTouchMobile() {
   const ua = navigator.userAgent || '';
@@ -59,7 +59,7 @@ export function timeoutSignal(ms) {
   return c.signal;
 }
 
-// iOS antigo/modo privado pode lançar exceção até em localStorage — nunca deixar quebrar o app
+// iOS antigo/modo privado pode lançar exceção até em localStorage, nunca deixar quebrar o app
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -67,7 +67,7 @@ const store = {
 };
 
 export function getToken() { return store.get(TOKEN_KEY); }
-// quando o token foi gravado — um 401 logo após o login social é quase sempre
+// quando o token foi gravado, um 401 logo após o login social é quase sempre
 // transitório (sessão replicando, request velho); não pode apagar o token novo
 let tokenSetAt = 0;
 export function setToken(t) {
@@ -87,7 +87,7 @@ export function rotateDeviceId() {
   memDevice = uuid();
   store.set(DEVICE_KEY, memDevice);
 }
-// install_id: identifica o APARELHO de forma estável — nunca rotaciona.
+// install_id: identifica o APARELHO de forma estável, nunca rotaciona.
 // device_id muda no logout e difere entre PWA/browser; install_id é o mesmo
 // pra sempre naquele aparelho → usado pra não alertar a própria pessoa na proximidade
 const INSTALL_KEY = 'agita_install';
@@ -110,9 +110,9 @@ export async function api(path, opts = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    // só limpa se o token que falhou AINDA é o atual — um 401 de request velho
+    // só limpa se o token que falhou AINDA é o atual, um 401 de request velho
     // (token anônimo anterior ao login Google) não pode apagar o token novo.
-    // Durante o pending do login social, um 401 é quase sempre transitório —
+    // Durante o pending do login social, um 401 é quase sempre transitório -
     // manter o token deixa a próxima tentativa funcionar em vez de esperar anon novo
     if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING() && !freshToken()) setToken(null);
     if (!opts._retried) {
@@ -123,7 +123,7 @@ export async function api(path, opts = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-// permissão de GPS nativa pedida UMA vez por sessão — App.jsx e Home.jsx
+// permissão de GPS nativa pedida UMA vez por sessão - App.jsx e Home.jsx
 // chamam juntos na abertura e o Android só mostra um diálogo; a 2ª chamada
 // voltava "negada" e o mapa nunca recuperava (bug do primeiro boot)
 let geoPermP = null;
@@ -142,7 +142,7 @@ let fcmInit = false;
 function initFcmPush() {
   if (fcmInit) return;
   fcmInit = true;
-  // canal precisa existir ANTES do primeiro push — sem ele o Android descarta a notificação
+  // canal precisa existir ANTES do primeiro push, sem ele o Android descarta a notificação
   import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
     LocalNotifications.createChannel({
       id: 'agita', name: 'Agita', description: 'Festas rolando e gente pertinho',
@@ -158,9 +158,9 @@ function initFcmPush() {
     });
     PushNotifications.addListener('registrationError', e => { console.warn('fcm registrationError', e); log('reg-err:' + (e?.message || e)); });
     // as notificações são montadas pelo serviço nativo (AgitaMessagingService)
-    // — foreground e background caem na barra do sistema do mesmo jeito
+    //, foreground e background caem na barra do sistema do mesmo jeito
     log('init');
-    // se já foi negada antes, não pede de novo (Android não mostra 2x) —
+    // se já foi negada antes, não pede de novo (Android não mostra 2x) -
     // registra o token mesmo assim; quem quiser ativa depois nos ajustes
     PushNotifications.checkPermissions().then(cp => {
       if (cp?.receive === 'granted') return Promise.resolve(cp);
@@ -168,7 +168,7 @@ function initFcmPush() {
       return PushNotifications.requestPermissions();
     }).then(res => {
       log('perm:' + JSON.stringify(res));
-      // registra mesmo se a permissão foi negada — o token já fica salvo e
+      // registra mesmo se a permissão foi negada, o token já fica salvo e
       // quando o usuário liberar as notificações nos ajustes, o push funciona
       PushNotifications.register().catch(e => { log('reg-err:' + (e?.message || e)); });
     }).catch(e => { log('perm-err:' + (e?.message || e)); PushNotifications.register().catch(() => {}); });
@@ -177,7 +177,7 @@ function initFcmPush() {
 
 export async function subscribePush() {
   // push só existe no app nativo (FCM → barra do sistema). No navegador os
-  // eventos chegam in-app via socket — sem web push, sem service worker de push.
+  // eventos chegam in-app via socket, sem web push, sem service worker de push.
   if (!window.Capacitor?.isNativePlatform?.()) return 'unsupported';
   initFcmPush();
   try {
@@ -199,12 +199,12 @@ export async function subscribePush() {
   }
 }
 
-// garante o registro do token FCM — no-op fora do app nativo
+// garante o registro do token FCM, no-op fora do app nativo
 export function ensurePushSubscription() {
   if (window.Capacitor?.isNativePlatform?.()) initFcmPush();
 }
 
-// só o DIÁLOGO de permissão de notificação, sem registrar o token FCM —
+// só o DIÁLOGO de permissão de notificação, sem registrar o token FCM -
 // usado no IntroGate (antes do login, /push/fcm exige auth). Depois do
 // login o Home chama ensurePushSubscription e o token registra normal.
 export async function requestNotifPermissionOnly() {
@@ -261,7 +261,7 @@ export function enterLivePip() {
   }).catch(e => _piplog('reg-err', { err: String(e) }));
 }
 
-// geofencing nativo: registra cercas nos rolês com gente no bate-papo —
+// geofencing nativo: registra cercas nos rolês com gente no bate-papo -
 // o Android acorda o app quando o usuário entra, mesmo fechado.
 // Só roda no APK; no-op fora dele. Dedup por assinatura: sync idêntica
 // não chama o plugin de novo (load() roda a cada 15s).
@@ -288,7 +288,7 @@ export function syncGeofences(parties) {
 // depois do login social: some com o participante anônimo deste aparelho
 export async function claimDevice() {
   if (!getToken()) return;
-  // até 3 tentativas — cobre falha transitória e corrida com o check-in do login
+  // até 3 tentativas, cobre falha transitória e corrida com o check-in do login
   for (let i = 0; i < 3; i++) {
     try {
       await api('/me/claim', { method: 'POST', body: JSON.stringify({ device_id: getDeviceId() }) });
@@ -298,7 +298,7 @@ export async function claimDevice() {
   }
 }
 
-// claim fresco (<10min): o usuário mandou a sessão pro app — se o token
+// claim fresco (<10min): o usuário mandou a sessão pro app, se o token
 // morreu, NÃO recria anon (senão vira participante fantasma na festa)
 export function claimPending() {
   try {
@@ -310,7 +310,7 @@ export function claimPending() {
 }
 
 // "Acessar o app": depois de baixar o APK o participante do navegador morreu
-// de propósito — flag permanente impede recriar anon aqui (seria fantasma)
+// de propósito, flag permanente impede recriar anon aqui (seria fantasma)
 export function appOnlyMode() {
   try { return !!localStorage.getItem('agita_app_only'); } catch { return false; }
 }
@@ -319,13 +319,13 @@ export function setAppOnlyMode(v) {
 }
 
 // Login obrigatório: valida a sessão existente e NUNCA cria anônimo.
-// Sessão anônima antiga também retorna null — o app cai na tela de entrada
+// Sessão anônima antiga também retorna null, o app cai na tela de entrada
 // (IntroGate) e o login Google junta o histórico do device via claimAnonFor.
 // O endpoint /auth/anon segue no server só pra versões antigas do APK.
 export async function ensureAuth() {
   try {
     if (!getToken()) return null;
-    // _retried: evita recursão — um 401 aqui não deve chamar ensureAuth de novo
+    // _retried: evita recursão, um 401 aqui não deve chamar ensureAuth de novo
     const me = await api('/me', { _retried: true });
     if (me.ok) return me.data.user.is_anon ? null : me.data.user;
   } catch (e) {

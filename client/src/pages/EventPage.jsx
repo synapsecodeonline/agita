@@ -4,7 +4,7 @@ import { api, getInstallId } from '../api.js';
 import { getGeo } from '../geo.js';
 
 // página do evento do mapa: mostra as infos e SÓ cria/entra no bate-papo
-// quando a pessoa toca em "Entrar" — antes o toque na lista/popup já
+// quando a pessoa toca em "Entrar", antes o toque na lista/popup já
 // criava o rolê na hora (bate-papo nascia "do nada" sem ninguém pedir)
 const EVENT_CAT_META = {
   eletronica: { icon: '🎧', label: 'Eletrônica' },
@@ -84,7 +84,7 @@ export default function EventPage() {
       <div className="chat-avatar ev-page-icon" style={{ background: 'var(--accent)' }}>{ci.icon}</div>
       <h1 className="page-title">{ev.name}</h1>
       <p className="muted" style={{ marginTop: -8 }}>
-        {ci.label} · evento oficial — site de ingressos
+        {ci.label} · evento oficial, site de ingressos
         {live ? ` · 🔴 AO VIVO${ev.people ? ` · ${ev.people} no rolê` : ''}` : ''}
       </p>
       <div className="ev-page-meta">
@@ -99,7 +99,7 @@ export default function EventPage() {
       <button className="btn-primary big" style={{ marginTop: 18 }} onClick={enter} disabled={entering}>
         {entering ? 'Entrando…' : live ? '💬 Entrar no bate-papo' : '💬 Começar o bate-papo'}
       </button>
-      <p className="hint">O bate-papo só é criado quando alguém entra — nada nasce sozinho.</p>
+      <p className="hint">O bate-papo só é criado quando alguém entra, nada nasce sozinho.</p>
     </div>
   );
 }

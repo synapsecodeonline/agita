@@ -6,10 +6,10 @@ import { registerPlugin } from '@capacitor/core';
 const PlayBilling = registerPlugin('PlayBilling');
 
 const FEATURES = [
-  ['🔒', 'Rolê secreto', 'Cria rolês invisíveis no mapa — só entra quem tem o link'],
+  ['🔒', 'Rolê secreto', 'Cria rolês invisíveis no mapa, só entra quem tem o link'],
   ['🕰️', 'Encerradas', 'Reviva cada rolê: quem foi, duração, fotos e estatísticas da noite'],
   ['🛻', 'Carona', 'Pede ou oferece carona dentro do rolê e combina a corrida na hora'],
-  ['😘', 'Quem te paquerou', 'Descubra quem te cantou e mande a cantada com nome — free só vê a contagem'],
+  ['😘', 'Quem te paquerou', 'Descubra quem te cantou e mande a cantada com nome, free só vê a contagem'],
 ];
 
 export default function Premium() {
@@ -36,11 +36,11 @@ export default function Premium() {
       const me = await api('/me');
       if (me.ok && me.data.user?.is_premium) {
         setUser(me.data.user); clearInterval(t);
-        setNote('✅ Premium ativo — valeu por agitar!');
+        setNote('✅ Premium ativo, valeu por agitar!');
         setTimeout(() => window.location.reload(), 1200);
       } else if (++n > 12) {
         clearInterval(t);
-        setNote('Pagamento recebido — seu Premium ativa em instantes.');
+        setNote('Pagamento recebido, seu Premium ativa em instantes.');
       }
     }, 2500);
     return () => clearInterval(t);
@@ -53,22 +53,22 @@ export default function Premium() {
     if (!s) return;
     setSubParam(s);
     history.replaceState(null, '', location.pathname);
-    if (s === 'cancel') { setNote('Tudo bem — você pode assinar quando quiser.'); return; }
+    if (s === 'cancel') { setNote('Tudo bem, você pode assinar quando quiser.'); return; }
     setNote('🎉 Pagamento aprovado! Ativando seu Premium…');
     let n = 0;
     const t = setInterval(async () => {
       const me = await api('/me');
       if (me.ok && me.data.user?.is_premium) {
         setUser(me.data.user); clearInterval(t);
-        setNote('✅ Premium ativo — valeu por agitar!');
-        // volta pra tela de onde veio (chat, mapa…) com reload completo —
+        setNote('✅ Premium ativo, valeu por agitar!');
+        // volta pra tela de onde veio (chat, mapa…) com reload completo -
         // premium muda o contexto inteiro (features destravam, badges 💎).
         // localStorage: sessionStorage zera quando o Android recria o WebView no checkout
         try {
           const back = localStorage.getItem('agita_premium_from') || localStorage.getItem('agita_last_path');
           if (back) {
             localStorage.removeItem('agita_premium_from');
-            // back é path interno do router (sem /app) — assign precisa da
+            // back é path interno do router (sem /app), assign precisa da
             // URL real: '/' puro cairia no redirect pro site institucional
             const dest = back.startsWith('/app') ? back : (back === '/' ? '/app' : '/app' + back);
             setTimeout(() => window.location.assign(dest), 1500);
@@ -76,7 +76,7 @@ export default function Premium() {
         } catch {}
       } else if (++n > 12) {
         clearInterval(t);
-        setNote('Pagamento recebido — seu Premium ativa em instantes.');
+        setNote('Pagamento recebido, seu Premium ativa em instantes.');
       }
     }, 2500);
     return () => clearInterval(t);
@@ -93,11 +93,11 @@ export default function Premium() {
       });
       if (v.ok) { waitPremium('🎉 Assinatura confirmada! Ativando…'); return; }
       if (v.data?.need_account) { openAuth(); return; }
-      setNote(v.data?.error || 'Pagamento feito, mas não consegui validar — tenta Restaurar');
+      setNote(v.data?.error || 'Pagamento feito, mas não consegui validar, tenta Restaurar');
     } catch (e) {
       setLoading(false);
       if (e === 'user_canceled' || /canceled/i.test(String(e))) return; // fechou a sheet, sem erro
-      setNote('Não consegui abrir o pagamento do Google Play — tenta de novo');
+      setNote('Não consegui abrir o pagamento do Google Play, tenta de novo');
     }
   }
 
@@ -115,7 +115,7 @@ export default function Premium() {
     } catch (e) {
       setLoading(false);
       if (/no_purchase/.test(String(e))) setNote('Nenhuma assinatura ativa encontrada na sua conta Google.');
-      else setNote('Não consegui restaurar — tenta de novo');
+      else setNote('Não consegui restaurar, tenta de novo');
     }
   }
 
@@ -124,7 +124,7 @@ export default function Premium() {
     setLoading(true); setNote('');
     const res = await api('/billing/checkout', { method: 'POST', body: '{}' });
     if (res.ok && res.data.url) {
-      // no APK abre no navegador do celular — checkout do Stripe fica mais
+      // no APK abre no navegador do celular, checkout do Stripe fica mais
       // confiável fora do WebView e volta pro app pelo deep link
       if (isNative) {
         const { Browser } = await import('@capacitor/browser');
@@ -136,11 +136,11 @@ export default function Premium() {
     }
     setLoading(false);
     if (res.data?.need_account) { openAuth(); return; }
-    setNote(res.data?.error || 'Não consegui abrir o pagamento — tenta de novo');
+    setNote(res.data?.error || 'Não consegui abrir o pagamento, tenta de novo');
   }
 
   async function manage() {
-    // na Play Store o default é gerenciar no Google Play — MAS quem assinou
+    // na Play Store o default é gerenciar no Google Play - MAS quem assinou
     // pelo Stripe (site/APK) tem que cair no portal do Stripe, senão não
     // acha a assinatura pra cancelar
     const hasPlaySub = !!user?.google_purchase_token;
@@ -151,7 +151,7 @@ export default function Premium() {
     }
     if (billing === 'play' && hasStripeSub && !hasPlaySub) {
       // assinatura Stripe dentro do app da Play: portal abre no navegador
-      // do sistema (manage/cancel de assinatura existente é permitido —
+      // do sistema (manage/cancel de assinatura existente é permitido -
       // não é induzir compra nova)
       const res = await api('/billing/portal', { method: 'POST', body: '{}' });
       if (res.ok && res.data.url) {
@@ -205,14 +205,14 @@ export default function Premium() {
 
         {isPremium ? (
           <>
-            <div className="premium-active">✅ Você já é Premium — valeu por agitar!</div>
+            <div className="premium-active">✅ Você já é Premium, valeu por agitar!</div>
             <button className="btn-secondary big" onClick={manage} disabled={loading}>
               {loading ? 'Abrindo…' : billing === 'play' ? '🛍️ Gerenciar no Google Play' : '💳 Gerenciar assinatura'}
             </button>
             <p className="hint">
               {billing === 'play'
-                ? 'Cancelar, trocar pagamento ou ver faturas — tudo na sua conta do Google Play.'
-                : 'Cancelar, trocar cartão ou ver faturas — tudo no portal seguro do Stripe.'}
+                ? 'Cancelar, trocar pagamento ou ver faturas, tudo na sua conta do Google Play.'
+                : 'Cancelar, trocar cartão ou ver faturas, tudo no portal seguro do Stripe.'}
             </p>
           </>
         ) : user?.is_anon ? (
@@ -220,7 +220,7 @@ export default function Premium() {
             <button className="btn-primary big premium-cta" onClick={openAuth}>
               🔒 Criar conta pra assinar
             </button>
-            <p className="hint">O Premium é só pra contas criadas — entra com Google ou cria usuário e senha.</p>
+            <p className="hint">O Premium é só pra contas criadas, entra com Google ou cria usuário e senha.</p>
           </>
         ) : (
           <>
@@ -229,7 +229,7 @@ export default function Premium() {
             </button>
             {billing === 'play' && (
               <button className="btn-secondary" style={{ marginTop: 8, width: '100%' }} onClick={restorePlay} disabled={loading}>
-                ♻️ Já assinei — restaurar compra
+                ♻️ Já assinei, restaurar compra
               </button>
             )}
           </>
@@ -240,7 +240,7 @@ export default function Premium() {
             <a className="btn-primary" style={{ display: 'inline-block', padding: '10px 18px', borderRadius: 12, textDecoration: 'none' }}
               href={`agita://premium?sub=${subParam}`}
               onClick={(e) => {
-                // iframe invisível: abre o app sem navegar a página —
+                // iframe invisível: abre o app sem navegar a página -
                 // href direto caía na tela de erro do Chrome se o scheme falhasse
                 e.preventDefault();
                 const f = document.createElement('iframe');
@@ -254,7 +254,7 @@ export default function Premium() {
         <p className="hint">
           {billing === 'play'
             ? 'Pagamento seguro pelo Google Play.'
-            : 'Pagamento seguro via Stripe — cartão, Pix e mais.'}
+            : 'Pagamento seguro via Stripe, cartão, Pix e mais.'}
         </p>
       </div>
     </div>
