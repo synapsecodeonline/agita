@@ -1341,7 +1341,8 @@ export default function Home() {
                   {p.status === 'LIVE' && p.people > 0 && (
                     <Tooltip direction="top" offset={[0, -8]}>{p.people} no rolê</Tooltip>
                   )}
-                  <Popup>
+                  <Popup className="ev-popup">
+                    <div className="ev-popup-body">
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
                     <><br /><small>🏠 rolê criado por usuário</small></>
@@ -1353,6 +1354,7 @@ export default function Home() {
                       onClick={() => openParty(p)}>
                       {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
                     </button>
+                    </div>
                   </Popup>
                 </Marker>
               </React.Fragment>

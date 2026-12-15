@@ -284,31 +284,31 @@ body.chat-fs .app { max-width: none; }
      renderizada - no WebView do Android o overlay scrollbar com
      'auto' só aparece durante o gesto e some, com 'scroll' o trilho
      fica visível o tempo todo */
-  max-height: 62vh; overflow-y: scroll; overflow-x: hidden;
+  max-height: 52vh; overflow-y: scroll; overflow-x: hidden;
   scrollbar-gutter: stable;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255,107,74,.5) rgba(255,255,255,.06);
+  scrollbar-width: auto;
+  scrollbar-color: #ff6b4a rgba(255,255,255,.12);
 }
-/* scrollbar customizada (WebKit) — fina, trilha sutil, polegar no
-   gradiente do accent do app */
+/* scrollbar customizada (WebKit) — grossa e sempre visível */
 .ev-popup .ev-popup-body::-webkit-scrollbar {
-  width: 8px; display: block;
+  width: 12px; display: block;
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-track {
-  background: rgba(255,255,255,.05);
+  background: rgba(255,255,255,.14);
   border-radius: 999px;
+  border: 2px solid rgba(20,16,31,.5);
   margin: 4px 0;
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--accent), #ff8f5c);
+  background: var(--accent);
   border-radius: 999px;
   border: 2px solid rgba(20,16,31,.6);
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
+  background: #ff8f5c;
 }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,
