@@ -276,14 +276,15 @@ body.chat-fs .app { max-width: none; }
 .leaflet-popup-content {
   margin: 12px 14px; font-size: .85rem; line-height: 1.5;
 }
-/* popup de evento tem descrição longa — sem teto ele crescia além da
-   tela e cortava o fim (ETA/botão). 65vh + scroll só quando precisa */
-.leaflet-popup.ev-popup .leaflet-popup-content {
+/* o scroll fica numa div NOSSA dentro do popup - o
+   .leaflet-popup-content do Leaflet não respeitava o overflow no
+   WebView do Android (a gutter/scrollbar nunca renderizava) */
+.ev-popup .ev-popup-body {
   /* overflow SCROLL (não auto): força a gutter do scrollbar sempre
      renderizada - no WebView do Android o overlay scrollbar com
      'auto' só aparece durante o gesto e some, com 'scroll' o trilho
      fica visível o tempo todo */
-  max-height: 65vh; overflow-y: scroll; overflow-x: hidden;
+  max-height: 62vh; overflow-y: scroll; overflow-x: hidden;
   scrollbar-gutter: stable;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
@@ -293,24 +294,25 @@ body.chat-fs .app { max-width: none; }
 }
 /* scrollbar customizada (WebKit) — fina, trilha sutil, polegar no
    gradiente do accent do app */
-.leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar {
+.ev-popup .ev-popup-body::-webkit-scrollbar {
   width: 8px; display: block;
 }
-.leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-track {
+.ev-popup .ev-popup-body::-webkit-scrollbar-track {
   background: rgba(255,255,255,.05);
   border-radius: 999px;
   margin: 4px 0;
 }
-.leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-thumb {
+.ev-popup .ev-popup-body::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, var(--accent), #ff8f5c);
   border-radius: 999px;
   border: 2px solid rgba(20,16,31,.6);
 }
-.leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-thumb:hover {
+.ev-popup .ev-popup-body::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
 }
-/* botão "link do rolê" no popup do evento — secundário, abaixo do CTA */
-.ev-popup .ev-link-btn {
+/* botões do popup do evento — link do rolê e ingresso ficam empilhados */
+.ev-popup .ev-link-btn,
+.ev-popup .ev-ticket-btn {
   display: block; width: 100%; margin-top: 8px;
   padding: 8px 10px; font-size: .8rem;
 }

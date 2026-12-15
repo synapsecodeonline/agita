@@ -3,11 +3,23 @@ import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap, Marker, T
 import { divIcon } from 'leaflet';
 import { useNavigate } from 'react-router-dom';
 import { api, ensurePushSubscription, getInstallId, requestNativeGeoPermission, syncGeofences } from '../api.js';
+import { App as CapApp } from '@capacitor/app';
 import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
 import { getGeo, saveGeo } from '../geo.js';
 import 'leaflet/dist/leaflet.css';
+
+// link externo (ingresso do evento): no APK abre no navegador do sistema,
+// na web abre aba nova
+function openExternal(url) {
+  if (!url) return;
+  if (window.Capacitor?.isNativePlatform?.()) {
+    CapApp.openUrl({ url }).catch(() => window.open(url, '_blank'));
+  } else {
+    window.open(url, '_blank');
+  }
+}
 
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371, t = d => d * Math.PI / 180;
@@ -1359,6 +1371,7 @@ export default function Home() {
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
                 <Popup className="ev-popup">
+                  <div className="ev-popup-body">
                   <b>🎫 {ev.name}</b><br />
                   <small>{ci.icon} {ci.label} · 🎟️ evento oficial</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
@@ -1375,6 +1388,15 @@ export default function Home() {
                     onClick={() => openEvent(ev)}>
                     💬 Entrar no bate-papo
                   </button>
+                  {ev.url && (
+                    <button className="btn-secondary ev-ticket-btn"
+                      onClick={e => {
+                        e.stopPropagation();
+                        openExternal(ev.url);
+                      }}>
+                      🎟️ Ir para o ingresso
+                    </button>
+                  )}
                   {ev.linked_party_id && (
                     <button className="btn-secondary ev-link-btn"
                       onClick={e => {
@@ -1388,6 +1410,7 @@ export default function Home() {
                       {copiedLink === ev.id ? '✅ link copiado!' : '🔗 link do rolê'}
                     </button>
                   )}
+                  </div>
                 </Popup>
               </Marker>
             </React.Fragment>
