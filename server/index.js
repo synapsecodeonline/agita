@@ -931,9 +931,9 @@ async function isHere(userId, party, coords) {
 }
 
 // ---------- bares do OpenStreetMap (Overpass) ----------
-// cache por célula de ~11km por 12h — Overpass é rate-limited e bares
-// quase não mudam. Chamado dentro do /api/events: uma rotina só.
-const BAR_CACHE_TTL = 12 * 3600e3;
+// cache por célula de ~1km por 2h — Overpass é rate-limited e o user
+// pediu dados mais frescos (12h deixava bar novo/inativo velho demais)
+const BAR_CACHE_TTL = 2 * 3600e3;
 const barCache = new Map(); // "lat1,lng1" -> { at, bars }
 
 // overpass-api.de baniu o IP do VPS ("queries permanently banned") -
@@ -969,7 +969,7 @@ async function photonBars(lat, lng) {
           // "Bar"/"bar."/sem nome não serve pra chat - filtra genéricos
           if (!name || name.length <= 2 || /^(bar|pub|boteco)\.?$/i.test(name)) continue;
           if (!isFinite(flat) || !isFinite(flng) || p.countrycode !== 'BR' || !inBrazil(flat, flng)) continue;
-          if (haversineM(lat, lng, flat, flng) > 6500) continue;
+          if (haversineM(lat, lng, flat, flng) > 3200) continue;
           const id = `osm-${TYPE[p.osm_type] || p.osm_type}-${p.osm_id}`;
           if (!out.has(id)) out.set(id, { id, name, lat: flat, lng: flng, amenity: tag });
         }
@@ -981,8 +981,8 @@ async function photonBars(lat, lng) {
 
 async function getBarsFor(lat, lng) {
   if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
-  const radius = 6000;
-  const cell = `${lat.toFixed(1)},${lng.toFixed(1)}`;
+  const radius = 3000; // raio de caminhada - 6km enchia o mapa de bar
+  const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`; // ~1km: raio menor exige cache mais fino
   const hit = barCache.get(cell);
   if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return hit.bars;
   const q = `[out:json][timeout:25];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
