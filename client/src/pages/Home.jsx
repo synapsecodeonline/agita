@@ -1481,7 +1481,12 @@ export default function Home() {
                   <EtaBit pos={pos} to={[ev.lat, ev.lng]}
                     preset={ev.eta_min ? { min: ev.eta_min, km: ev.eta_km, walk: ev.eta_walk } : null} />
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
-                  {ev.description ? <><br /><small>{clipDesc(ev.description)}</small></> : null}
+                  {ev.description ? (
+                    <details className="ev-desc">
+                      <summary>📄 ver descrição</summary>
+                      <small>{clipDesc(ev.description, 800)}</small>
+                    </details>
+                  ) : null}
                   <br />
                   <button className="btn-primary"
                     onClick={() => openEvent(ev)}>

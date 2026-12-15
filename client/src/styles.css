@@ -331,6 +331,17 @@ body.chat-fs .app { max-width: none; }
   pointer-events: auto; cursor: pointer; touch-action: none;
 }
 .ev-popup .ev-scroll-thumb:active { background: rgba(255,255,255,.55); }
+/* descrição do evento recolhida por padrão - popup compacto, sem
+   depender de scroll; abrir estica e o scroll interno cobre o resto */
+.ev-popup .ev-desc { margin-top: 6px; }
+.ev-popup .ev-desc summary {
+  cursor: pointer; font-size: .78rem; font-weight: 800;
+  color: var(--accent); list-style: none; user-select: none;
+}
+.ev-popup .ev-desc summary::-webkit-details-marker { display: none; }
+.ev-popup .ev-desc summary::after { content: ' ▸'; }
+.ev-popup .ev-desc[open] summary::after { content: ' ▾'; }
+.ev-popup .ev-desc small { display: block; margin-top: 4px; }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,
 .ev-popup .ev-ticket-btn {
