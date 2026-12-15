@@ -89,7 +89,7 @@ export default function IntroGate() {
       <div className="intro-content">
         <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
         <p className="intro-sub">
-          Os rolês rolando perto de você, mapa ao vivo, chat, fotos e paquera.
+          Os rolês rolando perto de você, mapa ao vivo, bate-papo, fotos e paquera.
           Entra pra ver quem tá na festa e chamar a galera.
         </p>
         {googleReady ? (

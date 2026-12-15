@@ -182,7 +182,7 @@ export default function AuthModal({ onClose }) {
               ))}
             </div>
 
-            <p className="hint" style={{ marginTop: 12 }}>Cor do seu nome no chat</p>
+            <p className="hint" style={{ marginTop: 12 }}>Cor do seu nome no bate-papo</p>
             <div className="color-grid">
               {COLORS.map(c => (
                 <button key={c} type="button"

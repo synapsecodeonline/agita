@@ -60,7 +60,7 @@ function openExternal(url) {
   }
 }
 
-// baixa foto/vídeo do chat direto pro dispositivo:
+// baixa foto/vídeo do bate-papo direto pro dispositivo:
 // APK → MediaStore (aparece na galeria/Downloads); web → blob download
 async function downloadMedia(dataUrl, name = 'agita', onDone) {
   const isVideo = dataUrl.startsWith('data:video');
@@ -129,7 +129,7 @@ const FLIRT_LINES = [
 // guia rápido por tipo de rolê, pra explicar o app e usar o que cada um tem de essencial
 const TYPE_TIPS = {
   festinha: ['Rolêzinho: quem chega depois entra por quem já tá dentro', '📍 marca onde tá rolando pra galera se achar', '🛡️ confirmação de encontro: prova de que você avisou alguém'],
-  after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática, saiu do rolê, some do chat', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
+  after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática, saiu do rolê, some do bate-papo', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
   openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
   rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎧 playlist do rolê define o clima, respeita o set', '🛡️ em multidão, confirmação de encontro salva'],
   eletrônica: ['Noite de eletrônica: 📍 marca o ponto de encontro da galera', '🎧 o set do rolê define o clima, respeita o groove', '🛡️ confirmação de encontro: quem foi embora avisa alguém'],
@@ -287,7 +287,7 @@ export default function Party() {
   const { user, openAuth } = useAuth();
   const [party, setParty] = useState(null);
   // dica "o rolê é o bate-papo": aparece 1x por rolê por aparelho -
-  // explica o conceito sem ocupar o topo do chat pra sempre
+  // explica o conceito sem ocupar o topo do bate-papo pra sempre
   const [showBpHint, setShowBpHint] = useState(false);
   useEffect(() => {
     if (!party?.id) return;
@@ -313,7 +313,7 @@ export default function Party() {
     document.body.classList.toggle('chat-fs', chatFs);
     if (Capacitor.isNativePlatform()) {
       // no APK esconde também as barras do sistema (status/nav) - o CSS
-      // só cobre o chrome do app. Cleanup restaura se sair do chat
+      // só cobre o chrome do app. Cleanup restaura se sair do bate-papo
       SystemUi.set({ enabled: chatFs }).catch(() => {});
     }
     return () => {
@@ -372,7 +372,7 @@ export default function Party() {
   }, [menuOpen, menuAnchor]);
   const [live, setLive] = useState(null); // {by, started, frame, is_me}
   const [liveFrame, setLiveFrame] = useState(null); // só p/ saber se tem frame (condicional)
-  const liveFrameRef = useRef(null);  // frame mais recente, atualiza o <img> direto, sem re-render do chat
+  const liveFrameRef = useRef(null);  // frame mais recente, atualiza o <img> direto, sem re-render do bate-papo
   const liveImgRef = useRef(null);
   const [liveOpen, setLiveOpen] = useState(false);
   const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
@@ -436,7 +436,7 @@ export default function Party() {
   const [geoState, setGeoState] = useState('pending'); // pending | ok | denied
   const [distance, setDistance] = useState(null);
   const [loadErr, setLoadErr] = useState(''); // último erro ao carregar a festa, visível na tela de loading
-  const [atBottom, setAtBottom] = useState(true); // scroll do chat colado embaixo → esconde o botão ↓
+  const [atBottom, setAtBottom] = useState(true); // scroll do bate-papo colado embaixo → esconde o botão ↓
   const [joinFx, setJoinFx] = useState(false); // animação "você entrou no rolê"
   const joinFxDone = useRef(false);
   const chatRef = useRef(null);
@@ -827,7 +827,7 @@ export default function Party() {
     }
   }, [rtcStream, rtcMuted]);
   // refs estáveis: identidade constante entre renders → React não desanexa/reattacha
-  // o <video>/<img> a cada mensagem do chat (causava piscadas no vídeo da live)
+  // o <video>/<img> a cada mensagem do bate-papo (causava piscadas no vídeo da live)
   const attachRtcVideo = useCallback(el => {
     rtcVideoRef.current = el;
     const s = rtcStreamRef.current;
@@ -1001,7 +1001,7 @@ export default function Party() {
       n.add(p.id);
       return n;
     });
-    flash(res.data.blocked ? `🚫 ${p.display_name || 'A pessoa'} bloqueada, some do chat` : `✅ ${p.display_name || 'A pessoa'} desbloqueada`);
+    flash(res.data.blocked ? `🚫 ${p.display_name || 'A pessoa'} bloqueada, some do bate-papo` : `✅ ${p.display_name || 'A pessoa'} desbloqueada`);
     setPersonMenu(null);
     api('/blocks').then(r => {
       if (r.ok) setBlockedIds(new Set([...(r.data.blocked || []), ...(r.data.blockers || [])]));
@@ -2259,15 +2259,15 @@ export default function Party() {
     (reactionsByTarget[m.ref_id] ||= []).push(m);
   });
   // paquera não aparece no chat, só conta no "😘 Quem te paquerou"
-  // bloqueados/bloqueadores somem do chat (server já filtra o histórico)
+  // bloqueados/bloqueadores somem do bate-papo (server já filtra o histórico)
   const visibleMessages = messages.filter(m =>
     m.kind !== 'reaction' && m.kind !== 'flirt' &&
     !(m.user_id && blockedIds.has(m.user_id)));
-  // primeiro "chegou no rolê" do chat, é onde o anônimo vê a sugestão de login
+  // primeiro "chegou no rolê" do bate-papo, é onde o anônimo vê a sugestão de login
   const firstJoinMsgId = visibleMessages.find(m =>
     m.kind === 'system' && typeof m.body === 'string' && m.body.includes('chegou no rolê'))?.id;
   // índice da 1ª mensagem não lida, ganha o divisor "Novas mensagens";
-  // some quando o usuário volta pro fim do chat (unreadFromId avança no scroll)
+  // some quando o usuário volta pro fim do bate-papo (unreadFromId avança no scroll)
   const firstNewIdx = visibleMessages.findIndex(m => m.id > unreadFromId.current);
   const newBelow = atBottom ? 0 : visibleMessages.filter(m => m.id > unreadFromId.current).length;
   // quem tem carona combinada fica travado: não oferta, não pede, não chama
@@ -2419,7 +2419,7 @@ export default function Party() {
             title={chatFs ? 'Sair da tela cheia' : 'Tela cheia'}>
             <Icon name={chatFs ? 'minimize' : 'fullscreen'} size={15} />
           </button>
-          {active && <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={14} /></button>}
+          {active && <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do bate-papo"><Icon name="logout" size={14} /></button>}
         </div>
       </div>
 
@@ -2430,7 +2430,7 @@ export default function Party() {
               ? 'Localização bloqueada, libera pra entrar no rolê'
               : geoState === 'pending'
                 ? 'Localizando...'
-                : 'Localização perdida, reativa pra participar do chat'}
+                : 'Localização perdida, reativa pra participar do bate-papo'}
           </span>
           <button className="geo-banner-btn" onClick={() => {
             // iOS Safari não reabre o prompt depois de negado, só ajustes do site
@@ -2583,7 +2583,7 @@ export default function Party() {
       )}
 
       {/* viewer fullscreen via portal: vive no <body>, então nenhum overflow/
-          transform do chat consegue prender ou cortar a modal */}
+          transform do bate-papo consegue prender ou cortar a modal */}
       {live && liveOpen && createPortal(
         <div className="live-viewer" onClick={() => setLiveOpen(false)}>
           <div className="live-viewer-top" onClick={e => e.stopPropagation()}>
@@ -2664,7 +2664,7 @@ export default function Party() {
       )}
 
       <div className="chat-tabs">
-        <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
+        <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Bate-papo</button>
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>📸 Mídia{photos.length > 0 ? ` (${photos.length})` : ''}</button>
         {/* encerrado: 😘/🛻 viram HISTÓRICO, abrem normal sem gate de
             distância/presença (o server libera pra quem já participou) */}
@@ -2723,7 +2723,7 @@ export default function Party() {
       <div className="chat" ref={chatRef} onScroll={onChatScroll}>
         {visibleMessages.length === 0 && (
           <div className="chat-empty">
-            <p>O chat tá em silêncio...</p>
+            <p>O bate-papo tá em silêncio...</p>
             <p className="hint">Manda um "cheguei", fala do som, da galera...</p>
           </div>
         )}
@@ -2747,7 +2747,7 @@ export default function Party() {
                       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
                       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
                     </svg>
-                    {' '}Entra com sua conta e libera o rolê inteiro, chat, reações, fotos e paquera 🔥
+                    {' '}Entra com sua conta e libera o rolê inteiro, bate-papo, reações, fotos e paquera 🔥
                   </button>
                 )}
               </React.Fragment>
@@ -2958,7 +2958,7 @@ export default function Party() {
       )}
 
       {chatLocked && (
-        <div className="chat-notice">🔒 Chat trancado pelo mediador, só leitura e reações</div>
+        <div className="chat-notice">🔒 Bate-papo trancado pelo mediador, só leitura e reações</div>
       )}
 
       {typingName && <div className="typing-bar">{typingName} tá digitando...</div>}
@@ -3006,7 +3006,7 @@ export default function Party() {
             const p = posRef.current; if (p) loadParty(p.lat, p.lng);
           }}
           style={{ cursor: 'pointer' }}>
-          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Chat trancado' : geoState !== 'ok' ? '📍 Toca pra ativar a localização' : '⏳ Confirmando presença no rolê...'} />
+          <input className="text-input" disabled placeholder={chatLocked ? '🔒 Bate-papo trancado' : geoState !== 'ok' ? '📍 Toca pra ativar a localização' : '⏳ Confirmando presença no rolê...'} />
           <button type="submit" className="btn-send" disabled>➤</button>
         </form>
       )}
@@ -3096,7 +3096,7 @@ export default function Party() {
             value={text}
             onChange={e => { setText(e.target.value); onType(); }}
             onFocus={onType}
-            placeholder="Joga a energia no chat..."
+            placeholder="Joga a energia no bate-papo..."
             maxLength={500}
           />
           <button type="submit" className="btn-send" disabled={!text.trim()}>➤</button>
@@ -3261,7 +3261,7 @@ export default function Party() {
           <div className="modal rides-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowRides(false)}>✕</button>
             <h2>🛻 Carona</h2>
-            <p className="hint">Oferece ou pede carona pra quem tá no rolê, a proposta aparece no chat.</p>
+            <p className="hint">Oferece ou pede carona pra quem tá no rolê, a proposta aparece no bate-papo.</p>
             {rideDraft ? (
               <form className="poll-form" onSubmit={e => { e.preventDefault(); postRide(rideDraft, rideNote); }}>
                 <input className="text-input" value={rideNote} onChange={e => setRideNote(e.target.value)}
@@ -3437,7 +3437,7 @@ export default function Party() {
                   ))}
                 </div>
                 )}
-                <h3 style={{ margin: '18px 0 6px' }}>🚫 Filtro do chat</h3>
+                <h3 style={{ margin: '18px 0 6px' }}>🚫 Filtro do bate-papo</h3>
                 <p className="hint">Palavras banidas, separadas por vírgula. Mensagens com elas são bloqueadas.</p>
                 <input className="text-input" style={{ width: '100%', marginBottom: 8 }}
                   placeholder="ex: nome1, nome2, termo" value={bannedText}
@@ -3454,7 +3454,7 @@ export default function Party() {
             <button className="modal-close" onClick={() => setConfirmFor(null)}>✕</button>
             <h2>🛡️ Confirmação de encontro</h2>
             <p>Pede pra <b>{confirmFor.display_name}</b> confirmar que vocês tão juntos.
-              {' '}O pedido e a resposta <b>aparecem no chat</b>, nada fica secreto.</p>
+              {' '}O pedido e a resposta <b>aparecem no bate-papo</b>, nada fica secreto.</p>
             <div className="confirm-actions">
               <button className="btn-primary" onClick={() => askConfirm(confirmFor, true)}>🛡️ Enviar pedido de confirmação</button>
             </div>
