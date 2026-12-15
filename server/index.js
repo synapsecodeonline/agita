@@ -944,6 +944,41 @@ const OVERPASS_HOSTS = [
   'https://overpass-api.de/api/interpreter',
 ];
 
+// fallback quando TODOS os mirrors Overpass estão fora/banidos:
+// Photon (komoot) é geocoder OSM sem key - q é obrigatório e casa por
+// texto, então consulta por vogal comum ('a'/'e' cobrem quase todo
+// nome em PT) x amenity bar/pub. Menos completo que Overpass (top 50
+// por consulta), mas sempre responde.
+async function photonBars(lat, lng) {
+  const out = new Map();
+  const TYPE = { N: 'node', W: 'way', R: 'relation' };
+  for (const tag of ['bar', 'pub']) {
+    for (const q of ['a', 'e']) {
+      try {
+        const u = `https://photon.komoot.io/api/?q=${q}&lat=${lat}&lon=${lng}&osm_tag=amenity:${tag}&limit=50`;
+        const r = await fetch(u, {
+          headers: { 'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)' },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!r.ok) continue;
+        const j = await r.json();
+        for (const f of j.features || []) {
+          const p = f.properties || {};
+          const [flng, flat] = f.geometry?.coordinates || [];
+          const name = (p.name || '').trim();
+          // "Bar"/"bar."/sem nome não serve pra chat - filtra genéricos
+          if (!name || name.length <= 2 || /^(bar|pub|boteco)\.?$/i.test(name)) continue;
+          if (!isFinite(flat) || !isFinite(flng) || p.countrycode !== 'BR' || !inBrazil(flat, flng)) continue;
+          if (haversineM(lat, lng, flat, flng) > 6500) continue;
+          const id = `osm-${TYPE[p.osm_type] || p.osm_type}-${p.osm_id}`;
+          if (!out.has(id)) out.set(id, { id, name, lat: flat, lng: flng, amenity: tag });
+        }
+      } catch { /* próxima consulta */ }
+    }
+  }
+  return [...out.values()];
+}
+
 async function getBarsFor(lat, lng) {
   if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
   const radius = 6000;
@@ -980,7 +1015,12 @@ async function getBarsFor(lat, lng) {
       break; // mirror respondeu → usa esse resultado
     } catch { /* tenta o próximo host */ }
   }
-  if (bars === null) return hit?.bars || []; // todos os mirrors fora
+  if (bars === null) {
+    // mirrors Overpass todos fora → Photon como rede de segurança
+    const ph = await photonBars(lat, lng);
+    if (!ph.length) return hit?.bars || [];
+    bars = ph;
+  }
   // quantas pessoas estão no bate-papo de cada bar agora
   const counts = {};
   for (const row of await db.prepare(`
