@@ -1230,11 +1230,11 @@ export default function Home() {
             <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
           </span>
           <span className="chat-preview">
-            Bate-papo do rolê "{p.name}"
+            {p.creator_name ? `por ${p.creator_name}` : 'rolê de usuário'}
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-            {' '}· {p.people || 0} no rolê · rolê de usuário{p.creator_name ? ` · por ${p.creator_name}` : ''}
+            {' '}· {p.people || 0} no rolê · rolê de usuário
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
