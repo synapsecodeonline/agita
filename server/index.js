@@ -1148,6 +1148,11 @@ app.get('/api/parties', auth, async (req, res) => {
     parties = (await db.prepare(`
       SELECT p.*,
         (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        (SELECT u.display_name FROM users u WHERE u.id = p.created_by) creator_name,
+        (SELECT GROUP_CONCAT(dn, ', ') FROM (
+          SELECT u2.display_name dn FROM checkins c5 JOIN users u2 ON u2.id = c5.user_id
+          WHERE c5.party_id = p.id AND c5.last_seen > datetime('now','-45 minutes')
+          GROUP BY c5.user_id ORDER BY MAX(c5.last_seen) DESC LIMIT 4)) present_names,
         EXISTS(SELECT 1 FROM checkins c3 WHERE c3.party_id = p.id AND c3.user_id = ?
           AND c3.last_seen > datetime('now','-45 minutes')) you_in,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
@@ -1168,6 +1173,11 @@ app.get('/api/parties', auth, async (req, res) => {
   } else {
     parties = (await db.prepare(`
       SELECT p.*, (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
+        (SELECT u.display_name FROM users u WHERE u.id = p.created_by) creator_name,
+        (SELECT GROUP_CONCAT(dn, ', ') FROM (
+          SELECT u2.display_name dn FROM checkins c5 JOIN users u2 ON u2.id = c5.user_id
+          WHERE c5.party_id = p.id AND c5.last_seen > datetime('now','-45 minutes')
+          GROUP BY c5.user_id ORDER BY MAX(c5.last_seen) DESC LIMIT 4)) present_names,
         EXISTS(SELECT 1 FROM checkins c3 WHERE c3.party_id = p.id AND c3.user_id = ?
           AND c3.last_seen > datetime('now','-45 minutes')) you_in,
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))

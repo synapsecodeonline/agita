@@ -190,6 +190,12 @@ const EVENT_CAT_META = {
   esportes: { icon: '⚽', label: 'Esportes' }, infantil: { icon: '🧸', label: 'Infantil' },
   religioso: { icon: '⛪', label: 'Religioso' }, bares: { icon: '🍻', label: 'Bares', color: EVENT_COLOR }, outros: { icon: '🎪', label: 'Outros' },
 };
+// nome de exibição da fonte do evento agendado (scheduled_events.source)
+const EV_SOURCE_NAMES = {
+  sympla: 'Sympla', ingresse: 'Ingresse', bilheteria: 'Bilheteria Digital',
+  meubilhete: 'MeuBilhete', funwave: 'Funwave', rolebom: 'Rolebom',
+};
+const evSource = (s) => EV_SOURCE_NAMES[s] || (s ? s[0].toUpperCase() + s.slice(1) : null);
 // festa LIVE com gente suficiente vira "NO TALO" no termômetro
 const BOMBANDO_MIN = 10;
 const partyLabel = (p, st) =>
@@ -1209,7 +1215,7 @@ export default function Home() {
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-            {' '}· {p.people || 0} no rolê · rolê de usuário
+            {' '}· {p.people || 0} no rolê · rolê de usuário{p.creator_name ? ` · por ${p.creator_name}` : ''}
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
@@ -1442,6 +1448,8 @@ export default function Home() {
                     <ScrollBody>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
+                    {p.creator_name ? <><br /><small>👤 criado por {p.creator_name}</small></> : null}
+                    {p.present_names ? <><br /><small>👥 {p.present_names}</small></> : null}
                     <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
@@ -1472,7 +1480,7 @@ export default function Home() {
                 <Popup className="ev-popup">
                   <ScrollBody>
                   <b>🎫 {ev.name}</b><br />
-                  <small>{ci.icon} {ci.label} · 🎟️ evento oficial</small>
+                  <small>{ci.icon} {ci.label} · 🎟️ evento oficial{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
                   <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {ev.ends_at ? ` → ${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
@@ -1647,7 +1655,7 @@ export default function Home() {
                           <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
                         </span>
                         <span className="chat-preview">
-                          {ci.label} · evento oficial{ev.venue ? ` · ${ev.venue}` : ''}
+                          {ci.label} · evento oficial{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
                         </span>
                         <span className="chat-meta">
                           {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
