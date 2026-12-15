@@ -1272,7 +1272,7 @@ export default function Home() {
       {evSync && (
         <div className="ev-sync">
           <div className="ev-sync-label">
-            📡 Atualizando eventos de "{evSync.city}" nos sites…
+            📡 Atualizando eventos de <b>{evSync.city}</b>…
           </div>
           <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
         </div>
