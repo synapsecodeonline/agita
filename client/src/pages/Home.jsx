@@ -1501,7 +1501,7 @@ export default function Home() {
                 <Popup className="ev-popup">
                   <ScrollBody>
                   <b>🎫 {ev.name}</b><br />
-                  <small>{ci.icon} {ci.label} · 🎟️ evento oficial{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
+                  <small>{ci.icon} {ci.label} · 🎟️ Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
                   <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {ev.ends_at ? ` → ${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
@@ -1678,7 +1678,7 @@ export default function Home() {
                           <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
                         </span>
                         <span className="chat-preview">
-                          {ci.label} · evento oficial{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
+                          {ci.label} · Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
                         </span>
                         <span className="chat-meta">
                           {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
