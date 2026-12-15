@@ -68,9 +68,6 @@ const NON_PARTY_VETO = new RegExp(
 // regra — usada na coleta E na leitura (/api/events), então nem linha
 // velha/stale escapa.
 export function mapEventVisible(e) {
-  // TEMP (pedido do usuário): mapa aberto pra QUALQUER tipo/categoria
-  // de evento — testar se algo exibe. Reverter depois do teste.
-  return true;
   const cat = e.category || 'outros';
   if (!MAP_CATEGORIES.has(cat)) return false;
   const txt = `${e.name || ''} ${e.description || ''} ${e.venue || ''}`;

@@ -198,7 +198,10 @@ export function eventCategory(text) {
   // que casam nos dois formatos — flat nunca quebra match existente.
   const t = (text || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
   for (const [cat, re] of EVENT_CATEGORY_RULES) {
-    if (re.test(t)) return cat;
+    if (re.test(t)) {
+      // 'eletronica' é sinônimo de 'festa' — nunca devolve chip próprio
+      return cat === 'eletronica' ? 'festa' : cat;
+    }
   }
   return 'outros';
 }

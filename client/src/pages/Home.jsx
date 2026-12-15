@@ -396,8 +396,11 @@ export default function Home() {
   }, [tab, events, pos]);
   // contagem por categoria só das que TEM evento hoje no mapa — chip
   // some quando não tem evento daquele tipo (sem filtro morto)
+  // 'eletronica' é sinônimo de 'festa' — categoria velha/stale nunca
+  // ganha chip próprio, conta junto com Festas
+  const normEvCat = (c) => (c === 'eletronica' ? 'festa' : (c || 'outros'));
   const evCatCounts = {};
-  todayEvents.forEach(e => { const c = e.category || 'outros'; evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
+  todayEvents.forEach(e => { const c = normEvCat(e.category); evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
   // união das chaves do config + categorias presentes — se o /config
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
@@ -1060,7 +1063,7 @@ export default function Home() {
   // coleta publica (o usuário nunca fica olhando mapa vazio)
   const syncing = !!evSync;
   const mapEvents = useMemo(() => {
-    const list = todayEvents.filter(e => evCatActive === 'all' || (e.category || 'outros') === evCatActive);
+    const list = todayEvents.filter(e => evCatActive === 'all' || normEvCat(e.category) === evCatActive);
     // fonte sem endereço do venue pin o evento no CENTROIDE da cidade —
     // vários eventos caem no mesmo ponto e os marcadores se empilham
     // ("faltam pontos no mapa"). Agrupa os a <400m e espalha num círculo
@@ -1343,7 +1346,7 @@ export default function Home() {
           })}
           {framed && !mapFlying && mapEvents.map(ev => {
             const ec = eventColor(ev.category);
-            const ci = evCatInfo(ev.category);
+            const ci = evCatInfo(normEvCat(ev.category));
             return (
             <React.Fragment key={ev.id}>
               <Circle center={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]} radius={ev.radius_m || 400}
@@ -1447,7 +1450,7 @@ export default function Home() {
           // eventos = UMA entrada por categoria REALMENTE no mapa —
           // legenda: só a descrição (sem contagem), igual à pin
           const evCatsOnMap = new Set();
-          mapEvents.forEach(e => evCatsOnMap.add(e.category || 'outros'));
+          mapEvents.forEach(e => evCatsOnMap.add(normEvCat(e.category)));
           [...evCatsOnMap].forEach(c => {
             const ci = evCatInfo(c);
             items.push({ icon: ci.icon, label: ci.label });
@@ -1502,7 +1505,7 @@ export default function Home() {
               ...mapEvents.map(ev => ({
                 d: pos && ev.lat != null ? haversineKm(pos[0], pos[1], ev.lat, ev.lng) : 0,
                 el: (() => {
-                  const ci = evCatInfo(ev.category);
+                  const ci = evCatInfo(normEvCat(ev.category));
                   return (
                     <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
                       <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
