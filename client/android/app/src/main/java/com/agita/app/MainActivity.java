@@ -26,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GeofencePlugin.class);
         registerPlugin(PlayBillingPlugin.class);
         registerPlugin(PipPlugin.class);
+        registerPlugin(SystemUiPlugin.class);
         super.onCreate(savedInstanceState);
         handleIntent(getIntent());
         // ponte pro JS abrir a tela "Abrir links compatíveis" do Android

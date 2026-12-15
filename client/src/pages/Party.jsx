@@ -12,6 +12,7 @@ import { getGeo, saveGeo } from '../geo.js';
 
 const MicPermission = registerPlugin('MicPermission');
 const CamPermission = registerPlugin('CameraPermission');
+const SystemUi = registerPlugin('AgitaSystemUi');
 
 // no APK, pede as permissões nativas do Android antes do getUserMedia -
 // é isso que faz a tela de permissão aparecer (WebView não mostra dialog própria)
@@ -310,7 +311,15 @@ export default function Party() {
   // fora da árvore do Party - cleanup garante que nunca vaza
   useEffect(() => {
     document.body.classList.toggle('chat-fs', chatFs);
-    return () => document.body.classList.remove('chat-fs');
+    if (Capacitor.isNativePlatform()) {
+      // no APK esconde também as barras do sistema (status/nav) - o CSS
+      // só cobre o chrome do app. Cleanup restaura se sair do chat
+      SystemUi.set({ enabled: chatFs }).catch(() => {});
+    }
+    return () => {
+      document.body.classList.remove('chat-fs');
+      if (Capacitor.isNativePlatform()) SystemUi.set({ enabled: false }).catch(() => {});
+    };
   }, [chatFs]);
 
 
