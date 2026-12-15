@@ -258,6 +258,7 @@ if (!partyCols.includes('dj_user_id')) await db.exec('ALTER TABLE parties ADD CO
 if (!partyCols.includes('dj_link')) await db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
 if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 if (!partyCols.includes('event_id')) await db.exec('ALTER TABLE parties ADD COLUMN event_id TEXT');
+if (!partyCols.includes('bar_id')) await db.exec('ALTER TABLE parties ADD COLUMN bar_id TEXT');
 
 // ---------- eventos agendados (Rolebom → mapa) ----------
 // event_catalog: TODOS os eventos já raspados, todos os gêneros (futuro incluso)

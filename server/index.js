@@ -930,15 +930,62 @@ async function isHere(userId, party, coords) {
   return haversineM(lat, lng, party.lat, party.lng) <= party.radius_m + 200 + acc;
 }
 
+// ---------- bares do OpenStreetMap (Overpass) ----------
+// cache por célula de ~11km por 12h — Overpass é rate-limited e bares
+// quase não mudam. Sempre que o usuário pedir, tenta cache primeiro.
+const BAR_CACHE_TTL = 12 * 3600e3;
+const barCache = new Map(); // "lat1,lng1" -> { at, bars }
+
+app.get('/api/bars', auth, async (req, res) => {
+  const lat = +req.query.lat, lng = +req.query.lng;
+  const radius = Math.min(Math.max(+(req.query.radius) || 6000, 2000), 12000);
+  if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return res.json({ bars: [] });
+  const cell = `${lat.toFixed(1)},${lng.toFixed(1)}`;
+  const hit = barCache.get(cell);
+  if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return res.json({ bars: hit.bars });
+  const q = `[out:json][timeout:25];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
+  try {
+    const r = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(q),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!r.ok) throw new Error('overpass ' + r.status);
+    const j = await r.json();
+    const bars = (j.elements || [])
+      .map(e => ({
+        id: `osm-${e.type}-${e.id}`,
+        name: e.tags?.name || '',
+        lat: e.lat ?? e.center?.lat,
+        lng: e.lon ?? e.center?.lon,
+        amenity: e.tags?.amenity || 'bar',
+      }))
+      .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
+    // quantas pessoas estão no bate-papo de cada bar agora
+    const counts = {};
+    for (const row of await db.prepare(`
+      SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
+      FROM parties p JOIN checkins c ON c.party_id = p.id
+      WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
+      GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
+    const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
+    barCache.set(cell, { at: Date.now(), bars: out });
+    res.json({ bars: out });
+  } catch {
+    res.json({ bars: hit?.bars || [] }); // overpass fora → cache velho ou vazio
+  }
+});
+
 app.post('/api/checkin', auth, async (req, res) => {
-  const { lat, lng, acc, party_id, event_id, name, private: isPrivate, type, install_id } = req.body || {};
+  const { lat, lng, acc, party_id, event_id, bar_id, bar_name, bar_lat, bar_lng, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS
   // GPS bugado/fora do Brasil criava rolê em qualquer lugar do mapa —
   // coordenada impossível é rejeitada na entrada
   if (hasCoords && !inBrazil(lat, lng))
     return res.status(400).json({ error: 'localização inválida' });
-  if (!hasCoords && !party_id && !event_id)
+  if (!hasCoords && !party_id && !event_id && !bar_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
     return res.status(403).json({ error: 'Rolê secreto é recurso premium', premium: true });
@@ -973,6 +1020,21 @@ app.post('/api/checkin', auth, async (req, res) => {
       party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
       sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
+    }
+  } else if (bar_id) {
+    // bar do OpenStreetMap: bate-papo PERMANENTE do local — entra de
+    // qualquer lugar (modo longe), nunca morre vazio nem no fim do dia.
+    const bLat = +bar_lat, bLng = +bar_lng;
+    if (!isFinite(bLat) || !isFinite(bLng) || !inBrazil(bLat, bLng))
+      return res.status(400).json({ error: 'local do bar inválido' });
+    party = await db.prepare(`SELECT * FROM parties WHERE bar_id = ? AND status NOT IN ('ENDED','ARCHIVED')`).get(bar_id);
+    if (!party) {
+      const id = uuid();
+      const bname = cleanPartyName(bar_name, 80) || 'Bar';
+      await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, bar_id) VALUES (?,?,?,?,?,?,?,?,?)`)
+        .run(id, bname, bLat, bLng, req.user.id, 0, 'festinha', 200, bar_id);
+      party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
+      io.emit('party:new', party);
     }
   } else if (party_id) {
     party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
@@ -1155,6 +1217,7 @@ app.get('/api/parties', auth, async (req, res) => {
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
       FROM parties p
       WHERE p.status NOT IN ('ENDED','ARCHIVED')
+        AND p.bar_id IS NULL
         AND ((p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
           OR EXISTS (SELECT 1 FROM checkins c2 WHERE c2.party_id = p.id AND c2.user_id = ?))
         AND ((p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?)
@@ -1173,7 +1236,7 @@ app.get('/api/parties', auth, async (req, res) => {
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
-      FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED')
+      FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.bar_id IS NULL
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
     `).all(req.user.id, req.user.id)).map(partyWithLastMsg);
@@ -1715,7 +1778,7 @@ app.post('/api/parties/:id/style', auth, async (req, res) => {
 
 
 app.post('/api/parties/:id/leave', auth, async (req, res) => {
-  const party = await db.prepare('SELECT id, event_id, status FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT id, event_id, bar_id, status FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
   // túmulo de saída: sem ele o heartbeat do socket (INSERT OR IGNORE)
@@ -1723,10 +1786,10 @@ app.post('/api/parties/:id/leave', auth, async (req, res) => {
   await db.prepare(`INSERT OR REPLACE INTO party_leaves (user_id, party_id, left_at) VALUES (?,?,datetime('now'))`).run(req.user.id, party.id);
   // rolê orgânico que ficou VAZIO encerra na hora — antes o criador
   // "saía" mas a festa continuava LIVE no mapa por horas ("não sai
-  // de verdade"). Rolê de evento (event_id) NÃO encerra: o bate-papo
-  // é permanente e o histórico importa.
+  // de verdade"). Rolê de evento (event_id) e bate-papo de bar (bar_id)
+  // NÃO encerram: são permanentes e o histórico importa.
   const remaining = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id))?.n || 0;
-  if (!party.event_id && !['ENDED', 'ARCHIVED'].includes(party.status) && remaining === 0) {
+  if (!party.event_id && !party.bar_id && !['ENDED', 'ARCHIVED'].includes(party.status) && remaining === 0) {
     await db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
     io.emit('party:state', { id: party.id, status: 'ENDED' });
     broadcastParty(party.id).catch(() => {});

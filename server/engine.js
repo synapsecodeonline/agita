@@ -10,8 +10,9 @@ const q = {
   activeParties: db.prepare(`
     SELECT DISTINCT p.* FROM parties p
     JOIN checkins c ON c.party_id = p.id
-    WHERE c.last_seen > datetime('now', '-${ACTIVITY_WINDOW_MIN + COOLING_MIN + 60} minutes')
-       OR p.status IN ('CANDIDATE','LIVE','COOLING')
+    WHERE (c.last_seen > datetime('now', '-${ACTIVITY_WINDOW_MIN + COOLING_MIN + 60} minutes')
+       OR p.status IN ('CANDIDATE','LIVE','COOLING'))
+      AND p.bar_id IS NULL
   `),
   usersActive: db.prepare(`
     SELECT COUNT(DISTINCT user_id) n, MAX(last_seen) last
