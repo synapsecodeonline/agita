@@ -1530,7 +1530,9 @@ export default function Home() {
                       🎟️ Ir para o ingresso
                     </button>
                   )}
-                  {ev.linked_party_id && (
+                  {/* link do rolê só quando NÃO tem ingresso - evento com
+                      url mostra só "Ir para o ingresso" (menos botões) */}
+                  {ev.linked_party_id && !ev.url && (
                     <button className="btn-secondary ev-link-btn"
                       onClick={e => {
                         e.stopPropagation();
