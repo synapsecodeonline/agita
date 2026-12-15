@@ -258,7 +258,19 @@ if (!partyCols.includes('dj_user_id')) await db.exec('ALTER TABLE parties ADD CO
 if (!partyCols.includes('dj_link')) await db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
 if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 if (!partyCols.includes('event_id')) await db.exec('ALTER TABLE parties ADD COLUMN event_id TEXT');
-if (!partyCols.includes('bar_id')) await db.exec('ALTER TABLE parties ADD COLUMN bar_id TEXT');
+// bar_id existiu numa versão (bares do OpenStreetMap) - feature removida:
+// apaga os bate-papos de bar (filhos caem por cascade/expurgo manual)
+// e dropa a coluna de vez
+if (partyCols.includes('bar_id')) {
+  const barParties = (await db.prepare('SELECT id FROM parties WHERE bar_id IS NOT NULL').all()).map(r => r.id);
+  for (const pid of barParties) {
+    for (const t of ['checkins', 'messages', 'party_leaves', 'party_access', 'rides', 'party_cmods', 'snapshots', 'confirm_requests', 'confirmations']) {
+      try { await db.prepare(`DELETE FROM ${t} WHERE party_id=?`).run(pid); } catch {}
+    }
+  }
+  await db.prepare('DELETE FROM parties WHERE bar_id IS NOT NULL').run();
+  try { await db.exec('ALTER TABLE parties DROP COLUMN bar_id'); } catch {}
+}
 
 // ---------- eventos agendados (Rolebom → mapa) ----------
 // event_catalog: TODOS os eventos já raspados, todos os gêneros (futuro incluso)

@@ -930,134 +930,15 @@ async function isHere(userId, party, coords) {
   return haversineM(lat, lng, party.lat, party.lng) <= party.radius_m + 200 + acc;
 }
 
-// ---------- bares do OpenStreetMap (Overpass) ----------
-// cache por célula de ~1km por 2h — Overpass é rate-limited e o user
-// pediu dados mais frescos (12h deixava bar novo/inativo velho demais)
-const BAR_CACHE_TTL = 2 * 3600e3;
-const barCache = new Map(); // "lat1,lng1" -> { at, bars }
-
-// overpass-api.de baniu o IP do VPS ("queries permanently banned") -
-// mirrors públicos com User-Agent identificado; tenta em ordem
-const OVERPASS_HOSTS = [
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass-api.de/api/interpreter',
-];
-
-// fallback quando TODOS os mirrors Overpass estão fora/banidos:
-// Photon (komoot) é geocoder OSM sem key - q é obrigatório e casa por
-// texto, então consulta por vogal comum ('a'/'e' cobrem quase todo
-// nome em PT) x amenity bar/pub. Menos completo que Overpass (top 50
-// por consulta), mas sempre responde.
-async function photonBars(lat, lng) {
-  const out = new Map();
-  const TYPE = { N: 'node', W: 'way', R: 'relation' };
-  // as 4 consultas (bar/pub x vogal a/e) em PARALELO - sequencial eram
-  // ~60s de timeout em série segurando o /api/events inteiro
-  const jobs = [];
-  for (const tag of ['bar', 'pub']) {
-    for (const q of ['a', 'e']) {
-      jobs.push((async () => {
-        try {
-          const u = `https://photon.komoot.io/api/?q=${q}&lat=${lat}&lon=${lng}&osm_tag=amenity:${tag}&limit=50`;
-          const r = await fetch(u, {
-            headers: { 'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)' },
-            signal: AbortSignal.timeout(12000),
-          });
-          if (!r.ok) return;
-          const j = await r.json();
-          for (const f of j.features || []) {
-            const p = f.properties || {};
-            const [flng, flat] = f.geometry?.coordinates || [];
-            const name = (p.name || '').trim();
-            // "Bar"/"bar."/sem nome não serve pra chat - filtra genéricos
-            if (!name || name.length <= 2 || /^(bar|pub|boteco)\.?$/i.test(name)) continue;
-            if (!isFinite(flat) || !isFinite(flng) || p.countrycode !== 'BR' || !inBrazil(flat, flng)) continue;
-            if (haversineM(lat, lng, flat, flng) > 3200) continue;
-            const id = `osm-${TYPE[p.osm_type] || p.osm_type}-${p.osm_id}`;
-            if (!out.has(id)) out.set(id, { id, name, lat: flat, lng: flng, amenity: tag });
-          }
-        } catch { /* próxima consulta */ }
-      })());
-    }
-  }
-  await Promise.all(jobs);
-  return [...out.values()];
-}
-
-// dedup: /api/events roda a cada 15s por usuário - sem isso cada poll
-// com cache vencido disparava uma nova rodada Overpass+Photon pra mesma
-// célula e os fetches se empilhavam no servidor
-const barInflight = new Map(); // cell -> Promise<bars>
-
-async function getBarsFor(lat, lng) {
-  if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
-  const radius = 3000; // raio de caminhada - 6km enchia o mapa de bar
-  const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`; // ~1km: raio menor exige cache mais fino
-  const hit = barCache.get(cell);
-  if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return hit.bars;
-  if (barInflight.has(cell)) return barInflight.get(cell);
-  const p = (async () => {
-    const q = `[out:json][timeout:20];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
-    let bars = null;
-    for (const host of OVERPASS_HOSTS) {
-      try {
-        const r = await fetch(host, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)',
-          },
-          body: 'data=' + encodeURIComponent(q),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!r.ok) continue;
-        const j = await r.json();
-        // mirror pode devolver {"error": "banned"} com HTTP 200 - sem
-        // esse guard o vazio virava cache e o mapa ficava sem bar
-        if (j.error || !Array.isArray(j.elements)) continue;
-        bars = j.elements
-          .map(e => ({
-            id: `osm-${e.type}-${e.id}`,
-            name: e.tags?.name || '',
-            lat: e.lat ?? e.center?.lat,
-            lng: e.lon ?? e.center?.lon,
-            amenity: e.tags?.amenity || 'bar',
-          }))
-          .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
-        break; // mirror respondeu → usa esse resultado
-      } catch { /* tenta o próximo host */ }
-    }
-    if (bars === null) {
-      // mirrors Overpass todos fora → Photon como rede de segurança
-      const ph = await photonBars(lat, lng);
-      if (ph.length) bars = ph;
-    }
-    if (bars === null) return hit?.bars || []; // tudo fora → cache velho ou vazio
-    // quantas pessoas estão no bate-papo de cada bar agora
-    const counts = {};
-    for (const row of await db.prepare(`
-      SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
-      FROM parties p JOIN checkins c ON c.party_id = p.id
-      WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
-      GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
-    const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
-    barCache.set(cell, { at: Date.now(), bars: out });
-    return out;
-  })().finally(() => barInflight.delete(cell));
-  barInflight.set(cell, p);
-  return p;
-}
-
 app.post('/api/checkin', auth, async (req, res) => {
-  const { lat, lng, acc, party_id, event_id, bar_id, bar_name, bar_lat, bar_lng, name, private: isPrivate, type, install_id } = req.body || {};
+  const { lat, lng, acc, party_id, event_id, name, private: isPrivate, type, install_id } = req.body || {};
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
   const accM = Math.min(Math.max(+acc || 0, 0), 500); // margem de erro do GPS
   // GPS bugado/fora do Brasil criava rolê em qualquer lugar do mapa —
   // coordenada impossível é rejeitada na entrada
   if (hasCoords && !inBrazil(lat, lng))
     return res.status(400).json({ error: 'localização inválida' });
-  if (!hasCoords && !party_id && !event_id && !bar_id)
+  if (!hasCoords && !party_id && !event_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
     return res.status(403).json({ error: 'Rolê secreto é recurso premium', premium: true });
@@ -1092,21 +973,6 @@ app.post('/api/checkin', auth, async (req, res) => {
       party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
       io.emit('party:new', party);
       sendPushToAll('🎧 Novo rolê no Agita!', partyName_, '/festa/' + id);
-    }
-  } else if (bar_id) {
-    // bar do OpenStreetMap: bate-papo PERMANENTE do local — entra de
-    // qualquer lugar (modo longe), nunca morre vazio nem no fim do dia.
-    const bLat = +bar_lat, bLng = +bar_lng;
-    if (!isFinite(bLat) || !isFinite(bLng) || !inBrazil(bLat, bLng))
-      return res.status(400).json({ error: 'local do bar inválido' });
-    party = await db.prepare(`SELECT * FROM parties WHERE bar_id = ? AND status NOT IN ('ENDED','ARCHIVED')`).get(bar_id);
-    if (!party) {
-      const id = uuid();
-      const bname = cleanPartyName(bar_name, 80) || 'Bar';
-      await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, bar_id) VALUES (?,?,?,?,?,?,?,?,?)`)
-        .run(id, bname, bLat, bLng, req.user.id, 0, 'festinha', 200, bar_id);
-      party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
-      io.emit('party:new', party);
     }
   } else if (party_id) {
     party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(party_id);
@@ -1289,7 +1155,6 @@ app.get('/api/parties', auth, async (req, res) => {
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
       FROM parties p
       WHERE p.status NOT IN ('ENDED','ARCHIVED')
-        AND p.bar_id IS NULL
         AND ((p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
           OR EXISTS (SELECT 1 FROM checkins c2 WHERE c2.party_id = p.id AND c2.user_id = ?))
         AND ((p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?)
@@ -1308,7 +1173,7 @@ app.get('/api/parties', auth, async (req, res) => {
         (SELECT json_object('body', m.body, 'kind', m.kind, 'created_at', m.created_at, 'name', COALESCE(u.display_name,'Sistema'))
          FROM messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.party_id = p.id ORDER BY m.id DESC LIMIT 1) last_msg
-      FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.bar_id IS NULL
+      FROM parties p WHERE p.status NOT IN ('ENDED','ARCHIVED')
         AND (p.is_private = 0 OR EXISTS (SELECT 1 FROM party_access pa WHERE pa.party_id = p.id AND pa.user_id = ?))
       ORDER BY CASE p.status WHEN 'LIVE' THEN 0 WHEN 'COOLING' THEN 1 ELSE 2 END, p.created_at DESC LIMIT 50
     `).all(req.user.id, req.user.id)).map(partyWithLastMsg);
@@ -1399,11 +1264,6 @@ app.get('/api/events', auth, async (req, res) => {
   // Sem eles, cai na posição do usuário como antes.
   const cLatQ = parseFloat(req.query.clat), cLonQ = parseFloat(req.query.clon);
   const filterPos = isFinite(cLatQ) && isFinite(cLonQ) ? [cLatQ, cLonQ] : userPos;
-  // bares do OpenStreetMap na MESMA rotina dos eventos - SEMPRE da
-  // posição do usuário (GPS/IP), nunca do centro do mapa. Dispara AQUI
-  // em paralelo com o resto: se demorar, a resposta sai sem eles e o
-  // próximo poll (15s) já pega do cache - o mapa nunca espera bar.
-  const barsP = userPos ? getBarsFor(userPos[0], userPos[1]) : Promise.resolve(null);
   // mapa = agenda DA CIDADE do usuário: só eventos a <=80km (cobre a
   // região metropolitana inteira — Águas Lindas, Luziânia, Valparaíso
   // pra Brasília; Grande SP pro paulistano) e corta evento de outro
@@ -1445,14 +1305,7 @@ app.get('/api/events', auth, async (req, res) => {
   // (clat/clon) — não a do GPS: arrastar pra outra cidade tem que
   // reportar o progresso DAQUELA cidade, senão a barra mente
   const sync = filterPos ? await collectProgressFor(filterPos[0], filterPos[1]) : null;
-  // espera no máx 8s pelos bares - timeout devolve null e o client
-  // MANTÉM os bares que já tinha (Array.isArray(null) = false). A
-  // busca continua em background e cacheia pro próximo poll.
-  const bars = await Promise.race([
-    barsP,
-    new Promise(r => setTimeout(() => r(null), 8000)),
-  ]);
-  res.json({ events: near, bars, collected_at: collectedAt, sync });
+  res.json({ events: near, collected_at: collectedAt, sync });
 });
 
 // posição aproximada por IP (ip-api.com free, sem key) — fallback de
@@ -1862,7 +1715,7 @@ app.post('/api/parties/:id/style', auth, async (req, res) => {
 
 
 app.post('/api/parties/:id/leave', auth, async (req, res) => {
-  const party = await db.prepare('SELECT id, event_id, bar_id, status FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT id, event_id, status FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
   // túmulo de saída: sem ele o heartbeat do socket (INSERT OR IGNORE)
@@ -1870,10 +1723,10 @@ app.post('/api/parties/:id/leave', auth, async (req, res) => {
   await db.prepare(`INSERT OR REPLACE INTO party_leaves (user_id, party_id, left_at) VALUES (?,?,datetime('now'))`).run(req.user.id, party.id);
   // rolê orgânico que ficou VAZIO encerra na hora — antes o criador
   // "saía" mas a festa continuava LIVE no mapa por horas ("não sai
-  // de verdade"). Rolê de evento (event_id) e bate-papo de bar (bar_id)
-  // NÃO encerram: são permanentes e o histórico importa.
+  // de verdade"). Rolê de evento (event_id) NÃO encerra: o bate-papo
+  // é permanente e o histórico importa.
   const remaining = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id))?.n || 0;
-  if (!party.event_id && !party.bar_id && !['ENDED', 'ARCHIVED'].includes(party.status) && remaining === 0) {
+  if (!party.event_id && !['ENDED', 'ARCHIVED'].includes(party.status) && remaining === 0) {
     await db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
     io.emit('party:state', { id: party.id, status: 'ENDED' });
     broadcastParty(party.id).catch(() => {});

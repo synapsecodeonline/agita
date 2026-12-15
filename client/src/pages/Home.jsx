@@ -308,7 +308,6 @@ export default function Home() {
   });
   const [secretInfo, setSecretInfo] = useState(false);
   const [events, setEvents] = useState([]);
-  const [bars, setBars] = useState([]); // bares do OpenStreetMap perto de você
   const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
@@ -402,9 +401,6 @@ export default function Home() {
   const normEvCat = (c) => (c === 'eletronica' ? 'festa' : (c || 'outros'));
   const evCatCounts = {};
   todayEvents.forEach(e => { const c = normEvCat(e.category); evCatCounts[c] = (evCatCounts[c] || 0) + 1; });
-  // bares do OpenStreetMap também contam pro chip 🍻 - sem isso o filtro
-  // "Bares" só existia se um EVENTO de bar coincidisse no dia
-  if (bars.length) evCatCounts.bares = (evCatCounts.bares || 0) + bars.length;
   // união das chaves do config + categorias presentes, se o /config
   // falhar, os chips ainda aparecem com label/ícone de fallback
   const evCatKeys = [...new Set([...Object.keys(eventCats), ...Object.keys(evCatCounts)])]
@@ -668,9 +664,6 @@ export default function Home() {
   const applyEvents = (r) => {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
-    // bares do OpenStreetMap vêm embutidos na resposta dos eventos -
-    // só atualiza quando o server mandou o campo (sem posição ele omite)
-    if (Array.isArray(r.data.bars)) setBars(r.data.bars);
     // sync = coleta RODANDO AGORA na cidade da posição (manual ou a
     // agendada de fundo, tanto faz: a barra aparece SEMPRE). pct=100
     // é a entrada "recém-terminada" que fica 20min no server, serve
@@ -762,8 +755,6 @@ export default function Home() {
     // do mapa: arrastar o mapa não pode trocar a agenda da tela.
     // Manda a posição: o server devolve eta_min/eta_km por evento.
     const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
-    // eventos + bares do OpenStreetMap vêm na MESMA resposta do
-    // /api/events (o server embute os dois na rotina única)
     const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
     Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
@@ -944,24 +935,6 @@ export default function Home() {
     })();
   }
 
-  // bar do OpenStreetMap → entra no bate-papo permanente do local
-  // (server cria o rolê na 1ª vez, depois é sempre o mesmo)
-  function openBar(b) {
-    (async () => {
-      const res = await api('/checkin', {
-        method: 'POST',
-        body: JSON.stringify({
-          bar_id: b.id, bar_name: b.name, bar_lat: b.lat, bar_lng: b.lng,
-          install_id: getInstallId(),
-          ...(pos ? { lat: pos[0], lng: pos[1], acc: typeof posAcc === 'number' ? posAcc : undefined } : {})
-        })
-      });
-      const pid = res.data?.party?.id;
-      if (pid) navigate('/festa/' + pid);
-      else notify(res.data?.error || 'Não rolou entrar no bate-papo');
-    })();
-  }
-
   // drag-to-scroll do seletor de tipos, no desktop (mouse) o overflow-x
   // não responde a swipe; com pointer events o usuário arrasta a file.
   // Touch fica de fora: scroll nativo já funciona.
@@ -1112,24 +1085,6 @@ export default function Home() {
   // rolês de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
   const visibleParties = catFiltered ? [] : mapParties;
-  // bares do mapa: aparecem no filtro "todos" e no chip 🍻 Bares; em
-  // bairro boêmio dezenas caem em <400m - espalha num círculo (mesmo
-  // truque dos eventos) senão os marcadores ficam um em cima do outro
-  const mapBars = useMemo(() => {
-    if (catFiltered && evCatActive !== 'bares') return [];
-    const out = [];
-    for (const b of bars) {
-      const cluster = out.filter(o => haversineKm(o.lat, o.lng, b.lat, b.lng) < 0.4);
-      if (!cluster.length) { out.push({ ...b, _mlat: b.lat, _mlng: b.lng }); continue; }
-      const i = cluster.length;
-      const ang = i * 2.39996;
-      const rad = 0.004 * (1 + Math.floor(i / 8));
-      out.push({ ...b,
-        _mlat: b.lat + Math.cos(ang) * rad,
-        _mlng: b.lng + Math.sin(ang) * rad / Math.max(Math.cos(b.lat * Math.PI / 180), 0.2) });
-    }
-    return out;
-  }, [bars, catFiltered, evCatActive]);
   const partyRow = (p, mine) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
@@ -1438,24 +1393,6 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          {framed && !mapFlying && mapBars.map(b => (
-            <Marker key={b.id} position={[b._mlat ?? b.lat, b._mlng ?? b.lng]}
-              icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">🍻</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
-              {b.people > 0 && (
-                <Tooltip direction="top" offset={[0, -8]}>{b.people} no bate-papo</Tooltip>
-              )}
-              <Popup className="ev-popup">
-                <b>🍻 {b.name}</b><br />
-                <small>🍻 Bar · bate-papo permanente{b.people > 0 ? ` · 👥 ${b.people} agora` : ''}</small>
-                <EtaBit pos={pos} to={[b.lat, b.lng]} />
-                <br />
-                <button className="btn-primary"
-                  onClick={() => openBar(b)}>
-                  💬 Bate-papo do bar
-                </button>
-              </Popup>
-            </Marker>
-          ))}
           <PopupSync onPopup={setPopupOpen} />
           <PopupRecenter />
           <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
@@ -1515,7 +1452,6 @@ export default function Home() {
           // legenda: só a descrição (sem contagem), igual à pin
           const evCatsOnMap = new Set();
           mapEvents.forEach(e => evCatsOnMap.add(normEvCat(e.category)));
-          if (mapBars.length) evCatsOnMap.add('bares');
           [...evCatsOnMap].forEach(c => {
             const ci = evCatInfo(c);
             items.push({ icon: ci.icon, label: ci.label });
