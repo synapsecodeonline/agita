@@ -3463,40 +3463,6 @@ async function notifyNearby(party_id, user_id, lat, lng, io) {
   }
 }
 
-// ---------- enquetes automáticas: surgem de vez em quando nas festas ativas ----------
-const AUTO_POLLS = [
-  { q: '🔥 Se o grave pudesse falar, o que ele diria agora?', options: ['"não para"', '"sobe"', '"é sexta"', '"respeita"'] },
-  { q: '😏 Quem aqui veio pelo som — e ficou pela companhia?', options: ['Eu 🙋', 'Só a música', 'Depende do drop', 'Modo low profile'] },
-  { q: '🥂 O que tá segurando a noite — drink ou água?', options: ['Drink', 'Água (responsável)', 'Os dois', 'Só o grave'] },
-  { q: '🎧 Qual faixa do set tá na cabeça de todo mundo?', options: ['A que abriu', 'O drop do meio', 'A próxima', 'Sei lá, tô fora 😵'] },
-  { q: '👀 Quem já foi pego dançando sozinho hoje?', options: ['Eu 😏', 'Vi acontecer', 'Só observei', 'A roda tava cheia'] },
-  { q: '💋 Olha de soslaio: quem tá merecendo uma atenção agora?', options: ['Eu mesmo(a)', 'Tem vários', 'Tô focado(a) na música', 'Não reparei'] },
-  { q: '🚽 Banheiro: zona de guerra ou tranquilo?', options: ['Guerra total', 'Deu sorte', 'Nem fui ainda', 'Fila eterna'] },
-  { q: '🌡️ O rolê tá quente ou já esfriou?', options: ['Pegando fogo 🔥', 'Morno', 'Frio demais', 'Perfeito'] },
-  { q: '🍾 Champanhe ou cerveja? Escolhe seu veneno', options: ['Champanhe 🥂', 'Cerva gelada', 'Os dois', 'Só água'] },
-  { q: '🕺 Quem já arrumou par pra dançar hoje? Conta como foi', options: ['Eu!', 'Quase', 'Só observei', 'A roda dominada'] },
-  { q: '🎚️ Volume: no talo ou no ponto?', options: ['No talo 🔊', 'No ponto', 'Quero mais grave', 'Tá bom assim'] },
-  { q: '💧 Água check: quem hidratou hoje?', options: ['Eu 💪', 'Vou agora', 'Esqueci', 'Suco conta?'] },
-  { q: '😈 Maior fria da noite até agora?', options: ['Tropecei na roda', 'Chorei no drop', 'Perdi o grupo', 'Nenhuma, tá perfeito'] },
-  { q: '🌙 Plano pro depois ou só sobrevivência?', options: ['After já', 'Casa amanhã cedo', 'Depende do ânimo', 'Mais uma!'] },
-  { q: '🏆 Melhor momento da noite até agora?', options: ['O drop do DJ', 'A roda inteira', 'Meu crush', 'Ainda vai vir o melhor'] },
-];
-setInterval(async () => {
-  const live = await db.prepare(`SELECT id FROM parties WHERE status='LIVE'`).all();
-  for (const p of live) {
-    const people = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(p.id)).n;
-    if (people < 2) continue;
-    const lastPoll = await db.prepare(`SELECT created_at FROM messages WHERE party_id=? AND kind='poll' ORDER BY id DESC LIMIT 1`).get(p.id);
-    if (lastPoll && (Date.now() - new Date(lastPoll.created_at + 'Z').getTime()) < 15 * 60000) continue;
-    const q = AUTO_POLLS[Math.floor(Math.random() * AUTO_POLLS.length)];
-    const body = JSON.stringify({ q: q.q, options: q.options.map(t => ({ t, votes: [] })) });
-    const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,NULL,?,'poll')`).run(p.id, body);
-    const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
-    io.to('party:' + p.id).emit('message', msg);
-    console.log(`🗳️ enquete automática na festa ${p.id}`);
-  }
-}, 5 * 60000);
-
 // db agora é async (@libsql): handlers socket/setInterval não passam por
 // middleware de erro — loga rejeições soltas em vez de derrubar o processo
 process.on('unhandledRejection', (e) => console.error('unhandledRejection:', e?.message || e));
