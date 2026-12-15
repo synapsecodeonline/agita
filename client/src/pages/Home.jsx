@@ -27,37 +27,44 @@ function openExternal(url) {
 function ScrollBody({ children }) {
   const ref = useRef(null);
   const thumbRef = useRef(null);
-  const [thumb, setThumb] = useState({ h: 0, y: 0 });
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const update = () => {
+    const th = thumbRef.current;
+    if (!el || !th) return;
+    // polegar posicionado DIRETO no DOM - zero React no caminho do
+    // scroll. Com setState por evento o React agrupa e o polegar
+    // atrasa em relação ao conteúdo ("não chega no fim", "some")
+    const paint = () => {
       const { scrollHeight, clientHeight, scrollTop } = el;
+      const trackH = th.parentElement.clientHeight || clientHeight;
       const scrollable = scrollHeight > clientHeight + 2;
       const h = scrollable
-        ? Math.max(28, Math.min(1, clientHeight / scrollHeight) * clientHeight)
-        : clientHeight;
-      const y = scrollable
-        ? (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - h)
+        ? Math.max(24, Math.min(1, clientHeight / scrollHeight) * trackH)
+        : trackH;
+      const travel = Math.max(0, trackH - h);
+      const y = scrollable && travel > 0
+        ? (scrollTop / (scrollHeight - clientHeight)) * travel
         : 0;
-      setThumb({ h, y });
+      th.style.height = h + 'px';
+      th.style.transform = `translateY(${y}px)`;
+      th.style.opacity = scrollable ? '1' : '0.9';
     };
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    // RO no corpo não dispara quando o CONTEÚDO cresce além do max-height
-    // (a caixa não muda) - MutationObserver pega inserts async (rota, etc)
-    const ro = new ResizeObserver(update);
+    paint();
+    el.addEventListener('scroll', paint, { passive: true });
+    // RO na caixa não pega conteúdo async crescendo (rota do EtaBit etc);
+    // MutationObserver cobre inserts sem depender de resize do pai
+    const ro = new ResizeObserver(paint);
     ro.observe(el);
-    const mo = new MutationObserver(update);
+    const mo = new MutationObserver(paint);
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     return () => {
-      el.removeEventListener('scroll', update);
+      el.removeEventListener('scroll', paint);
       ro.disconnect();
       mo.disconnect();
     };
   }, []);
-  // arrastar o polegar rola o conteúdo - o movimento é relativo ao
-  // deslocamento do dedo dentro do curso útil da trilha (altura - polegar)
+  // arrastar o polegar rola o conteúdo - curso útil = trilha - polegar,
+  // com offset de onde o dedo pegou (vai de ponta a ponta)
   const onThumbDown = e => {
     e.preventDefault();
     const el = ref.current;
@@ -67,10 +74,10 @@ function ScrollBody({ children }) {
     const trackRect = track.getBoundingClientRect();
     const thumbRect = th.getBoundingClientRect();
     const grab = e.clientY - thumbRect.top;
-    const travel = Math.max(1, trackRect.height - thumbRect.height);
-    const maxScroll = el.scrollHeight - el.clientHeight;
     const move = ev => {
+      const travel = Math.max(1, trackRect.height - thumbRect.height);
       const pos = ev.clientY - trackRect.top - grab;
+      const maxScroll = el.scrollHeight - el.clientHeight;
       el.scrollTop = Math.max(0, Math.min(1, pos / travel)) * maxScroll;
     };
     const up = () => {
@@ -89,7 +96,7 @@ function ScrollBody({ children }) {
       </div>
       <div className="ev-scroll" aria-hidden="true">
         <div className="ev-scroll-thumb" ref={thumbRef}
-          style={{ height: thumb.h, transform: `translateY(${thumb.y}px)` }}
+          style={{ height: 0 }}
           onPointerDown={onThumbDown} />
       </div>
     </div>
