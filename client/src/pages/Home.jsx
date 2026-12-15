@@ -1198,7 +1198,7 @@ export default function Home() {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
       <button key={p.id} className={`chat-row${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
-        <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : typeInfo(p.party_type).icon}</span>
+        <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : ''}</span>
         <span className="chat-main">
           <span className="chat-top">
             <b>{p.name}</b>
@@ -1348,7 +1348,7 @@ export default function Home() {
               style={{ '--chip-c': typeColor(key) }}
               onClick={() => setPtype(key)}
               title={t.desc}>
-              <span className="type-chip-icon">{t.icon}</span>
+              <span className="type-chip-icon" />
               <span className="type-chip-main">{t.label}</span>
               {cnt > 0 && <b className="type-chip-count">{cnt}</b>}
               <small className="type-chip-desc">{t.desc}</small>
@@ -1441,7 +1441,7 @@ export default function Home() {
                   <Popup className="ev-popup">
                     <ScrollBody>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
-                    {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
+                    {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
                     <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
@@ -1569,7 +1569,7 @@ export default function Home() {
         {framed && (() => {
           const items = [];
           [...new Set(visibleParties.map(p => p.party_type))].forEach(t =>
-            items.push({ icon: typeInfo(t).icon, label: typeInfo(t).label }));
+            items.push({ label: typeInfo(t).label, dot: typeColor(t) }));
           // eventos = UMA entrada por categoria REALMENTE no mapa -
           // legenda: só a descrição (sem contagem), igual à pin
           const evCatsOnMap = new Set();
@@ -1582,7 +1582,7 @@ export default function Home() {
           // 1 entrada por ícone+rótulo presente no mapa
           const seenLg = new Set();
           const uniqItems = items.filter(it => {
-            const k = it.icon + '|' + it.label;
+            const k = (it.dot || it.icon || '') + '|' + it.label;
             if (seenLg.has(k)) return false;
             seenLg.add(k); return true;
           });
@@ -1591,9 +1591,11 @@ export default function Home() {
             <div className="map-legend" style={overlayStyle}>
               {uniqItems.map((it, i) => (
                 <span key={i} className="map-legend-item" title={it.label}>
-                  {it.badge
-                    ? <span className="map-legend-badge">{it.icon}</span>
-                    : it.icon} {it.label}
+                  {it.dot
+                    ? <i style={{ background: it.dot }} />
+                    : it.badge
+                      ? <span className="map-legend-badge">{it.icon}</span>
+                      : it.icon} {it.label}
                 </span>
               ))}
             </div>

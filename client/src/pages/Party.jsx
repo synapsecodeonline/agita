@@ -2364,7 +2364,7 @@ export default function Party() {
       <div className="party-header">
         <button className="back" onClick={() => navigate(-1)}>‹</button>
         <div className="party-header-info">
-          <h1>{party.is_private ? '🔒 ' : ''}{partyTypes[party.party_type]?.icon || ''} {party.name}</h1>
+          <h1>{party.is_private ? '🔒 ' : ''}{party.name}</h1>
           {tooFar && pos && distance !== null && (
             <p className="party-styles-line">📍 você tá a <b className="dist-blue">{(distance / 1000).toFixed(1)} km</b> desse rolê</p>
           )}
@@ -3129,7 +3129,7 @@ export default function Party() {
         <div className="modal-backdrop" onClick={() => setShowTypeInfo(false)}>
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowTypeInfo(false)}>✕</button>
-            <h2>{partyTypes[party.party_type]?.icon || '🎉'} {partyTypes[party.party_type]?.label || 'Rolê'}</h2>
+            <h2>{partyTypes[party.party_type]?.label || 'Rolê'}</h2>
             <p className="hint">{partyTypes[party.party_type]?.desc || ''}</p>
             <div className="type-tips">
               {(TYPE_TIPS[party.party_type] || []).map((t, i) => (

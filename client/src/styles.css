@@ -1122,7 +1122,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   font-size: .8rem; font-weight: 900;
   box-shadow: 0 2px 6px rgba(0,0,0,.3);
 }
-.type-chip-icon { font-size: 1.45rem; line-height: 1; }
+/* tipo de rolê = ponto na cor específica, sem ícone */
+.type-chip-icon {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--chip-c, var(--muted));
+  border: 2px solid rgba(255,255,255,.85);
+  box-shadow: 0 1px 4px rgba(0,0,0,.35);
+}
 .type-chip-main, .type-chip-desc { max-width: 100%; }
 .type-chip-main { white-space: normal; overflow-wrap: break-word; }
 .type-chip-desc {
