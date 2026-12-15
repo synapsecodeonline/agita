@@ -26,6 +26,7 @@ function openExternal(url) {
 // elemento do app: sempre visível, na cor do tema, proporcional
 function ScrollBody({ children }) {
   const ref = useRef(null);
+  const thumbRef = useRef(null);
   const [thumb, setThumb] = useState({ h: 0, y: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -43,26 +44,43 @@ function ScrollBody({ children }) {
     };
     update();
     el.addEventListener('scroll', update, { passive: true });
+    // RO no corpo não dispara quando o CONTEÚDO cresce além do max-height
+    // (a caixa não muda) - MutationObserver pega inserts async (rota, etc)
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => { el.removeEventListener('scroll', update); ro.disconnect(); };
+    const mo = new MutationObserver(update);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+      mo.disconnect();
+    };
   }, []);
-  // arrastar o polegar rola o conteúdo (mouse/desktop)
+  // arrastar o polegar rola o conteúdo - o movimento é relativo ao
+  // deslocamento do dedo dentro do curso útil da trilha (altura - polegar)
   const onThumbDown = e => {
     e.preventDefault();
     const el = ref.current;
-    if (!el) return;
+    const th = thumbRef.current;
+    const track = th && th.parentElement;
+    if (!el || !th || !track) return;
+    const trackRect = track.getBoundingClientRect();
+    const thumbRect = th.getBoundingClientRect();
+    const grab = e.clientY - thumbRect.top;
+    const travel = Math.max(1, trackRect.height - thumbRect.height);
+    const maxScroll = el.scrollHeight - el.clientHeight;
     const move = ev => {
-      const rect = el.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-      el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
+      const pos = ev.clientY - trackRect.top - grab;
+      el.scrollTop = Math.max(0, Math.min(1, pos / travel)) * maxScroll;
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
   return (
     <div className="ev-popup-clip">
@@ -70,7 +88,7 @@ function ScrollBody({ children }) {
         {children}
       </div>
       <div className="ev-scroll" aria-hidden="true">
-        <div className="ev-scroll-thumb"
+        <div className="ev-scroll-thumb" ref={thumbRef}
           style={{ height: thumb.h, transform: `translateY(${thumb.y}px)` }}
           onPointerDown={onThumbDown} />
       </div>
