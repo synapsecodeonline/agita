@@ -304,6 +304,14 @@ export default function Party() {
   const [youHere, setYouHere] = useState(false);
   const [youParticipant, setYouParticipant] = useState(false); // check-in fresco, dentro ou fora do raio
   const [joinBlocked, setJoinBlocked] = useState(false); // saiu de propósito → auto-join bloqueado até entrar de novo
+  const [chatFs, setChatFs] = useState(false); // tela cheia: esconde topbar/banners do app
+  const toggleFs = () => setChatFs(f => !f);
+  // a classe vai no <body> porque topbar/banners moram no App.jsx,
+  // fora da árvore do Party - cleanup garante que nunca vaza
+  useEffect(() => {
+    document.body.classList.toggle('chat-fs', chatFs);
+    return () => document.body.classList.remove('chat-fs');
+  }, [chatFs]);
 
 
   const [typingName, setTypingName] = useState(null);
@@ -2398,6 +2406,10 @@ export default function Party() {
             )}
           </div>)}
           <button className="btn-mini ghost hdr-icon" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={15} /></button>
+          <button className="btn-mini ghost hdr-icon" onClick={toggleFs}
+            title={chatFs ? 'Sair da tela cheia' : 'Tela cheia'}>
+            <Icon name={chatFs ? 'minimize' : 'fullscreen'} size={15} />
+          </button>
           {active && <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={14} /></button>}
         </div>
       </div>

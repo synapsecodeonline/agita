@@ -52,6 +52,13 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   overscroll-behavior: contain;
 }
 
+/* tela cheia do bate-papo: esconde o chrome do app (topbar, banners,
+   aviso de conexão) e o chat ocupa a viewport inteira */
+body.chat-fs .topbar,
+body.chat-fs .app-banner,
+body.chat-fs .conn-error { display: none !important; }
+body.chat-fs .app { max-width: none; }
+
 /* ---------- topbar ---------- */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
