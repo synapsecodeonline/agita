@@ -288,7 +288,7 @@ body.chat-fs .app { max-width: none; }
 .ev-popup .ev-popup-clip {
   position: relative;
   display: flex; flex-direction: column;
-  max-height: 52vh;
+  max-height: 44vh;
 }
 .ev-popup .ev-popup-body {
   flex: 0 1 auto; min-height: 0;
@@ -306,18 +306,18 @@ body.chat-fs .app { max-width: none; }
 /* trilha sutil sempre visível na borda direita do popup - fica
    FORA do scroller, não rola junto */
 .ev-popup .ev-scroll {
-  position: absolute; top: 0; bottom: 0; right: 3px; width: 6px;
+  position: absolute; top: 0; bottom: 0; right: 4px; width: 4px;
   border-radius: 999px;
-  background: rgba(255,255,255,.10);
+  background: rgba(255,255,255,.05);
   pointer-events: none;
 }
 .ev-popup .ev-scroll-thumb {
-  position: absolute; left: 0; right: 0; top: 0; min-height: 28px;
+  position: absolute; left: 0; right: 0; top: 0; min-height: 24px;
   border-radius: 999px;
-  background: linear-gradient(180deg, var(--accent), #ff8f5c);
-  box-shadow: 0 0 0 1px rgba(20,16,31,.4);
+  background: rgba(255,255,255,.38);
   pointer-events: auto; cursor: pointer; touch-action: none;
 }
+.ev-popup .ev-scroll-thumb:active { background: rgba(255,255,255,.55); }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,
 .ev-popup .ev-ticket-btn {

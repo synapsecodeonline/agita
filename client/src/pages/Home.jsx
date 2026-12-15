@@ -199,7 +199,7 @@ function startsIn(ts) {
 // descrição de evento: colapsa whitespace (fontes mandam texto com
 // quebras/markdown) e corta no limite de PALAVRA, slice(0,160) cortava
 // "INFORMAÇÕES:" no meio e poluía o popup
-function clipDesc(d, max = 180) {
+function clipDesc(d, max = 400) {
   const t = (d || '').replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
   return t.slice(0, max).replace(/\s+\S*$/, '') + '…';
