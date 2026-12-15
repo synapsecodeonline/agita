@@ -305,7 +305,7 @@ export default function Party() {
   const [youHere, setYouHere] = useState(false);
   const [youParticipant, setYouParticipant] = useState(false); // check-in fresco, dentro ou fora do raio
   const [joinBlocked, setJoinBlocked] = useState(false); // saiu de propósito → auto-join bloqueado até entrar de novo
-  const [chatFs, setChatFs] = useState(false); // tela cheia: esconde topbar/banners do app
+  const [chatFs, setChatFs] = useState(true); // bate-papo sempre abre em tela cheia; botão ⛶ sai
   const toggleFs = () => setChatFs(f => !f);
   // a classe vai no <body> porque topbar/banners moram no App.jsx,
   // fora da árvore do Party - cleanup garante que nunca vaza
