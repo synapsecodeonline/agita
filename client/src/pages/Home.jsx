@@ -1491,7 +1491,7 @@ export default function Home() {
           <p className="empty">Cada rolê começa como um bate-papo — crie o seu pra organizar o encontro.</p>
         )}
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0) && (
-          <p className="empty">Nenhum evento ou rolê rolando agora.<br /><b>Toque num evento do mapa pra ver as infos e entrar na conversa.</b></p>
+          <p className="empty">Nenhum evento hoje, explore a aba <b>Faça seu rolê</b> para criar o seu.</p>
         )}
         {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
           <>
