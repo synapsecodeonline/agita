@@ -689,6 +689,15 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   color: var(--muted); font-size: .82rem; text-align: center;
   flex-shrink: 0;
 }
+/* barra "você saiu" com botão de voltar — auto-join não readiciona */
+.join-blocked-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: rgba(20,16,31,.92);
+  color: var(--muted); font-size: .82rem; font-weight: 700;
+  flex-shrink: 0;
+}
+.join-blocked-bar .btn-primary { padding: 8px 14px; font-size: .8rem; white-space: nowrap; }
 .attach-row {
   display: flex; gap: 8px;
   overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;

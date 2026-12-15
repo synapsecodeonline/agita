@@ -1082,6 +1082,17 @@ app.post('/api/checkin', auth, async (req, res) => {
     }
   }
 
+  // auto-join não ressuscita quem saiu de propósito (túmulo em
+  // party_leaves): só check-in explícito — botão "entrar", criar rolê —
+  // limpa a saída. Sem isso, abrir o chat de evento readicionava na
+  // hora e o "sair" nunca valia nada
+  if (req.body?.auto === true) {
+    const tomb = await db.prepare('SELECT 1 FROM party_leaves WHERE user_id=? AND party_id=?').get(req.user.id, party.id);
+    if (tomb) {
+      const n = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=? AND last_seen > datetime('now','-45 minutes')`).get(party.id))?.n || 0;
+      return res.json({ party, people_here: n, rejoin_blocked: true });
+    }
+  }
   // sem coords do client, grava NULL — antes caía nas coords da festa e
   // qualquer checagem de distância via "distância zero" (bug do modo longe)
   const effLat = hasCoords ? lat : null;

@@ -303,6 +303,7 @@ export default function Party() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [youHere, setYouHere] = useState(false);
   const [youParticipant, setYouParticipant] = useState(false); // check-in fresco, dentro ou fora do raio
+  const [joinBlocked, setJoinBlocked] = useState(false); // saiu de propósito → auto-join bloqueado até entrar de novo
 
 
   const [typingName, setTypingName] = useState(null);
@@ -1237,6 +1238,7 @@ export default function Party() {
         setPeople(r.data.people_here);
         setYouHere(r.data.you_are_here);
         setYouParticipant(!!r.data.you_participant);
+        if (r.data.you_participant) setJoinBlocked(false);
         setPeopleList(r.data.people_list || []);
         myPresenceRef.current = (r.data.people_list || []).find(p => p.id === user?.id)?.presence ?? null;
         setMediator(r.data.mediator || null);
@@ -1258,10 +1260,11 @@ export default function Party() {
           lastCheckinTry.current = Date.now();
           api('/checkin', {
             method: 'POST',
-            body: JSON.stringify({ party_id: id, lat, lng, acc: typeof a === 'number' ? a : undefined, install_id: getInstallId() })
+            body: JSON.stringify({ party_id: id, lat, lng, acc: typeof a === 'number' ? a : undefined, install_id: getInstallId(), auto: true })
           }).then(cr => {
             geoLog('checkin', { ok: !!cr.ok, err: cr.data?.error || null });
-            if (cr.ok) { setYouHere(true); setYouParticipant(true); setPeople(cr.data.people_here); }
+            if (cr.ok && cr.data?.rejoin_blocked) setJoinBlocked(true);
+            else if (cr.ok) { setYouHere(true); setYouParticipant(true); setPeople(cr.data.people_here); }
             else autoJoined.current = false; // libera nova tentativa no próximo load
           }).catch(() => { autoJoined.current = false; });
         }
@@ -1277,11 +1280,12 @@ export default function Party() {
           api('/checkin', {
             method: 'POST',
             body: JSON.stringify({
-              party_id: id, install_id: getInstallId(),
+              party_id: id, install_id: getInstallId(), auto: true,
               ...(lat && lng ? { lat, lng, acc: typeof a === 'number' ? a : undefined } : {})
             })
           }).then(cr => {
-            if (cr.ok) { setYouParticipant(true); setPeople(cr.data.people_here); }
+            if (cr.ok && cr.data?.rejoin_blocked) setJoinBlocked(true);
+            else if (cr.ok) { setYouParticipant(true); setPeople(cr.data.people_here); }
             else autoJoinedFar.current = false;
           }).catch(() => { autoJoinedFar.current = false; });
         }
@@ -2086,6 +2090,27 @@ export default function Party() {
     navigate('/');
   }
 
+  // rejoin explícito: o auto-join respeita o túmulo de saída, então quem
+  // saiu só volta por aqui (ou pelo botão do evento) — check-in sem a
+  // flag auto limpa o túmulo no servidor
+  async function rejoinChat() {
+    const p = posRef.current;
+    const cr = await api('/checkin', {
+      method: 'POST',
+      body: JSON.stringify({
+        party_id: id, install_id: getInstallId(),
+        ...(p?.lat && p?.lng ? { lat: p.lat, lng: p.lng, acc: p.acc ?? undefined } : {})
+      })
+    }).catch(() => null);
+    if (cr?.ok) {
+      setJoinBlocked(false);
+      setYouParticipant(true);
+      setYouHere(!!cr.data?.you_are_here);
+      if (cr.data?.people_here != null) setPeople(cr.data.people_here);
+      loadParty(p?.lat, p?.lng);
+    } else flash('Não deu pra entrar de novo, tenta já');
+  }
+
   const [shareOpen, setShareOpen] = useState(false);
   const shareText = () => `Bora agitar? ${party?.name || 'Rolê no Agita'}, ${window.location.origin}/app/festa/${id}`;
   const shareUrl = () => window.location.origin + '/app/festa/' + id;
@@ -2185,7 +2210,7 @@ export default function Party() {
   // pessoa está DENTRO do raio aguardando o auto-check-in, longe ou
   // sem GPS o chat abre na hora (antes exigia pos+distance e o rolê de
   // evento distante ficava "carregando" até o 1º fix do GPS)
-  const canPost = active && !chatLocked && (youHere || tooFar || !(pos && distance !== null));
+  const canPost = active && !chatLocked && !joinBlocked && (youHere || tooFar || !(pos && distance !== null));
   // presença de um participante pelo id, usada nos cards que mostram nome
   // de gente fora do fluxo de mensagem (carona, confirmação, menu da pessoa)
   const presOf = uid => peopleList.find(p => p.id === uid)?.presence;
@@ -2935,6 +2960,13 @@ export default function Party() {
           />
           <button type="submit" className="btn-send" disabled={!text.trim()}>🚗</button>
         </form>
+      )}
+      {/* saiu de propósito: auto-join bloqueado, voltar é explícito */}
+      {active && joinBlocked && !youParticipant && (
+        <div className="join-blocked-bar">
+          <span>🚪 Você saiu desse bate-papo</span>
+          <button type="button" className="btn-primary" onClick={rejoinChat}>💬 Entrar de novo</button>
+        </div>
       )}
       {/* rolê encerrado = histórico puro: NENHUM campo de envio -
           nem o disabled de "confirmando presença" que aparecia antes */}
