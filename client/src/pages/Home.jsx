@@ -439,13 +439,14 @@ export default function Home() {
     // reportando o lugar real. Os dois watchers brigavam e o app
     // oscilava de cidade sem parar (job de uma, depois da outra,
     // pontos sumindo). Regras:
-    //  - fix de REDE nunca contradiz GPS fresco (<30s) — rede não
-    //    pode dar salto de cidade enquanto o GPS está vivo
-    //  - salto >80km só é aceito com 2º fix confirmando
-    //    na mesma área (~1-2s) — oscilação nunca troca a cidade,
-    //    mudança real confirma rapidinho
-    const jumpRef = { pending: null, at: 0 };
+    //  - fix de REDE nunca contradiz GPS fresco (<10min) — rede não
+    //    pode dar salto de cidade nem marcar posLive enquanto o GPS vive
+    //  - salto >80km via GPS exige MAIORIA dos fixes recentes na
+    //    mesma área + cooldown pós-salto — oscilação nunca troca
+    //    a cidade, mudança real confirma em ~6 fixes
+    const jumpRef = { pending: null, at: 0, cooldownUntil: 0 };
     const gpsFreshAt = { t: 0 };
+    const recentGps = []; // últimos fixes GPS [lat,lng,ts] — salto exige maioria
     // telemetria: cada fix/rejeição vai pro /api/geo-log do servidor —
     // sem isso o app era uma caixa-preta (cidade errada sem rastro)
     const geoLog = (event, extra = {}) => {
@@ -456,6 +457,14 @@ export default function Home() {
       const lat = p.coords.latitude, lng = p.coords.longitude;
       const acc = typeof p.coords.accuracy === 'number' ? p.coords.accuracy : null;
       const cur = posRef.current;
+      // histórico dos fixes GPS (não-rede) — base da regra de maioria
+      // pro salto de cidade; fixes de rede não entram (já são vetados)
+      if (!lowQuality) {
+        const now = Date.now();
+        gpsFreshAt.t = now;
+        recentGps.push([lat, lng, now]);
+        while (recentGps.length && now - recentGps[0][2] > 45000) recentGps.shift();
+      }
       const logFix = (res, extra = {}) => {
         const now = Date.now();
         if (res === 'accept' && now - lastFixLog < 5000) return; // fix aceito: 1 log/5s basta
@@ -476,17 +485,39 @@ export default function Home() {
         // janela de 10min (fake GPS manda fix esparso; com 30s a rede
         // reportando a cidade REAL roubava a cidade de volta depois de
         // meio minuto = oscilação de job Brasília↔cidade do mock)
-        if (lowQuality && Date.now() - gpsFreshAt.t < 600000) { logFix('rej-netfresh'); return; }
-        const pend = jumpRef.pending;
-        const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
-          haversineKm(pend[0], pend[1], lat, lng) < 20;
-        if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); logFix('jump-pending'); return; }
-        jumpRef.pending = null;
-        logFix('jump-ok');
+        if (lowQuality) {
+          // rede só salta se o GPS está morto há 10min+ (ver acima)
+          if (Date.now() - gpsFreshAt.t < 600000) { logFix('rej-netfresh'); return; }
+          const pend = jumpRef.pending;
+          const confirmed = pend && Date.now() - jumpRef.at < 15000 &&
+            haversineKm(pend[0], pend[1], lat, lng) < 20;
+          if (!confirmed) { jumpRef.pending = [lat, lng]; jumpRef.at = Date.now(); logFix('jump-pending'); return; }
+          jumpRef.pending = null;
+          logFix('jump-ok');
+        } else {
+          // GPS: salto exige MAIORIA dos fixes dos últimos 45s na mesma
+          // área — mock de uma cidade + GPS real de outra chegam JUNTOS
+          // em rajadas de ~2 fixes e a regra antiga (2 fixes) deixava
+          // cada rajada virar a cidade = oscilação de job entre cidades.
+          // Com maioria, streams empatados (50/50) nunca saltam; mudança
+          // real (todos os fixes na cidade nova) confirma em ~6 fixes.
+          const now = Date.now();
+          const near = recentGps.reduce((n, f) =>
+            n + (haversineKm(f[0], f[1], lat, lng) < 20 ? 1 : 0), 0);
+          const cooled = now < jumpRef.cooldownUntil;
+          const need = cooled ? 8 : 6;
+          if (near < need || near * 5 < recentGps.length * 3) {
+            logFix('jump-wait', { near, total: recentGps.length });
+            return;
+          }
+          jumpRef.cooldownUntil = now + 60000; // trava ping-pong pós-salto
+          recentGps.length = 0;
+          jumpRef.pending = null;
+          logFix('jump-ok');
+        }
       } else if (!lowQuality) {
         jumpRef.pending = null;
       }
-      if (!lowQuality) gpsFreshAt.t = Date.now();
       const curAcc = accRef.current;
       if (lowQuality && curAcc != null && (acc == null || acc >= curAcc)) { logFix('rej-acc'); return; }
       accRef.current = acc;
