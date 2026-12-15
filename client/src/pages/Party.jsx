@@ -1080,7 +1080,7 @@ export default function Party() {
     const res = await api('/parties/' + id + '/dj/link', {
       method: 'POST', body: JSON.stringify({ url: djLinkDraft.trim() })
     });
-    if (res.ok) { setDjLinkOpen(false); flash(djLinkDraft.trim() ? '🎧 Link do DJ atualizado!' : '🎧 Link removido'); }
+    if (res.ok) { setDjLinkOpen(false); flash(djLinkDraft.trim() ? '🎧 Link do artista atualizado!' : '🎧 Link removido'); }
     else flash(res.data?.error || 'Erro');
   }
   function djLinkLabel(url) {
