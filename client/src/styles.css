@@ -1620,11 +1620,16 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   box-shadow: 0 1px 4px rgba(0,0,0,.55);
 }
 .map-dot.live { animation: mapDotPulse 1.6s ease-out infinite; }
-/* marcador de evento: emoji da categoria — casa 1:1 com a legenda
-   (🎧 eletrônica, 🎤 shows...) e se lê em qualquer tile do mapa */
+/* marcador de evento: emoji da categoria dentro de um badge circular
+   escuro - "local oficial" no mapa. Rolê de usuário é o ponto colorido
+   puro (.map-dot): badge+emoji = evento, ponto = gente reunida */
 .map-emoji {
-  display: block; width: 20px; height: 20px;
-  font-size: 16px; line-height: 20px; text-align: center;
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px;
+  font-size: 13px; line-height: 1;
+  background: rgba(18,14,28,.88);
+  border: 1.5px solid rgba(255,255,255,.85);
+  border-radius: 50%;
   filter: drop-shadow(0 1px 3px rgba(0,0,0,.65));
   user-select: none;
 }

@@ -1450,7 +1450,7 @@ export default function Home() {
               <Circle center={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]}
-                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">${ci.icon}</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
+                icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">${ci.icon}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] })}>
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
