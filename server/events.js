@@ -548,6 +548,34 @@ function todaySP() {
   return { y: get('year'), m: get('month'), d: get('day') };
 }
 
+// Rolebom: o startDate do JSON-LD é a data de PUBLICAÇÃO do anúncio
+// (todos os eventos coletados no mesmo dia saem com o mesmo start),
+// não a data do evento. O dia real está no nome ("SÁBADO 19/12",
+// "20.12 BENZADEUS") ou, sem data no nome, no endDate.
+function rolebomDates(ev, start, end) {
+  const md = (ev.name || '').match(/(?<!\d)(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)/);
+  if (md) {
+    let day = +md[1], mo = +md[2];
+    if (mo > 12 && day <= 12) [day, mo] = [mo, day]; // segurança dd/mm
+    if (day >= 1 && day <= 31 && mo >= 1 && mo <= 12) {
+      const t = todaySP();
+      let yr = +t.y;
+      if (mo < +t.m || (mo === +t.m && day < +t.d)) yr++; // já passou → ano que vem
+      const real = new Date(Date.UTC(yr, mo - 1, day, 15)); // ~meio-dia SP
+      if (start) { // preserva o horário original, corrige só o dia
+        const st = new Date(start);
+        real.setUTCHours(st.getUTCHours(), st.getUTCMinutes(), 0, 0);
+      }
+      return { start: real, end };
+    }
+  }
+  if (end && start && start.getTime() !== end.getTime()) {
+    // sem data no nome: o dia do evento é o do endDate
+    return { start: end, end };
+  }
+  return { start, end };
+}
+
 // slugs dos eventos do dia a partir da página de calendário (SSR)
 function calendarSlugs(html) {
   const slugs = new Set();
@@ -1357,7 +1385,8 @@ async function collectRolebomCity(citySlug, y, m, d, uf = null) {
       const org = ev.organizer?.name || '';
       const perf = [].concat(ev.performer || []).map(p => p?.name || '').join(' ');
       const text = `${ev.name} ${ev.description || ''} ${extractTags(page).join(' ')} ${org} ${perf}`;
-      const { start, end } = eventDates(ev);
+      const ed = eventDates(ev);
+      const { start, end } = rolebomDates(ev, ed.start, ed.end);
       if (!start && !end) return null;
       const loc = ev.location?.name || ev.location?.address?.streetAddress || '';
       const evLocality = ev.location?.address?.addressLocality || locality;
