@@ -289,26 +289,29 @@ body.chat-fs .app { max-width: none; }
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: auto;
-  scrollbar-color: #ff6b4a rgba(255,255,255,.12);
+  /* o container do mapa tem touch-action:none pro pan/zoom - sem isso
+     o dedo não consegue rolar o popup no celular (a barra aparecia
+     mas o conteúdo não movia) */
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #ff6b4a rgba(255,255,255,.08);
 }
-/* scrollbar customizada (WebKit) — grossa e sempre visível */
+/* scrollbar customizada (WebKit) — fininha na cor do app */
 .ev-popup .ev-popup-body::-webkit-scrollbar {
-  width: 12px; display: block;
+  width: 6px; display: block;
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-track {
-  background: rgba(255,255,255,.14);
+  background: rgba(255,255,255,.07);
   border-radius: 999px;
-  border: 2px solid rgba(20,16,31,.5);
   margin: 4px 0;
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-thumb {
-  background: var(--accent);
+  background: linear-gradient(180deg, var(--accent), #ff8f5c);
   border-radius: 999px;
   border: 2px solid rgba(20,16,31,.6);
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar-thumb:hover {
-  background: #ff8f5c;
+  background: var(--accent);
 }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,
