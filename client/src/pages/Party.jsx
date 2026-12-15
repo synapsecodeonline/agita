@@ -3011,7 +3011,7 @@ export default function Party() {
               <button type="button" className="btn-attach" onClick={() => selfieRef.current?.click()} title="Selfie"><Icon name="camera" /></button>
               {active && (
                 live?.is_me
-                  ? <button type="button" className="btn-attach live-on" onClick={stopLive} title="Ao vivo — toca pra sair"><Icon name="stop" /></button>
+                  ? <button type="button" className="btn-attach live-on live-stop" onClick={stopLive} title="Parar live"><Icon name="stop" /> Parar live</button>
                   : (live && !(dj && dj.id === user?.id))
                     ? null
                     : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={startLive} title={!inRange ? 'Você tá longe do rolê — live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do DJ — toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>

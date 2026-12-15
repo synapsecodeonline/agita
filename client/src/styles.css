@@ -1298,6 +1298,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .live-waiting { padding: 30px; text-align: center; color: var(--muted); font-size: .85rem; }
 .live-on { background: #ef4444 !important; color: #fff !important; animation: liveblink 1.4s infinite; }
+.live-stop { width: auto; min-width: 48px; padding: 0 14px; font-size: .78rem; font-weight: 800; gap: 6px; white-space: nowrap; }
 .btn-attach.live-btn {
   border-color: rgba(239,68,68,.55); color: #f87171;
   animation: livepulse 2.4s infinite;
