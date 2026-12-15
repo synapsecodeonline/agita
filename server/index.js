@@ -1721,12 +1721,22 @@ app.post('/api/parties/:id/style', auth, async (req, res) => {
 
 
 app.post('/api/parties/:id/leave', auth, async (req, res) => {
-  const party = await db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
+  const party = await db.prepare('SELECT id, event_id, status FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
   // túmulo de saída: sem ele o heartbeat do socket (INSERT OR IGNORE)
   // recriava o check-in e o participante nunca saía de verdade
   await db.prepare(`INSERT OR REPLACE INTO party_leaves (user_id, party_id, left_at) VALUES (?,?,datetime('now'))`).run(req.user.id, party.id);
+  // rolê orgânico que ficou VAZIO encerra na hora — antes o criador
+  // "saía" mas a festa continuava LIVE no mapa por horas ("não sai
+  // de verdade"). Rolê de evento (event_id) NÃO encerra: o bate-papo
+  // é permanente e o histórico importa.
+  const remaining = (await db.prepare(`SELECT COUNT(DISTINCT user_id) n FROM checkins WHERE party_id=?`).get(party.id))?.n || 0;
+  if (!party.event_id && !['ENDED', 'ARCHIVED'].includes(party.status) && remaining === 0) {
+    await db.prepare(`UPDATE parties SET status='ENDED', ended_at=datetime('now') WHERE id=?`).run(party.id);
+    io.emit('party:state', { id: party.id, status: 'ENDED' });
+    broadcastParty(party.id).catch(() => {});
+  }
   refreshMediator(party.id, io).catch(() => {});
   if (r.changes) { io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id }); emitPresence(party.id, io); }
   res.json({ ok: true });

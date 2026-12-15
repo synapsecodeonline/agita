@@ -2080,7 +2080,9 @@ export default function Party() {
   }
 
   async function leaveChat() {
-    await api(`/parties/${id}/leave`, { method: 'POST', body: '{}' });
+    // navigate SEMPRE roda — uma falha de rede no /leave não pode
+    // prender o usuário no chat (o check-in expira pelo last_seen)
+    try { await api(`/parties/${id}/leave`, { method: 'POST', body: '{}' }); } catch {}
     navigate('/');
   }
 
