@@ -1115,6 +1115,9 @@ app.post('/api/checkin', auth, async (req, res) => {
       lat=COALESCE(excluded.lat, checkins.lat), lng=COALESCE(excluded.lng, checkins.lng),
       accuracy=COALESCE(excluded.accuracy, checkins.accuracy), install_id=COALESCE(excluded.install_id, checkins.install_id)
   `).run(req.user.id, party.id, effLat, effLng, effAcc, install_id || null);
+  // check-in explícito (abrir o rolê de novo, auto-join da página) limpa
+  // o túmulo de saída — a partir daqui o heartbeat volta a valer
+  await db.prepare('DELETE FROM party_leaves WHERE user_id=? AND party_id=?').run(req.user.id, party.id);
   // entrou num rolê secreto (criador ou convidado via link) → libera ele
   // na lista de chats/mapa dessa pessoa
   if (party.is_private)
@@ -1721,6 +1724,9 @@ app.post('/api/parties/:id/leave', auth, async (req, res) => {
   const party = await db.prepare('SELECT id FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   const r = await db.prepare('DELETE FROM checkins WHERE user_id = ? AND party_id = ?').run(req.user.id, party.id);
+  // túmulo de saída: sem ele o heartbeat do socket (INSERT OR IGNORE)
+  // recriava o check-in e o participante nunca saía de verdade
+  await db.prepare(`INSERT OR REPLACE INTO party_leaves (user_id, party_id, left_at) VALUES (?,?,datetime('now'))`).run(req.user.id, party.id);
   refreshMediator(party.id, io).catch(() => {});
   if (r.changes) { io.to('party:' + party.id).emit('party:people_changed', { party_id: party.id }); emitPresence(party.id, io); }
   res.json({ ok: true });
@@ -3345,6 +3351,10 @@ io.on('connection', async (socket) => {
       socket.data.user = null;
       return;
     }
+    // saiu de propósito (/leave): heartbeat NÃO readiciona — antes o
+    // INSERT OR IGNORE abaixo recriava o check-in e o participante
+    // voltava sozinho segundos depois de sair
+    if (await db.prepare('SELECT 1 FROM party_leaves WHERE user_id=? AND party_id=?').get(hbUser.id, party_id)) return;
     const accM = Math.min(Math.max(+acc || 0, 0), 500);
     // presença antes vs agora — a transição "longe → aqui" é o que autoriza
     // o aviso "chegou no rolê" (join de longe na conversa não anuncia)

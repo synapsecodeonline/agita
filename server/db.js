@@ -110,6 +110,17 @@ CREATE TABLE IF NOT EXISTS checkins (
   UNIQUE(user_id, party_id)
 );
 
+-- quem saiu do chat de propósito: o heartbeat NÃO pode readicionar
+-- (antes o INSERT OR IGNORE do heartbeat ressuscitava o participante
+-- segundos depois do /leave — "sair" não saía de verdade). Some só
+-- com check-in explícito (abrir o rolê de novo).
+CREATE TABLE IF NOT EXISTS party_leaves (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  left_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, party_id)
+);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
