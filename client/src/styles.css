@@ -282,9 +282,17 @@ body.chat-fs .app { max-width: none; }
 /* scrollbar PROPRIA em DOM (.ev-scroll) - a nativa do WebView do
    Android é overlay e some sozinha; estas regras só escondem ela
    pra não duplicar. O visual/rolagem é 100% nosso, sempre visível */
-.ev-popup .ev-popup-body {
+/* clip = caixa com altura máxima; dentro, o scroller rola e a
+   trilha da scrollbar fica FORA dele (irmã) - antes a trilha era
+   filha do scroller e descia junto com o conteúdo */
+.ev-popup .ev-popup-clip {
   position: relative;
-  max-height: 52vh; overflow-y: scroll; overflow-x: hidden;
+  display: flex; flex-direction: column;
+  max-height: 52vh;
+}
+.ev-popup .ev-popup-body {
+  flex: 0 1 auto; min-height: 0;
+  overflow-y: scroll; overflow-x: hidden;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -292,10 +300,11 @@ body.chat-fs .app { max-width: none; }
      o dedo não consegue rolar o popup no celular */
   touch-action: pan-y;
   scrollbar-width: none;
-  padding-right: 12px;
+  padding-right: 14px;
 }
 .ev-popup .ev-popup-body::-webkit-scrollbar { display: none; }
-/* trilha sutil sempre visível na borda direita do popup */
+/* trilha sutil sempre visível na borda direita do popup - fica
+   FORA do scroller, não rola junto */
 .ev-popup .ev-scroll {
   position: absolute; top: 0; bottom: 0; right: 3px; width: 6px;
   border-radius: 999px;
@@ -307,6 +316,7 @@ body.chat-fs .app { max-width: none; }
   border-radius: 999px;
   background: linear-gradient(180deg, var(--accent), #ff8f5c);
   box-shadow: 0 0 0 1px rgba(20,16,31,.4);
+  pointer-events: auto; cursor: pointer; touch-action: none;
 }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,

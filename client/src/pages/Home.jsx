@@ -47,12 +47,32 @@ function ScrollBody({ children }) {
     ro.observe(el);
     return () => { el.removeEventListener('scroll', update); ro.disconnect(); };
   }, []);
+  // arrastar o polegar rola o conteúdo (mouse/desktop)
+  const onThumbDown = e => {
+    e.preventDefault();
+    const el = ref.current;
+    if (!el) return;
+    const move = ev => {
+      const rect = el.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   return (
-    <div className="ev-popup-body" ref={ref}>
-      {children}
+    <div className="ev-popup-clip">
+      <div className="ev-popup-body" ref={ref}>
+        {children}
+      </div>
       <div className="ev-scroll" aria-hidden="true">
         <div className="ev-scroll-thumb"
-          style={{ height: thumb.h, transform: `translateY(${thumb.y}px)` }} />
+          style={{ height: thumb.h, transform: `translateY(${thumb.y}px)` }}
+          onPointerDown={onThumbDown} />
       </div>
     </div>
   );
