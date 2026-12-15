@@ -2328,7 +2328,9 @@ export default function Party() {
           {showBpHint && <p className="party-styles-line">💬 O rolê acontece neste bate-papo — encontros, fotos e a conversa que continua depois.</p>}
         </div>
         <div className="party-actions">
-          <div className="menu-wrap">
+          {/* rolê encerrado = histórico: só voltar + compartilhar —
+              engrenagem e sair não fazem sentido num rolê que já acabou */}
+          {active && (<div className="menu-wrap">
             <button className="btn-mini ghost hdr-icon" ref={menuBtnRef} onClick={toggleMenu} title="Opções"><Icon name="gear" size={16} /></button>
             {menuOpen && (
               <>
@@ -2369,9 +2371,9 @@ export default function Party() {
                 </div>
               </>
             )}
-          </div>
+          </div>)}
           <button className="btn-mini ghost hdr-icon" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={15} /></button>
-          <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={14} /></button>
+          {active && <button className="btn-mini ghost hdr-icon" onClick={leaveChat} title="Sair do chat"><Icon name="logout" size={14} /></button>}
         </div>
       </div>
 
@@ -2398,7 +2400,7 @@ export default function Party() {
         </div>
       )}
 
-      <>
+      {active && (<>
           <button className="people-toggle" onClick={() => setPeopleOpen(o => !o)}>
             <span className="people-toggle-face">
               {[...peopleList].sort((a, b) => (b.id === user?.id) - (a.id === user?.id)).slice(0, 4).map(p => (
@@ -2459,6 +2461,7 @@ export default function Party() {
         </div>
           )}
         </>
+      )}
 
       {(() => {
         const lm = [...messages].reverse().find(m => m.kind === 'meetup');
@@ -2598,7 +2601,7 @@ export default function Party() {
         document.body
       )}
 
-      {confirmReqs.length > 0 && !incomingConfirm && !Capacitor.isNativePlatform() && (
+      {active && confirmReqs.length > 0 && !incomingConfirm && !Capacitor.isNativePlatform() && (
         <button className="confirm-banner"
           onClick={() => setIncomingConfirm({
             request_id: confirmReqs[0].id,
@@ -2608,7 +2611,7 @@ export default function Party() {
         </button>
       )}
 
-      {awayWarn && !Capacitor.isNativePlatform() && (
+      {active && awayWarn && !Capacitor.isNativePlatform() && (
         <button className="confirm-banner" onClick={() => setAwayWarn(false)}>
           📍 Você ainda tá no rolê — toca aqui pra sair de vez
         </button>
@@ -2617,17 +2620,20 @@ export default function Party() {
       <div className="chat-tabs">
         <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>💬 Chat</button>
         <button className={view === 'photos' ? 'active' : ''} onClick={() => setView('photos')}>📸 Mídia{photos.length > 0 ? ` (${photos.length})` : ''}</button>
-        <button className={`flirt-tab${!inRange ? ' far-off' : ''}`} title={!inRange ? farFeatureMsg : 'Quem te paquerou'}
+        {/* encerrado: 😘/🛻 viram HISTÓRICO — abrem normal sem gate de
+            distância/presença (o server libera pra quem já participou) */}
+        <button className={`flirt-tab${active && !inRange ? ' far-off' : ''}`}
+          title={active && !inRange ? farFeatureMsg : 'Quem te paquerou'}
           onClick={() => {
-            if (!inRange) return flash(farFeatureMsg);
+            if (active && !inRange) return flash(farFeatureMsg);
             setShowFlirts(true);
           }}>
           😘 {flirtInfo.count > 0 ? flirtInfo.count : ''}{flirtInfo.premium ? '' : ' 🔒'}
         </button>
-        <button className={`flirt-tab${!inRange ? ' far-off' : ''}`}
-          title={!inRange ? farFeatureMsg : (user?.is_anon ? 'Carona é só pra contas' : 'Carona')}
+        <button className={`flirt-tab${active && !inRange ? ' far-off' : ''}`}
+          title={active && !inRange ? farFeatureMsg : (user?.is_anon ? 'Carona é só pra contas' : 'Carona')}
           onClick={() => {
-            if (!inRange) return flash(farFeatureMsg);
+            if (active && !inRange) return flash(farFeatureMsg);
             user?.is_anon ? openAuth() : setShowRides(true);
           }}>
           🛻{rides.length > 0 ? ` ${rides.length}` : ''}{user?.is_anon ? ' 🔒' : ''}
@@ -2930,7 +2936,12 @@ export default function Party() {
           <button type="submit" className="btn-send" disabled={!text.trim()}>🚗</button>
         </form>
       )}
-      {!canPost && !tooFar && (
+      {/* rolê encerrado = histórico puro: NENHUM campo de envio —
+          nem o disabled de "confirmando presença" que aparecia antes */}
+      {!active && (
+        <div className="chat-ended-note">🏁 Rolê encerrado — histórico só leitura</div>
+      )}
+      {active && !canPost && !tooFar && (
         <form className="chat-input geo-off" onSubmit={e => e.preventDefault()}
           onClick={() => {
             const iosWeb = !window.Capacitor?.isNativePlatform?.() && /iphone|ipad|ipod/i.test(navigator.userAgent);

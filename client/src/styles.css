@@ -660,6 +660,13 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
   backdrop-filter: blur(10px);
   flex-shrink: 0;
 }
+/* aviso de histórico no lugar do campo de mensagem (rolê encerrado) */
+.chat-ended-note {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: rgba(20,16,31,.92);
+  color: var(--muted); font-size: .82rem; text-align: center;
+  flex-shrink: 0;
+}
 .attach-row {
   display: flex; gap: 8px;
   overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;

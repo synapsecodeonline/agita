@@ -1802,6 +1802,10 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   if (!body || body.length > maxLen) return res.status(400).json({ error: 'mensagem inválida' });
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  // rolê encerrado = HISTÓRICO só leitura — a API também barra (o client
+  // já esconde o campo, mas POST direto não pode escrever no passado)
+  if (['ENDED', 'ARCHIVED'].includes(party.status) && kind !== 'system')
+    return res.status(403).json({ error: 'esse rolê já acabou — é só histórico', ended: true });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
   // chat liberado pra quem tá longe: TODA mensagem vale (foto, voz,
@@ -2067,7 +2071,11 @@ setInterval(async () => {
 app.get('/api/parties/:id/flirts', auth, async (req, res) => {
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // histórico de paquera: rolê encerrado libera pra quem JÁ participou
+  // (check-in histórico, sem janela de 45min — isHere nunca mais passa)
+  const histOk = ['ENDED', 'ARCHIVED'].includes(party.status) &&
+    await db.prepare('SELECT 1 FROM checkins WHERE party_id=? AND user_id=?').get(party.id, req.user.id);
+  if (!histOk && !await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   const rows = await db.prepare(`
     SELECT m.user_id, m.body, m.created_at,
       u.display_name, u.is_anon, u.avatar, u.photo_url
@@ -2132,7 +2140,11 @@ async function emitRides(partyId) {
 app.get('/api/parties/:id/rides', auth, async (req, res) => {
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
-  if (!await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
+  // histórico de carona: mesmo critério do /flirts — encerrado libera
+  // pra quem já foi participante
+  const histOk = ['ENDED', 'ARCHIVED'].includes(party.status) &&
+    await db.prepare('SELECT 1 FROM checkins WHERE party_id=? AND user_id=?').get(party.id, req.user.id);
+  if (!histOk && !await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
   if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
   res.json({ rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
@@ -3365,6 +3377,10 @@ io.on('connection', async (socket) => {
     // INSERT OR IGNORE abaixo recriava o check-in e o participante
     // voltava sozinho segundos depois de sair
     if (await db.prepare('SELECT 1 FROM party_leaves WHERE user_id=? AND party_id=?').get(hbUser.id, party_id)) return;
+    // abrir um rolê ENCERRADO não pode te readicionar como participante —
+    // é histórico, o INSERT OR IGNORE abaixo ressuscitaria o check-in
+    const pst = await db.prepare('SELECT status FROM parties WHERE id=?').get(party_id);
+    if (!pst || ['ENDED', 'ARCHIVED'].includes(pst.status)) return;
     const accM = Math.min(Math.max(+acc || 0, 0), 500);
     // presença antes vs agora — a transição "longe → aqui" é o que autoriza
     // o aviso "chegou no rolê" (join de longe na conversa não anuncia)
