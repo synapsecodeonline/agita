@@ -29,3 +29,4 @@ server/data/push_secret
 
 # APK gerado pelo build-apk.sh — necessario pro Dockerfile, mas nao versionar
 client/Agita.apk
+/Agita.apk
