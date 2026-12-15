@@ -47,7 +47,9 @@ function ScrollBody({ children }) {
         : 0;
       th.style.height = h + 'px';
       th.style.transform = `translateY(${y}px)`;
-      th.style.opacity = scrollable ? '1' : '0.9';
+      // sem overflow: polegar clarinho - lê-se "nada pra rolar",
+      // não "barra quebrada"
+      th.style.opacity = scrollable ? '1' : '0.35';
     };
     paint();
     el.addEventListener('scroll', paint, { passive: true });
@@ -89,12 +91,25 @@ function ScrollBody({ children }) {
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
   };
+  // toque na trilha (fora do polegar) pula pra posição proporcional -
+  // comportamento de scrollbar nativa, ajuda em tela pequena
+  const onTrackDown = e => {
+    if (e.target !== e.currentTarget) return;
+    const el = ref.current;
+    if (!el) return;
+    const trackRect = e.currentTarget.getBoundingClientRect();
+    const thumbRect = thumbRef.current?.getBoundingClientRect();
+    const travel = Math.max(1, trackRect.height - (thumbRect?.height || 0));
+    const pos = e.clientY - trackRect.top - (thumbRect?.height || 0) / 2;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    el.scrollTop = Math.max(0, Math.min(1, pos / travel)) * maxScroll;
+  };
   return (
     <div className="ev-popup-clip">
       <div className="ev-popup-body" ref={ref}>
         {children}
       </div>
-      <div className="ev-scroll" aria-hidden="true">
+      <div className="ev-scroll" aria-hidden="true" onPointerDown={onTrackDown}>
         <div className="ev-scroll-thumb" ref={thumbRef}
           style={{ height: 0 }}
           onPointerDown={onThumbDown} />
