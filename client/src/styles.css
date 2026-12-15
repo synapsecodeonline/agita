@@ -272,7 +272,12 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 /* popup de evento tem descrição longa — sem teto ele crescia além da
    tela e cortava o fim (ETA/botão). 65vh + scroll só quando precisa */
 .leaflet-popup.ev-popup .leaflet-popup-content {
-  max-height: 65vh; overflow-y: auto; overflow-x: hidden;
+  /* overflow SCROLL (não auto): força a gutter do scrollbar sempre
+     renderizada - no WebView do Android o overlay scrollbar com
+     'auto' só aparece durante o gesto e some, com 'scroll' o trilho
+     fica visível o tempo todo */
+  max-height: 65vh; overflow-y: scroll; overflow-x: hidden;
+  scrollbar-gutter: stable;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

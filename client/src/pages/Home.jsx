@@ -668,6 +668,9 @@ export default function Home() {
   const applyEvents = (r) => {
     if (!r?.ok) return;
     setEvents(r.data.events || []);
+    // bares do OpenStreetMap vêm embutidos na resposta dos eventos -
+    // só atualiza quando o server mandou o campo (sem posição ele omite)
+    if (Array.isArray(r.data.bars)) setBars(r.data.bars);
     // sync = coleta RODANDO AGORA na cidade da posição (manual ou a
     // agendada de fundo, tanto faz: a barra aparece SEMPRE). pct=100
     // é a entrada "recém-terminada" que fica 20min no server, serve
@@ -759,13 +762,10 @@ export default function Home() {
     // do mapa: arrastar o mapa não pode trocar a agenda da tela.
     // Manda a posição: o server devolve eta_min/eta_km por evento.
     const evQ = p ? `/events?lat=${p[0]}&lon=${p[1]}` : '/events';
+    // eventos + bares do OpenStreetMap vêm na MESMA resposta do
+    // /api/events (o server embute os dois na rotina única)
     const p2 = api(evQ).then(r => { applyEvents(r); }).catch(() => {});
-    // bares do OpenStreetMap num raio de 6km - sempre no mapa, cada um
-    // com bate-papo permanente. Server cacheia por ~11km/12h, barato.
-    const p3 = p
-      ? api(`/bars?lat=${p[0]}&lng=${p[1]}`).then(r => { if (r.ok) setBars(r.data.bars || []); }).catch(() => {})
-      : Promise.resolve();
-    Promise.allSettled([p1, p2, p3]).then(() => {
+    Promise.allSettled([p1, p2]).then(() => {
       loadInFlight.current = false;
       setBooted(true);
       // carga pedida enquanto outra voava (GPS chegou, socket, etc.) →
@@ -1405,13 +1405,12 @@ export default function Home() {
                 )}
                 <Popup className="ev-popup">
                   <b>🎫 {ev.name}</b><br />
-                  {ci.icon} {ci.label}
-                  <><br /><small>🎟️ evento oficial, site de ingressos</small></>
-                  {ev.party_status === 'LIVE' ? <><br />🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</> : null}
-                  {' · '}📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
-                  {ev.ends_at ? <> → {new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}</> : null}
-                  {startsIn(ev.starts_at) ? <><br />🕐 {startsIn(ev.starts_at)}</> : null}
-                  {ev.venue ? <><br />📍 {ev.venue}</> : null}
+                  <small>{ci.icon} {ci.label} · 🎟️ evento oficial</small>
+                  {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
+                  <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
+                  {ev.ends_at ? ` → ${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
+                  {startsIn(ev.starts_at) ? ` · 🕐 ${startsIn(ev.starts_at)}` : ''}</small>
+                  {ev.venue ? <><br /><small>📍 {ev.venue}</small></> : null}
                   <EtaBit pos={pos} to={[ev.lat, ev.lng]}
                     preset={ev.eta_min ? { min: ev.eta_min, km: ev.eta_km, walk: ev.eta_walk } : null} />
                   {ev.geo_fallback ? <><br /><small>⚠️ localização aproximada</small></> : null}
@@ -1447,8 +1446,7 @@ export default function Home() {
               )}
               <Popup className="ev-popup">
                 <b>🍻 {b.name}</b><br />
-                🍻 Bar · bate-papo permanente
-                {b.people > 0 ? <><br />👥 {b.people} no bate-papo agora</> : null}
+                <small>🍻 Bar · bate-papo permanente{b.people > 0 ? ` · 👥 ${b.people} agora` : ''}</small>
                 <EtaBit pos={pos} to={[b.lat, b.lng]} />
                 <br />
                 <button className="btn-primary"

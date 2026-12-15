@@ -932,17 +932,16 @@ async function isHere(userId, party, coords) {
 
 // ---------- bares do OpenStreetMap (Overpass) ----------
 // cache por célula de ~11km por 12h — Overpass é rate-limited e bares
-// quase não mudam. Sempre que o usuário pedir, tenta cache primeiro.
+// quase não mudam. Chamado dentro do /api/events: uma rotina só.
 const BAR_CACHE_TTL = 12 * 3600e3;
 const barCache = new Map(); // "lat1,lng1" -> { at, bars }
 
-app.get('/api/bars', auth, async (req, res) => {
-  const lat = +req.query.lat, lng = +req.query.lng;
-  const radius = Math.min(Math.max(+(req.query.radius) || 6000, 2000), 12000);
-  if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return res.json({ bars: [] });
+async function getBarsFor(lat, lng) {
+  if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
+  const radius = 6000;
   const cell = `${lat.toFixed(1)},${lng.toFixed(1)}`;
   const hit = barCache.get(cell);
-  if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return res.json({ bars: hit.bars });
+  if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return hit.bars;
   const q = `[out:json][timeout:25];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
   try {
     const r = await fetch('https://overpass-api.de/api/interpreter', {
@@ -971,11 +970,11 @@ app.get('/api/bars', auth, async (req, res) => {
       GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
     const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
     barCache.set(cell, { at: Date.now(), bars: out });
-    res.json({ bars: out });
+    return out;
   } catch {
-    res.json({ bars: hit?.bars || [] }); // overpass fora → cache velho ou vazio
+    return hit?.bars || []; // overpass fora → cache velho ou vazio
   }
-});
+}
 
 app.post('/api/checkin', auth, async (req, res) => {
   const { lat, lng, acc, party_id, event_id, bar_id, bar_name, bar_lat, bar_lng, name, private: isPrivate, type, install_id } = req.body || {};
@@ -1368,7 +1367,10 @@ app.get('/api/events', auth, async (req, res) => {
   // (clat/clon) — não a do GPS: arrastar pra outra cidade tem que
   // reportar o progresso DAQUELA cidade, senão a barra mente
   const sync = filterPos ? await collectProgressFor(filterPos[0], filterPos[1]) : null;
-  res.json({ events: near, collected_at: collectedAt, sync });
+  // bares do OpenStreetMap na MESMA rotina dos eventos — raio de 6km da
+  // posição do mapa (filterPos), cache de 12h por célula no getBarsFor
+  const bars = filterPos ? await getBarsFor(filterPos[0], filterPos[1]) : [];
+  res.json({ events: near, bars, collected_at: collectedAt, sync });
 });
 
 // posição aproximada por IP (ip-api.com free, sem key) — fallback de
