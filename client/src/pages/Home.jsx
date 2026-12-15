@@ -233,7 +233,10 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     let flew = false;
     const done = () => {
       if (finished) return; finished = true;
-      onFlight?.(false);
+      // só limpa o "em voo" se ESTE run voou — re-runs por GPS/dados
+      // com os mesmos pontos caiam aqui no meio da animação e faziam
+      // os dots pipocarem antes do zoom terminar
+      if (flew) onFlight?.(false);
       readyRef.current?.(flew ? map.getZoom() : undefined);
     };
     map.once('moveend', done);
