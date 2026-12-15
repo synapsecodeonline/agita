@@ -790,6 +790,7 @@ body.chat-fs .app { max-width: none; }
 .text-input:focus, .chat-input input:focus, .poll-form input:focus, .geo-off input:focus { border-color: var(--accent); }
 textarea.text-input { resize: vertical; min-height: 44px; }
 .modal .btn-primary.big { margin-top: 6px; width: 100%; }
+.modal .btn-secondary.big { margin-top: 8px; width: 100%; }
 
 /* ---------- toast / misc ---------- */
 .toast {

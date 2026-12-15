@@ -3120,7 +3120,7 @@ export default function Party() {
             <h2>🎥 Começar live?</h2>
             <p className="hint">A live transmite o rolê em tempo real pra todo mundo que tiver o app aberto, e só funciona de dentro do rolê. Câmera e microfone serão ativados.</p>
             <button className="btn-primary big" onClick={() => { setLiveAsk(false); startLive(); }}>▶ Começar live</button>
-            <button className="btn-ghost big" onClick={() => setLiveAsk(false)}>Cancelar</button>
+            <button className="btn-secondary big" onClick={() => setLiveAsk(false)}>Cancelar</button>
           </div>
         </div>
       )}
