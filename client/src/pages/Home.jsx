@@ -21,6 +21,43 @@ function openExternal(url) {
   }
 }
 
+// corpo rolável do popup com scrollbar PRÓPRIA em DOM - a nativa do
+// WebView do Android é overlay e some sozinha; aqui a barra é um
+// elemento do app: sempre visível, na cor do tema, proporcional
+function ScrollBody({ children }) {
+  const ref = useRef(null);
+  const [thumb, setThumb] = useState({ h: 0, y: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { scrollHeight, clientHeight, scrollTop } = el;
+      const scrollable = scrollHeight > clientHeight + 2;
+      const h = scrollable
+        ? Math.max(28, Math.min(1, clientHeight / scrollHeight) * clientHeight)
+        : clientHeight;
+      const y = scrollable
+        ? (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - h)
+        : 0;
+      setThumb({ h, y });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', update); ro.disconnect(); };
+  }, []);
+  return (
+    <div className="ev-popup-body" ref={ref}>
+      {children}
+      <div className="ev-scroll" aria-hidden="true">
+        <div className="ev-scroll-thumb"
+          style={{ height: thumb.h, transform: `translateY(${thumb.y}px)` }} />
+      </div>
+    </div>
+  );
+}
+
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371, t = d => d * Math.PI / 180;
   const a = Math.sin(t(lat2 - lat1) / 2) ** 2 +
@@ -1342,7 +1379,7 @@ export default function Home() {
                     <Tooltip direction="top" offset={[0, -8]}>{p.people} no rolê</Tooltip>
                   )}
                   <Popup className="ev-popup">
-                    <div className="ev-popup-body">
+                    <ScrollBody>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).icon} {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
                     <><br /><small>🏠 rolê criado por usuário</small></>
@@ -1354,7 +1391,7 @@ export default function Home() {
                       onClick={() => openParty(p)}>
                       {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
                     </button>
-                    </div>
+                    </ScrollBody>
                   </Popup>
                 </Marker>
               </React.Fragment>
@@ -1373,7 +1410,7 @@ export default function Home() {
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
                 )}
                 <Popup className="ev-popup">
-                  <div className="ev-popup-body">
+                  <ScrollBody>
                   <b>🎫 {ev.name}</b><br />
                   <small>{ci.icon} {ci.label} · 🎟️ evento oficial</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
@@ -1412,7 +1449,7 @@ export default function Home() {
                       {copiedLink === ev.id ? '✅ link copiado!' : '🔗 link do rolê'}
                     </button>
                   )}
-                  </div>
+                  </ScrollBody>
                 </Popup>
               </Marker>
             </React.Fragment>

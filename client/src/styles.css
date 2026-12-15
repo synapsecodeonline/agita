@@ -279,39 +279,34 @@ body.chat-fs .app { max-width: none; }
 /* o scroll fica numa div NOSSA dentro do popup - o
    .leaflet-popup-content do Leaflet não respeitava o overflow no
    WebView do Android (a gutter/scrollbar nunca renderizava) */
+/* scrollbar PROPRIA em DOM (.ev-scroll) - a nativa do WebView do
+   Android é overlay e some sozinha; estas regras só escondem ela
+   pra não duplicar. O visual/rolagem é 100% nosso, sempre visível */
 .ev-popup .ev-popup-body {
-  /* overflow SCROLL (não auto): força a gutter do scrollbar sempre
-     renderizada - no WebView do Android o overlay scrollbar com
-     'auto' só aparece durante o gesto e some, com 'scroll' o trilho
-     fica visível o tempo todo */
+  position: relative;
   max-height: 52vh; overflow-y: scroll; overflow-x: hidden;
-  scrollbar-gutter: stable;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   /* o container do mapa tem touch-action:none pro pan/zoom - sem isso
-     o dedo não consegue rolar o popup no celular (a barra aparecia
-     mas o conteúdo não movia) */
+     o dedo não consegue rolar o popup no celular */
   touch-action: pan-y;
-  scrollbar-width: thin;
-  scrollbar-color: #ff6b4a rgba(255,255,255,.08);
+  scrollbar-width: none;
+  padding-right: 12px;
 }
-/* scrollbar customizada (WebKit) — fininha na cor do app */
-.ev-popup .ev-popup-body::-webkit-scrollbar {
-  width: 6px; display: block;
-}
-.ev-popup .ev-popup-body::-webkit-scrollbar-track {
-  background: rgba(255,255,255,.07);
+.ev-popup .ev-popup-body::-webkit-scrollbar { display: none; }
+/* trilha sutil sempre visível na borda direita do popup */
+.ev-popup .ev-scroll {
+  position: absolute; top: 0; bottom: 0; right: 3px; width: 6px;
   border-radius: 999px;
-  margin: 4px 0;
+  background: rgba(255,255,255,.10);
+  pointer-events: none;
 }
-.ev-popup .ev-popup-body::-webkit-scrollbar-thumb {
+.ev-popup .ev-scroll-thumb {
+  position: absolute; left: 0; right: 0; top: 0; min-height: 28px;
+  border-radius: 999px;
   background: linear-gradient(180deg, var(--accent), #ff8f5c);
-  border-radius: 999px;
-  border: 2px solid rgba(20,16,31,.6);
-}
-.ev-popup .ev-popup-body::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(20,16,31,.4);
 }
 /* botões do popup do evento — link do rolê e ingresso ficam empilhados */
 .ev-popup .ev-link-btn,
