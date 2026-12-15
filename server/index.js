@@ -952,32 +952,43 @@ const OVERPASS_HOSTS = [
 async function photonBars(lat, lng) {
   const out = new Map();
   const TYPE = { N: 'node', W: 'way', R: 'relation' };
+  // as 4 consultas (bar/pub x vogal a/e) em PARALELO - sequencial eram
+  // ~60s de timeout em série segurando o /api/events inteiro
+  const jobs = [];
   for (const tag of ['bar', 'pub']) {
     for (const q of ['a', 'e']) {
-      try {
-        const u = `https://photon.komoot.io/api/?q=${q}&lat=${lat}&lon=${lng}&osm_tag=amenity:${tag}&limit=50`;
-        const r = await fetch(u, {
-          headers: { 'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)' },
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!r.ok) continue;
-        const j = await r.json();
-        for (const f of j.features || []) {
-          const p = f.properties || {};
-          const [flng, flat] = f.geometry?.coordinates || [];
-          const name = (p.name || '').trim();
-          // "Bar"/"bar."/sem nome não serve pra chat - filtra genéricos
-          if (!name || name.length <= 2 || /^(bar|pub|boteco)\.?$/i.test(name)) continue;
-          if (!isFinite(flat) || !isFinite(flng) || p.countrycode !== 'BR' || !inBrazil(flat, flng)) continue;
-          if (haversineM(lat, lng, flat, flng) > 3200) continue;
-          const id = `osm-${TYPE[p.osm_type] || p.osm_type}-${p.osm_id}`;
-          if (!out.has(id)) out.set(id, { id, name, lat: flat, lng: flng, amenity: tag });
-        }
-      } catch { /* próxima consulta */ }
+      jobs.push((async () => {
+        try {
+          const u = `https://photon.komoot.io/api/?q=${q}&lat=${lat}&lon=${lng}&osm_tag=amenity:${tag}&limit=50`;
+          const r = await fetch(u, {
+            headers: { 'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)' },
+            signal: AbortSignal.timeout(12000),
+          });
+          if (!r.ok) return;
+          const j = await r.json();
+          for (const f of j.features || []) {
+            const p = f.properties || {};
+            const [flng, flat] = f.geometry?.coordinates || [];
+            const name = (p.name || '').trim();
+            // "Bar"/"bar."/sem nome não serve pra chat - filtra genéricos
+            if (!name || name.length <= 2 || /^(bar|pub|boteco)\.?$/i.test(name)) continue;
+            if (!isFinite(flat) || !isFinite(flng) || p.countrycode !== 'BR' || !inBrazil(flat, flng)) continue;
+            if (haversineM(lat, lng, flat, flng) > 3200) continue;
+            const id = `osm-${TYPE[p.osm_type] || p.osm_type}-${p.osm_id}`;
+            if (!out.has(id)) out.set(id, { id, name, lat: flat, lng: flng, amenity: tag });
+          }
+        } catch { /* próxima consulta */ }
+      })());
     }
   }
+  await Promise.all(jobs);
   return [...out.values()];
 }
+
+// dedup: /api/events roda a cada 15s por usuário - sem isso cada poll
+// com cache vencido disparava uma nova rodada Overpass+Photon pra mesma
+// célula e os fetches se empilhavam no servidor
+const barInflight = new Map(); // cell -> Promise<bars>
 
 async function getBarsFor(lat, lng) {
   if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
@@ -985,52 +996,57 @@ async function getBarsFor(lat, lng) {
   const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`; // ~1km: raio menor exige cache mais fino
   const hit = barCache.get(cell);
   if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return hit.bars;
-  const q = `[out:json][timeout:25];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
-  let bars = null;
-  for (const host of OVERPASS_HOSTS) {
-    try {
-      const r = await fetch(host, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)',
-        },
-        body: 'data=' + encodeURIComponent(q),
-        signal: AbortSignal.timeout(25000),
-      });
-      if (!r.ok) continue;
-      const j = await r.json();
-      // mirror pode devolver {"error": "banned"} com HTTP 200 - sem
-      // esse guard o vazio virava cache de 12h e o mapa ficava sem bar
-      if (j.error || !Array.isArray(j.elements)) continue;
-      bars = j.elements
-        .map(e => ({
-          id: `osm-${e.type}-${e.id}`,
-          name: e.tags?.name || '',
-          lat: e.lat ?? e.center?.lat,
-          lng: e.lon ?? e.center?.lon,
-          amenity: e.tags?.amenity || 'bar',
-        }))
-        .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
-      break; // mirror respondeu → usa esse resultado
-    } catch { /* tenta o próximo host */ }
-  }
-  if (bars === null) {
-    // mirrors Overpass todos fora → Photon como rede de segurança
-    const ph = await photonBars(lat, lng);
-    if (!ph.length) return hit?.bars || [];
-    bars = ph;
-  }
-  // quantas pessoas estão no bate-papo de cada bar agora
-  const counts = {};
-  for (const row of await db.prepare(`
-    SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
-    FROM parties p JOIN checkins c ON c.party_id = p.id
-    WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
-    GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
-  const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
-  barCache.set(cell, { at: Date.now(), bars: out });
-  return out;
+  if (barInflight.has(cell)) return barInflight.get(cell);
+  const p = (async () => {
+    const q = `[out:json][timeout:20];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
+    let bars = null;
+    for (const host of OVERPASS_HOSTS) {
+      try {
+        const r = await fetch(host, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)',
+          },
+          body: 'data=' + encodeURIComponent(q),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!r.ok) continue;
+        const j = await r.json();
+        // mirror pode devolver {"error": "banned"} com HTTP 200 - sem
+        // esse guard o vazio virava cache e o mapa ficava sem bar
+        if (j.error || !Array.isArray(j.elements)) continue;
+        bars = j.elements
+          .map(e => ({
+            id: `osm-${e.type}-${e.id}`,
+            name: e.tags?.name || '',
+            lat: e.lat ?? e.center?.lat,
+            lng: e.lon ?? e.center?.lon,
+            amenity: e.tags?.amenity || 'bar',
+          }))
+          .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
+        break; // mirror respondeu → usa esse resultado
+      } catch { /* tenta o próximo host */ }
+    }
+    if (bars === null) {
+      // mirrors Overpass todos fora → Photon como rede de segurança
+      const ph = await photonBars(lat, lng);
+      if (ph.length) bars = ph;
+    }
+    if (bars === null) return hit?.bars || []; // tudo fora → cache velho ou vazio
+    // quantas pessoas estão no bate-papo de cada bar agora
+    const counts = {};
+    for (const row of await db.prepare(`
+      SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
+      FROM parties p JOIN checkins c ON c.party_id = p.id
+      WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
+      GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
+    const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
+    barCache.set(cell, { at: Date.now(), bars: out });
+    return out;
+  })().finally(() => barInflight.delete(cell));
+  barInflight.set(cell, p);
+  return p;
 }
 
 app.post('/api/checkin', auth, async (req, res) => {
@@ -1383,6 +1399,11 @@ app.get('/api/events', auth, async (req, res) => {
   // Sem eles, cai na posição do usuário como antes.
   const cLatQ = parseFloat(req.query.clat), cLonQ = parseFloat(req.query.clon);
   const filterPos = isFinite(cLatQ) && isFinite(cLonQ) ? [cLatQ, cLonQ] : userPos;
+  // bares do OpenStreetMap na MESMA rotina dos eventos - SEMPRE da
+  // posição do usuário (GPS/IP), nunca do centro do mapa. Dispara AQUI
+  // em paralelo com o resto: se demorar, a resposta sai sem eles e o
+  // próximo poll (15s) já pega do cache - o mapa nunca espera bar.
+  const barsP = userPos ? getBarsFor(userPos[0], userPos[1]) : Promise.resolve(null);
   // mapa = agenda DA CIDADE do usuário: só eventos a <=80km (cobre a
   // região metropolitana inteira — Águas Lindas, Luziânia, Valparaíso
   // pra Brasília; Grande SP pro paulistano) e corta evento de outro
@@ -1424,10 +1445,13 @@ app.get('/api/events', auth, async (req, res) => {
   // (clat/clon) — não a do GPS: arrastar pra outra cidade tem que
   // reportar o progresso DAQUELA cidade, senão a barra mente
   const sync = filterPos ? await collectProgressFor(filterPos[0], filterPos[1]) : null;
-  // bares do OpenStreetMap na MESMA rotina dos eventos - SEMPRE da
-  // posição do usuário (GPS/IP), nunca do centro do mapa: arrastar o
-  // mapa não pode trocar a lista de bares. Cache de 12h por célula.
-  const bars = userPos ? await getBarsFor(userPos[0], userPos[1]) : [];
+  // espera no máx 8s pelos bares - timeout devolve null e o client
+  // MANTÉM os bares que já tinha (Array.isArray(null) = false). A
+  // busca continua em background e cacheia pro próximo poll.
+  const bars = await Promise.race([
+    barsP,
+    new Promise(r => setTimeout(() => r(null), 8000)),
+  ]);
   res.json({ events: near, bars, collected_at: collectedAt, sync });
 });
 
