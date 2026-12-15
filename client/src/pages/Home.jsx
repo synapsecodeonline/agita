@@ -1465,7 +1465,9 @@ export default function Home() {
                     <ScrollBody>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
                     {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
-                    {p.creator_name ? <><br /><small>👤 criado por {p.creator_name}</small></> : null}
+                    {p.creator_name ? <><br /><small className="ev-creator">{p.creator_photo
+                      ? <img src={p.creator_photo} alt="" referrerPolicy="no-referrer" />
+                      : '👤'} criado por {p.creator_name}</small></> : null}
                     {p.present_names ? <><br /><small>👥 {p.present_names}</small></> : null}
                     <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}

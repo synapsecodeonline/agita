@@ -1149,6 +1149,7 @@ app.get('/api/parties', auth, async (req, res) => {
       SELECT p.*,
         (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
         (SELECT u.display_name FROM users u WHERE u.id = p.created_by) creator_name,
+        (SELECT u.photo_url FROM users u WHERE u.id = p.created_by) creator_photo,
         (SELECT GROUP_CONCAT(dn, ', ') FROM (
           SELECT u2.display_name dn FROM checkins c5 JOIN users u2 ON u2.id = c5.user_id
           WHERE c5.party_id = p.id AND c5.last_seen > datetime('now','-45 minutes')
@@ -1174,6 +1175,7 @@ app.get('/api/parties', auth, async (req, res) => {
     parties = (await db.prepare(`
       SELECT p.*, (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) people,
         (SELECT u.display_name FROM users u WHERE u.id = p.created_by) creator_name,
+        (SELECT u.photo_url FROM users u WHERE u.id = p.created_by) creator_photo,
         (SELECT GROUP_CONCAT(dn, ', ') FROM (
           SELECT u2.display_name dn FROM checkins c5 JOIN users u2 ON u2.id = c5.user_id
           WHERE c5.party_id = p.id AND c5.last_seen > datetime('now','-45 minutes')
