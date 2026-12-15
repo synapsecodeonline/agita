@@ -1198,7 +1198,7 @@ app.get('/api/local-events', auth, async (req, res) => {
 app.get('/api/events', auth, async (req, res) => {
   const events = await db.prepare(`
     SELECT se.*, p.id AS linked_party_id, p.status AS party_status,
-      (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id) AS people
+      (SELECT COUNT(DISTINCT user_id) FROM checkins c WHERE c.party_id = p.id AND c.last_seen > datetime('now','-45 minutes')) AS people
     FROM scheduled_events se
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at

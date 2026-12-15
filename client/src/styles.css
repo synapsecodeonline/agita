@@ -272,16 +272,17 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 /* popup de evento tem descrição longa — sem teto ele crescia além da
    tela e cortava o fim (ETA/botão). 65vh + scroll só quando precisa */
 .leaflet-popup.ev-popup .leaflet-popup-content {
-  max-height: 65vh; overflow-y: auto;
+  max-height: 65vh; overflow-y: auto; overflow-x: hidden;
   /* rolagem interna não pode "vazar" e arrastar o mapa atrás do popup */
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255,107,74,.5) rgba(255,255,255,.06);
 }
 /* scrollbar customizada (WebKit) — fina, trilha sutil, polegar no
    gradiente do accent do app */
 .leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar {
-  width: 6px;
+  width: 8px; display: block;
 }
 .leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-track {
   background: rgba(255,255,255,.05);
@@ -291,7 +292,7 @@ h1, h2, .brand, .modal h2, .hero h1 { font-family: 'Fredoka', sans-serif; }
 .leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, var(--accent), #ff8f5c);
   border-radius: 999px;
-  border: 1.5px solid rgba(20,16,31,.6);
+  border: 2px solid rgba(20,16,31,.6);
 }
 .leaflet-popup.ev-popup .leaflet-popup-content::-webkit-scrollbar-thumb:hover {
   background: var(--accent);

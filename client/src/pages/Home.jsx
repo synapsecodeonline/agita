@@ -1521,6 +1521,7 @@ export default function Home() {
                         </span>
                         <span className="chat-meta">
                           {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                          {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
                           {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
                         </span>
                       </span>
