@@ -10,6 +10,25 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 
 ---
 
+## [Unreleased]
+
+### Adicionado
+- Rolê encerrado/arquivado vira **histórico só-leitura**: sem engrenagem/sair/participantes/campo de mensagem; abas de paquera e carona mostram histórico pra quem tem check-in; servidor rejeita mensagens de usuário em ENDED/ARCHIVED
+- `POST /leave` encerra na hora rolê orgânico que ficou sem ninguém
+- Eventos: `ends_at` vencido some do mapa (filtro na coleta, leitura e client); eletrônica conta como festa; geocoder prioriza `venue + cidade` e desmascara pin de centróide
+- GPS: salto de cidade exige maioria dos fixes recentes (≥60%, cooldown 60s); fix de rede não marca posição nem salta cidade enquanto GPS vive <10min; pontos do mapa só renderizam após o zoom terminar (inclui o do próprio usuário)
+- Mapa bloqueado (gestos) durante a barra de progresso de coleta
+- Site institucional reformulado pra lançamento: copy foca em encontrar rolês, seção Live promovendo transmissão ao vivo, CTA final de download, removidos textos de fase de testes e waitlist
+
+### Corrigido
+- Sair do chat não readicionava mais o participante (túmulo `party_leaves`)
+- Live: botão de parar mostra texto "Parar live"
+
+### Removido
+- `ROTEIRO-LANCAMENTO.md`, `ROTEIRO-VIDEO.md`, endpoint `/api/waitlist` + tabela `waitlist`, `ROLEBOM_CITIES` (dead code), `scripts/apk-build.log`
+
+---
+
 ## [1.0.0] — 11/12/2026
 
 Primeiro release estável. Home em 2 abas, ciclo de vida dos bate-papos definido, login Google funcionando nas 3 plataformas.

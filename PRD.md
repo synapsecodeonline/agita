@@ -5,7 +5,7 @@
 > **Status**: **v1 IMPLEMENTADO E EM PRODUÇÃO** (PWA + APK Android, VPS Hostinger + SQLite local no volume Docker — Turso suportado mas desligado).
 > Stack real divergiu da sugestão da seção 6: React/Vite PWA + Capacitor (APK) +
 > Node/Express/SQLite/Socket.IO — detalhes e estado atual em `README.md`.
-> **Última atualização**: 11/12/2026
+> **Última atualização**: 14/12/2026
 
 ---
 
@@ -125,7 +125,7 @@ Se usuário conceder microfone *contextualmente* (só quando festa detectada —
 - [x] Permissões no APK: os 2 diálogos (**localização → notificação**) são pedidos na IntroGate, antes do login; registro do token FCM só depois, autenticado
 - [x] Check-in por geolocalização automático por GPS (auto-join só a ≤400m do centro, escolhendo o rolê mais próximo — ponto diferente cria festa nova; heartbeat 60s sempre emitido, server preserva última posição se GPS falha; kick geo, expiração 45min; nome da festa gerado por reverse-geocode do lugar: número + rua + bairro)
 - [x] **Tipos de rolê**: festa tem tipo **espontâneo** (Rolêzinho, After/Madrugada, Open Air, Rave/Festival, Estúdio/Sessão — só o que rola sem planejamento ou de última hora; ocasiões planejadas entram como evento agendado) com label/ícone/descrição/prompts via `/api/config` (`PARTY_TYPES` em `server/utils.js`); seletor na Home com cards + scroll
-- [x] **Eventos agendados de shows/festas** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF); cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`), mas **só categorias de entretenimento entram no mapa** (`MAP_CATEGORIES`: só eletrônica e shows (farra com bebida) — teatro/infantil/comédia/esportes/religioso/outros são classificados e descartados) e `RELIGIOUS_VETO` remove qualquer evento com termo religioso mesmo se classificar como show (nada de gospel/culto/igreja). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve os eventos do mapa e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
+- [x] **Eventos agendados de shows/festas** (`server/events.js`, 09/12/2026): coletor busca eventos de hoje no Sympla, Rolebom, Ingresse e Bilheteria Digital (DF); cada evento recebe `category` via `eventCategory()` (eletronica, shows, comedia, teatro, esportes, infantil, religioso, outros — `EVENT_CATEGORIES` em `server/utils.js`, exposta no `/api/config`), mas **só categorias de entretenimento entram no mapa** (`MAP_CATEGORIES`: eletrônica, shows, festa, bares — eletrônica conta como festa; teatro/infantil/comédia/esportes/religioso/outros são classificados e descartados) e `RELIGIOUS_VETO` remove qualquer evento com termo religioso mesmo se classificar como show (nada de gospel/culto/igreja). `scheduled_events` (só hoje) + `event_catalog` (multi-dia, ~2x/dia) guardam a categoria; `/api/events` devolve os eventos do mapa e o Home filtra por chips com preferência em `localStorage`, cor/ícone por categoria no marcador, popup e legenda. Check-in por `event_id` cria/entra no rolê do evento sem exigir GPS (modo longe)
 - [x] **Termômetro do rolê**: Aquecendo → AO VIVO → NO TALO (LIVE + ≥10 pessoas) → Esfriando → Encerrado/Arquivado
 - [x] **@menção** estilo WhatsApp no chat: digita @ → sugere pessoas do rolê → destaque no texto + notificação (socket + FCM) pra quem foi marcado
 - [x] **Live-away**: sair do app durante live de outra pessoa dispara notificação "AO VIVO no rolê" que volta pro chat
@@ -292,7 +292,7 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   "só eletrônica" — todas as fontes entram e cada evento ganha
   `category` no banco; chips de filtro no mapa com preferência salva.
   Depois restringido a **só entretenimento** (`MAP_CATEGORIES` —
-  eletrônica, shows, teatro, infantil; esportes/religioso/comédia/
+  eletrônica, shows, festa, bares; esportes/religioso/comédia/
   stand-up/outros não aparecem, e vetos remove gospel/culto/igreja
   mesmo se classificado como show, além de evento cultural/temático
   não-farra (natal, coro, orquestra, concerto, ópera, balé —

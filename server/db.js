@@ -214,10 +214,6 @@ CREATE TABLE IF NOT EXISTS claim_tokens (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS waitlist (
-  email TEXT PRIMARY KEY,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
 -- indicações: quem trouxe quem. Só conta quando o indicado vira usuário real
 CREATE TABLE IF NOT EXISTS referrals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

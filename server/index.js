@@ -418,23 +418,6 @@ app.get('/api/config', (req, res) => res.json({
   eventCategories: Object.fromEntries(Object.entries(EVENT_CATEGORIES).map(([k, v]) => [k, { label: v.label, icon: v.icon, color: v.color, desc: v.desc }]))
 }));
 
-// ---------- waitlist do site (aviso de saída de testes) ----------
-const waitlistHits = new Map(); // ip -> timestamps (rate limit simples)
-app.post('/api/waitlist', async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120)
-    return res.status(400).json({ error: 'e-mail inválido' });
-  // honeypot anti-bot: campo invisível que humano não preenche
-  if (req.body?.website) return res.json({ ok: true });
-  const ip = req.ip || 'x';
-  const now = Date.now();
-  const hits = (waitlistHits.get(ip) || []).filter(t => now - t < 3600e3);
-  if (hits.length >= 5) return res.status(429).json({ error: 'muitas tentativas, depois tenta de novo' });
-  hits.push(now); waitlistHits.set(ip, hits);
-  await db.prepare('INSERT OR IGNORE INTO waitlist (email) VALUES (?)').run(email);
-  res.json({ ok: true });
-});
-
 // ---------- prompt do dado via IA ----------
 // gera frase quebra-gelo coerente com o contexto real da festa (tipo, horário, estilos, som)
 const aiPromptLast = new Map();

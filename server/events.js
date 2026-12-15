@@ -1335,16 +1335,7 @@ async function detailText(key, url) {
   return out;
 }
 
-// páginas que o Rolebom cobre (nav do site) — slug → nome de exibição
-// pro geocoder/fallback de cidade
-const ROLEBOM_CITIES = [
-  'brasilia', 'sao-paulo', 'rio-de-janeiro', 'belo-horizonte', 'curitiba',
-  'porto-alegre', 'recife', 'salvador', 'fortaleza', 'sao-luis', 'natal',
-  'joao-pessoa', 'vitoria', 'goiania', 'cuiaba', 'florianopolis',
-  'joinville', 'blumenau', 'balneario-camboriu', 'londrina', 'maringa',
-  'cascavel', 'campo-mourao', 'foz-do-iguacu', 'sorocaba', 'santos',
-  'campinas', 'sao-jose-dos-campos', 'pelotas', 'belem', 'ipatinga',
-];
+// slug do Rolebom → nome de exibição pro geocoder/fallback de cidade
 const rolebomCityName = slug => slug.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 
 async function collectRolebomCity(citySlug, y, m, d, uf = null) {
