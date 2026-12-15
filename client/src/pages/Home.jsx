@@ -1471,6 +1471,10 @@ export default function Home() {
             </div>
           );
         })()}
+        {/* coleta rodando (barra de progresso): mapa fica visualmente
+            normal mas TODO gesto é bloqueado — nada de arrastar, pinçar,
+            clicar em marcador ou botão do mapa até a atualização acabar */}
+        {syncing && <div className="map-sync-lock" />}
       </div>
       </>)}
       </>
