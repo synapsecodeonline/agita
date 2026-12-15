@@ -1177,6 +1177,23 @@ export default function Home() {
   // de progresso roda por cima e os pontos novos só entram quando a
   // coleta publica (o usuário nunca fica olhando mapa vazio)
   const syncing = !!evSync;
+  // durante a coleta de eventos o mapa RECOLHE e fica desativado; ao
+  // terminar volta ao estado de antes (aberto se estava aberto). O
+  // ref guarda a preferência sem tocar no localStorage - a escolha
+  // salva do usuário não é sobrescrita pelo recolher automático
+  const mapOpenBeforeSync = useRef(null);
+  useEffect(() => {
+    if (syncing) {
+      if (mapOpenBeforeSync.current === null) {
+        mapOpenBeforeSync.current = mapOpen;
+        if (mapOpen) setMapOpen(false);
+      }
+    } else if (mapOpenBeforeSync.current !== null) {
+      const was = mapOpenBeforeSync.current;
+      mapOpenBeforeSync.current = null;
+      setMapOpen(was);
+    }
+  }, [syncing, mapOpen]);
   const mapEvents = useMemo(() => {
     const list = todayEvents.filter(e => evCatActive === 'all' || normEvCat(e.category) === evCatActive);
     // fonte sem endereço do venue pin o evento no CENTROIDE da cidade -
