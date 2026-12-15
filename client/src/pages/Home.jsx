@@ -1561,7 +1561,7 @@ export default function Home() {
           mapEvents.forEach(e => evCatsOnMap.add(normEvCat(e.category)));
           [...evCatsOnMap].forEach(c => {
             const ci = evCatInfo(c);
-            items.push({ icon: ci.icon, label: ci.label });
+            items.push({ icon: ci.icon, label: ci.label, badge: true });
           });
           if (pos) items.push({ icon: '📍', label: 'Você' });
           // 1 entrada por ícone+rótulo presente no mapa
@@ -1576,7 +1576,9 @@ export default function Home() {
             <div className="map-legend" style={overlayStyle}>
               {uniqItems.map((it, i) => (
                 <span key={i} className="map-legend-item" title={it.label}>
-                  {it.icon} {it.label}
+                  {it.badge
+                    ? <span className="map-legend-badge">{it.icon}</span>
+                    : it.icon} {it.label}
                 </span>
               ))}
             </div>
