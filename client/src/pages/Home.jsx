@@ -422,11 +422,12 @@ export default function Home() {
     return v;
   });
   const [secretInfo, setSecretInfo] = useState(false);
+  const [typeWarn, setTypeWarn] = useState(false);
   const [events, setEvents] = useState([]);
   const [copiedLink, setCopiedLink] = useState(null); // id do evento cujo link foi copiado
   const [toast, setToast] = useState(null);
   const [partyTypes, setPartyTypes] = useState({});
-  const [ptype, setPtype] = useState('festinha');
+  const [ptype, setPtype] = useState('');
   const [eventCats, setEventCats] = useState({});
   // filtro de categoria dos eventos do mapa - NÃO persiste: reabrir o
   // app sempre mostra TODOS os eventos (um 'festa' salvo escondia os outros)
@@ -1001,6 +1002,7 @@ export default function Home() {
       setToast('🎉 Você já tem um rolê rolando, ele dura até 24h ou até alguém encerrar. Quando acabar, cria o próximo!');
       return;
     }
+    if (!privateParty && !ptype) { setTypeWarn(true); return; }
     setChecking(true);
     const fp = await freshCheckinPos();
     const body = { lat: fp.lat, lng: fp.lng, acc: fp.acc ?? undefined, install_id: getInstallId() };
@@ -1708,6 +1710,19 @@ export default function Home() {
             <div className="confirm-actions">
               <button className="btn-secondary" onClick={() => setSecretInfo(false)}>Agora não</button>
               <button className="btn-primary" onClick={() => { setSecretInfo(false); checkin(true); }}>🔒 Criar rolê secreto</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {typeWarn && (
+        <div className="modal-backdrop" onClick={() => setTypeWarn(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setTypeWarn(false)}>✕</button>
+            <h2>🎉 Qual o tipo do rolê?</h2>
+            <p>Escolhe um tipo acima pra criar o rolê — cada um tem raio, clima e dicas próprias.</p>
+            <div className="confirm-actions">
+              <button className="btn-primary" onClick={() => setTypeWarn(false)}>Escolher tipo</button>
             </div>
           </div>
         </div>
