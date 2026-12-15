@@ -94,7 +94,7 @@ export const PARTY_TYPES = {
     ],
   },
   eletrônica: {
-    label: 'Eletrônica', icon: '🎧', radius: 600,
+    label: 'Eletrônica', icon: '🪩', radius: 600,
     desc: 'Noite de música eletrônica: set ao vivo, groove, club ou festa de techno/house',
     prompts: [
       '🎧 O set que tá segurando essa noite?',
@@ -134,8 +134,8 @@ export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PART
 export const EVENT_CATEGORIES = {
   eletronica: { label: 'Eletrônica', icon: '🎧', color: '#f59e0b', desc: 'Techno, house, rave, funk, bass' },
   shows:      { label: 'Shows', icon: '🎤', color: '#f59e0b', desc: 'Banda, sertanejo, MPB, rock, turnê' },
-  festa:      { label: 'Festas', icon: '🎉', color: '#f59e0b', desc: 'Balada, música eletrônica, confraternização, happy hour' },
-  comedia:    { label: 'Stand-up', icon: '🎤', color: '#f59e0b', desc: 'Comédia, stand-up, improviso' },
+  festa:      { label: 'Festas', icon: '🎊', color: '#f59e0b', desc: 'Balada, música eletrônica, confraternização, happy hour' },
+  comedia:    { label: 'Stand-up', icon: '😂', color: '#f59e0b', desc: 'Comédia, stand-up, improviso' },
   teatro:     { label: 'Teatro', icon: '🎭', color: '#f59e0b', desc: 'Peça, musical, monólogo, ópera' },
   esportes:   { label: 'Esportes', icon: '⚽', color: '#f59e0b', desc: 'Futebol, corrida, ginástica, treino' },
   infantil:   { label: 'Infantil', icon: '🧸', color: '#f59e0b', desc: 'Teatro infantil, circo, festa kids' },

@@ -163,8 +163,8 @@ const eventColor = (cat) => EVENT_CAT_COLORS[cat || 'outros'] || EVENT_COLOR;
 // metadados de fallback caso /api/config não carregue (offline etc.)
 const EVENT_CAT_META = {
   eletronica: { icon: '🎧', label: 'Eletrônica', color: EVENT_COLOR }, shows: { icon: '🎤', label: 'Shows', color: EVENT_COLOR },
-  festa: { icon: '🎉', label: 'Festas', color: EVENT_COLOR },
-  comedia: { icon: '🎭', label: 'Stand-up', color: EVENT_COLOR }, teatro: { icon: '🎭', label: 'Teatro', color: EVENT_COLOR },
+  festa: { icon: '🎊', label: 'Festas', color: EVENT_COLOR },
+  comedia: { icon: '😂', label: 'Stand-up', color: EVENT_COLOR }, teatro: { icon: '🎭', label: 'Teatro', color: EVENT_COLOR },
   esportes: { icon: '⚽', label: 'Esportes' }, infantil: { icon: '🧸', label: 'Infantil' },
   religioso: { icon: '⛪', label: 'Religioso' }, bares: { icon: '🍻', label: 'Bares', color: EVENT_COLOR }, outros: { icon: '🎪', label: 'Outros' },
 };
@@ -433,7 +433,7 @@ export default function Home() {
     after: { label: 'After / Madrugada', icon: '🌙' },
     openair: { label: 'Open Air', icon: '🌳' },
     rave: { label: 'Festival', icon: '🎆' },
-    eletrônica: { label: 'Eletrônica', icon: '🎧' },
+    eletrônica: { label: 'Eletrônica', icon: '🪩' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };
