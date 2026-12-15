@@ -936,6 +936,14 @@ async function isHere(userId, party, coords) {
 const BAR_CACHE_TTL = 12 * 3600e3;
 const barCache = new Map(); // "lat1,lng1" -> { at, bars }
 
+// overpass-api.de baniu o IP do VPS ("queries permanently banned") -
+// mirrors públicos com User-Agent identificado; tenta em ordem
+const OVERPASS_HOSTS = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
+
 async function getBarsFor(lat, lng) {
   if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng)) return [];
   const radius = 6000;
@@ -943,37 +951,46 @@ async function getBarsFor(lat, lng) {
   const hit = barCache.get(cell);
   if (hit && Date.now() - hit.at < BAR_CACHE_TTL) return hit.bars;
   const q = `[out:json][timeout:25];(node["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng});way["amenity"~"^(bar|pub|biergarten|drinking_hole)$"](around:${radius},${lat},${lng}););out center tags 120;`;
-  try {
-    const r = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(q),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!r.ok) throw new Error('overpass ' + r.status);
-    const j = await r.json();
-    const bars = (j.elements || [])
-      .map(e => ({
-        id: `osm-${e.type}-${e.id}`,
-        name: e.tags?.name || '',
-        lat: e.lat ?? e.center?.lat,
-        lng: e.lon ?? e.center?.lon,
-        amenity: e.tags?.amenity || 'bar',
-      }))
-      .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
-    // quantas pessoas estão no bate-papo de cada bar agora
-    const counts = {};
-    for (const row of await db.prepare(`
-      SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
-      FROM parties p JOIN checkins c ON c.party_id = p.id
-      WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
-      GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
-    const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
-    barCache.set(cell, { at: Date.now(), bars: out });
-    return out;
-  } catch {
-    return hit?.bars || []; // overpass fora → cache velho ou vazio
+  let bars = null;
+  for (const host of OVERPASS_HOSTS) {
+    try {
+      const r = await fetch(host, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'AgitaApp/1.0 (https://agitaweb.tech; app de rolês)',
+        },
+        body: 'data=' + encodeURIComponent(q),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!r.ok) continue;
+      const j = await r.json();
+      // mirror pode devolver {"error": "banned"} com HTTP 200 - sem
+      // esse guard o vazio virava cache de 12h e o mapa ficava sem bar
+      if (j.error || !Array.isArray(j.elements)) continue;
+      bars = j.elements
+        .map(e => ({
+          id: `osm-${e.type}-${e.id}`,
+          name: e.tags?.name || '',
+          lat: e.lat ?? e.center?.lat,
+          lng: e.lon ?? e.center?.lon,
+          amenity: e.tags?.amenity || 'bar',
+        }))
+        .filter(b => b.name && isFinite(b.lat) && isFinite(b.lng) && inBrazil(b.lat, b.lng));
+      break; // mirror respondeu → usa esse resultado
+    } catch { /* tenta o próximo host */ }
   }
+  if (bars === null) return hit?.bars || []; // todos os mirrors fora
+  // quantas pessoas estão no bate-papo de cada bar agora
+  const counts = {};
+  for (const row of await db.prepare(`
+    SELECT p.bar_id, COUNT(DISTINCT c.user_id) n
+    FROM parties p JOIN checkins c ON c.party_id = p.id
+    WHERE p.bar_id IS NOT NULL AND c.last_seen > datetime('now','-45 minutes')
+    GROUP BY p.bar_id`).all()) counts[row.bar_id] = row.n;
+  const out = bars.map(b => ({ ...b, people: counts[b.id] || 0 }));
+  barCache.set(cell, { at: Date.now(), bars: out });
+  return out;
 }
 
 app.post('/api/checkin', auth, async (req, res) => {
@@ -1367,9 +1384,10 @@ app.get('/api/events', auth, async (req, res) => {
   // (clat/clon) — não a do GPS: arrastar pra outra cidade tem que
   // reportar o progresso DAQUELA cidade, senão a barra mente
   const sync = filterPos ? await collectProgressFor(filterPos[0], filterPos[1]) : null;
-  // bares do OpenStreetMap na MESMA rotina dos eventos — raio de 6km da
-  // posição do mapa (filterPos), cache de 12h por célula no getBarsFor
-  const bars = filterPos ? await getBarsFor(filterPos[0], filterPos[1]) : [];
+  // bares do OpenStreetMap na MESMA rotina dos eventos - SEMPRE da
+  // posição do usuário (GPS/IP), nunca do centro do mapa: arrastar o
+  // mapa não pode trocar a lista de bares. Cache de 12h por célula.
+  const bars = userPos ? await getBarsFor(userPos[0], userPos[1]) : [];
   res.json({ events: near, bars, collected_at: collectedAt, sync });
 });
 
