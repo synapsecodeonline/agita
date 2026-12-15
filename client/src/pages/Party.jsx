@@ -375,6 +375,7 @@ export default function Party() {
   const liveFrameRef = useRef(null);  // frame mais recente, atualiza o <img> direto, sem re-render do bate-papo
   const liveImgRef = useRef(null);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [liveAsk, setLiveAsk] = useState(false); // confirma antes de começar a live
   const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
   const viewerStream = useRef(null);    // MediaStream montada track a track (replaceTrack não preenche e.streams)
@@ -3067,7 +3068,7 @@ export default function Party() {
                   ? <button type="button" className="btn-attach live-on live-stop" onClick={stopLive} title="Parar live"><Icon name="stop" /> Parar live</button>
                   : (live && !(dj && dj.id === user?.id))
                     ? null
-                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={startLive} title={!inRange ? 'Você tá longe do rolê, live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do artista, toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>
+                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={() => setLiveAsk(true)} title={!inRange ? 'Você tá longe do rolê, live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do artista, toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>
               )}
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
               <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
@@ -3110,6 +3111,18 @@ export default function Party() {
           </div>
         )}
       </form>
+      )}
+
+      {liveAsk && (
+        <div className="modal-backdrop" onClick={() => setLiveAsk(false)}>
+          <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setLiveAsk(false)}>✕</button>
+            <h2>🎥 Começar live?</h2>
+            <p className="hint">A live transmite o rolê em tempo real pra todo mundo que tiver o app aberto, e só funciona de dentro do rolê. Câmera e microfone serão ativados.</p>
+            <button className="btn-primary big" onClick={() => { setLiveAsk(false); startLive(); }}>▶ Começar live</button>
+            <button className="btn-ghost big" onClick={() => setLiveAsk(false)}>Cancelar</button>
+          </div>
+        </div>
       )}
 
       {showTypeInfo && party && (
