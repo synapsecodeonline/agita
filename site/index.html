@@ -34,7 +34,7 @@
     <a class="btn btn-primary" href="/Agita.apk">⬇ Baixar para Android</a>
     <a class="btn btn-ghost" href="#ios">🍎 iPhone: como funciona?</a>
   </div>
-  <p class="hero-note">🚧 Em fase de testes — disponível pros amigos validarem · Grátis para começar · No iPhone, funciona pelo Safari</p>
+  <p class="hero-note">Grátis para começar · No iPhone, funciona pelo Safari</p>
 </header>
 
 <section id="recursos">
@@ -127,7 +127,7 @@
       </ol>
       <a class="btn btn-primary btn-app" href="https://appetize.io/app/jmhu3qqbvke5yov46t7gh4s3t4" target="_blank" rel="noopener">
         <img src="/site/assets/logo-agita.jpeg" alt="" width="22" height="22" style="border-radius:6px;vertical-align:-5px;margin-right:8px;">
-        Testar o Agita no iPhone
+        Experimentar o Agita no iPhone
       </a>
       <p style="margin: 10px 0 18px; font-size: 13px; color: var(--muted);">Abre o app num iPhone de verdade, direto do navegador — sem instalar nada.</p>
       <a class="btn btn-ghost btn-small" href="/app">Ou abrir no Safari do seu iPhone</a>
@@ -135,17 +135,13 @@
   </div>
 </section>
 
-<section>
+<section class="final">
   <div class="wrap">
-    <div class="waitlist">
-      <h2>Fica de olho 👀</h2>
-      <p>O Agita tá em fase de testes agora. Deixa seu e-mail que a gente avisa quando abrir pra todo mundo.</p>
-      <form class="waitlist-form" id="waitlist-form">
-        <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <input type="email" name="email" placeholder="seu@email.com" required>
-        <button class="btn btn-primary" type="submit">Avise-me</button>
-      </form>
-      <p class="waitlist-msg" id="waitlist-msg"></p>
+    <h2>Pronto pra agitar?</h2>
+    <p>Baixe o Agita e descubra o que tá rolando bem perto de você — agora.</p>
+    <div class="cta-row" style="justify-content: center;">
+      <a class="btn btn-primary" href="/Agita.apk">⬇ Baixar para Android</a>
+      <a class="btn btn-ghost" href="#ios">🍎 No iPhone? Veja como funciona</a>
     </div>
   </div>
 </section>
@@ -161,25 +157,6 @@
     <span class="copyright">© 2026 Agita · Feito para a galera que curte</span>
   </div>
 </footer>
-
-<script>
-document.getElementById('waitlist-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const msg = document.getElementById('waitlist-msg');
-  const fd = new FormData(e.target);
-  msg.textContent = '';
-  try {
-    const r = await fetch('/api/waitlist', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: fd.get('email'), website: fd.get('website') })
-    });
-    const d = await r.json();
-    msg.textContent = r.ok ? '✅ Anotado! Te aviso quando sair dos testes.' : (d.error || 'Deu erro, tenta de novo.');
-    if (r.ok) e.target.reset();
-  } catch { msg.textContent = 'Deu erro, tenta de novo.'; }
-});
-</script>
 
 <script src="/site/site.js"></script>
 </body>

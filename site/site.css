@@ -359,39 +359,6 @@ p.section-sub { text-align: center; color: var(--muted); max-width: 620px; margi
 .final h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin-bottom: 14px; }
 .final p { color: var(--muted); margin-bottom: 30px; }
 
-/* ---------- waitlist ---------- */
-.waitlist {
-  max-width: 520px; margin: 0 auto; text-align: center;
-  background: linear-gradient(135deg, rgba(255,107,74,.12), rgba(139,92,246,.12));
-  border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 44px 32px;
-}
-.waitlist h2 { font-size: clamp(1.5rem, 3vw, 2rem); margin-bottom: 10px; }
-.waitlist > p { color: var(--muted); margin-bottom: 22px; }
-.waitlist-form {
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
-}
-.waitlist-form input[type="email"] {
-  width: 100%; max-width: 360px;
-  background: rgba(10, 8, 18, .6); border: 1px solid rgba(255,255,255,.14);
-  border-radius: 16px; padding: 16px 22px;
-  color: var(--text); font: inherit; font-weight: 600; font-size: 1rem;
-  outline: none; transition: border-color .15s, box-shadow .15s;
-}
-.waitlist-form input[type="email"]:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(255, 107, 74, .18);
-}
-.waitlist-form input[type="email"]::placeholder {
-  color: var(--muted); font-weight: 500;
-}
-.waitlist-form .hp {
-  position: absolute; left: -9999px; opacity: 0; height: 0; width: 0;
-  overflow: hidden;
-}
-.waitlist-form .btn { width: 100%; max-width: 360px; padding: 15px 20px; font-size: 1.02rem; }
-.waitlist-msg { min-height: 1.4em; margin-top: 6px; font-weight: 700; color: var(--accent-2); }
-
 /* ---------- footer ---------- */
 footer {
   border-top: 1px solid var(--border);
