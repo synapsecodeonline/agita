@@ -67,6 +67,12 @@ img { max-width: 100%; }
 }
 .play-ico { display: block; }
 .nav-cta:hover { filter: brightness(1.08); text-decoration: none; }
+.nav-cta-ghost {
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.16);
+  color: var(--text) !important;
+}
+.nav-cta-ghost:hover { background: rgba(255,255,255,.14); filter: none; }
 
 /* ---------- hero ---------- */
 .hero {
