@@ -1584,29 +1584,29 @@ app.post('/api/parties/:id/dj', auth, async (req, res) => {
     if (!party.dj_user_id) return res.json({ ok: true });
     const old = await db.prepare('SELECT display_name FROM users WHERE id=?').get(party.dj_user_id);
     await db.prepare(`UPDATE parties SET dj_user_id=NULL, dj_link=NULL WHERE id=?`).run(party.id);
-    postSystem(party.id, req.user.id, `🎧 ${old?.display_name || 'O DJ'} deixou de ser DJ do rolê`);
+    postSystem(party.id, req.user.id, `🎧 ${old?.display_name || 'O artista'} deixou de ser artista do rolê`);
     emitDj(party.id).catch(()=>{});
     io.emit('party:update', { id: party.id });
     return res.json({ ok: true });
   }
   const target = await db.prepare('SELECT id, display_name, is_anon FROM users WHERE id=?').get(targetId);
   if (!target) return res.status(404).json({ error: 'pessoa não existe' });
-  if (target.is_anon) return res.status(400).json({ error: 'só conta logada pode ser DJ' });
+  if (target.is_anon) return res.status(400).json({ error: 'só conta logada pode ser artista' });
   if (!await isHere(targetId, party)) return res.status(400).json({ error: 'a pessoa precisa estar no rolê' });
   const same = party.dj_user_id === targetId;
   await db.prepare(`UPDATE parties SET dj_user_id=?, dj_link=NULL WHERE id=?`).run(targetId, party.id);
-  if (!same) postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} marcou ${target.display_name} como DJ do rolê`);
+  if (!same) postSystem(party.id, req.user.id, `🎧 ${req.user.display_name} marcou ${target.display_name} como artista do rolê`);
   emitDj(party.id).catch(()=>{});
   io.emit('party:update', { id: party.id });
   res.json({ ok: true });
 });
 
-// link de conteúdo do DJ (Spotify/YouTube/etc) — só o DJ ou o mediador
+// link de conteúdo do DJ (Spotify/YouTube/etc) — só o artista ou o mediador
 app.post('/api/parties/:id/dj/link', auth, async (req, res) => {
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
   if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
   if (party.dj_user_id !== req.user.id && !await isModerator(req.user.id, party))
-    return res.status(403).json({ error: 'só o DJ ou o mediador' });
+    return res.status(403).json({ error: 'só o artista ou o mediador' });
   if (!party.dj_user_id) return res.status(400).json({ error: 'não tem DJ nesse rolê' });
   const url = String(req.body?.url || '').trim().slice(0, 500);
   if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'link inválido — começa com http' });
@@ -2481,8 +2481,8 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
   liveFrameRun.delete(party.id);
   const liveBody = isPartyDj
     ? (displacedName
-        ? `🎧 Live do DJ: ${req.user.display_name} assumiu o palco — a live de ${displacedName} foi encerrada`
-        : `🎧 Live do DJ: ${req.user.display_name} entrou ao vivo`)
+        ? `🎧 Live do artista: ${req.user.display_name} assumiu o palco — a live de ${displacedName} foi encerrada`
+        : `🎧 Live do artista: ${req.user.display_name} entrou ao vivo`)
     : `📡 ${req.user.display_name} entrou ao vivo`;
   const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, liveBody);
@@ -2495,8 +2495,8 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
     const announce = displacedId || !hadLive;
     if (announce) {
       if (displacedId) sendFcmToUser(displacedId, {
-        title: '🎧 Live do DJ',
-        body: `${req.user.display_name} começou a live do DJ — sua transmissão foi encerrada`,
+        title: '🎧 Live do artista',
+        body: `${req.user.display_name} começou a live do artista — sua transmissão foi encerrada`,
         url
       }).catch(() => {});
       const others = (await db.prepare(`
@@ -2506,7 +2506,7 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
           AND c.last_seen > datetime('now','-45 minutes')
       `).all(party.id, req.user.id, displacedId || '')).map(x => x.user_id);
       for (const uid of others) sendFcmToUser(uid, {
-        title: '🎧 Live do DJ',
+        title: '🎧 Live do artista',
         body: `${req.user.display_name} tá transmitindo ao vivo`,
         url
       }).catch(() => {});

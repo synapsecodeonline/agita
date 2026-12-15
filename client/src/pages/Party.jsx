@@ -1058,8 +1058,8 @@ export default function Party() {
     const removing = dj?.id === target.id;
     if (removing) {
       setConfirmAsk({
-        title: '🎧 Remover DJ',
-        text: `Tirar ${target.display_name || 'a pessoa'} do posto de DJ?`,
+        title: '🎧 Remover artista',
+        text: `Tirar ${target.display_name || 'a pessoa'} do posto de artista?`,
         okText: 'Remover',
         danger: true,
         onOk: () => setPartyDjNow(target.id, true, target.display_name)
@@ -1073,7 +1073,7 @@ export default function Party() {
       method: 'POST', body: JSON.stringify({ user_id: removing ? '' : userId })
     });
     flash(res.ok
-      ? (removing ? `🎧 ${name} deixou de ser DJ` : `🎧 ${name} agora é o DJ do rolê!`)
+      ? (removing ? `🎧 ${name} deixou de ser artista` : `🎧 ${name} agora é o artista do rolê!`)
       : (res.data?.error || 'Erro'));
   }
   async function saveDjLink() {
@@ -1736,13 +1736,13 @@ export default function Party() {
       loadParty(pos?.lat, pos?.lng);
       // live do DJ começou → aviso pra todo mundo; se a minha foi derrubada, desligo a câmera
       if (d.live_by && djRef.current && d.live_by === djRef.current.id) {
-        flash(`🎧 Live do DJ: ${djRef.current.display_name} tá transmitindo`);
+        flash(`🎧 Live do artista: ${djRef.current.display_name} tá transmitindo`);
       }
       if (wasMine && d.live_by !== user?.id) {
         stopLiveLocal();
         // só avisa "DJ assumiu" quando outro assumiu de verdade, live_by null
         // é só encerramento (botão, freeze, afastamento), não troca de palco
-        if (d.live_by) flash('🎧 Sua live foi encerrada, o DJ assumiu o palco');
+        if (d.live_by) flash('🎧 Sua live foi encerrada, o artista assumiu o palco');
       }
     });
     socket.on('party:live_frame', d => {
@@ -2492,7 +2492,7 @@ export default function Party() {
                   {p.id === user?.id && <em className="you-tag">você</em>}
                   {!!p.is_mediator && ' 👑'}
                   {!!p.is_premium && ' 💎'}
-                  {!!p.is_dj && <> <Icon name="headphones" size={11} /> DJ</>}
+                  {!!p.is_dj && <> <Icon name="headphones" size={11} /> artista</>}
                   {p.same_style && <b className="tribe-badge" title="Mesma tribo musical que você">🔥</b>}
                 </span>
                 {p.presence === 'here' && <span className="chip-pres here">aqui</span>}
@@ -2531,7 +2531,7 @@ export default function Party() {
             <span className="dj-badge"><Icon name="headphones" size={19} /></span>
             <div className="dj-card-info">
               <b>{dj.display_name}</b>
-              <span className="dj-role">DJ do rolê</span>
+              <span className="dj-role">Artista do rolê</span>
             </div>
             {dj.link && (
               <a className="dj-link" href={dj.link} target="_blank" rel="noopener noreferrer"
@@ -2550,7 +2550,7 @@ export default function Party() {
                     setDjLinkOpen(o => !o);
                   }}>{dj.link ? '✏️ Link de divulgação' : '+ Link de divulgação'}</button>
                   {isMediator && dj.id !== user?.id && (
-                    <button className="dj-mini" onClick={() => setPartyDj({ id: dj.id, display_name: dj.display_name })}>✕ DJ</button>
+                    <button className="dj-mini" onClick={() => setPartyDj({ id: dj.id, display_name: dj.display_name })}>✕ Artista</button>
                   )}
                 </div>
               )}
@@ -2759,7 +2759,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg poll-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   {renderPoll(m)}
                   <span className="msg-time">
@@ -2779,7 +2779,7 @@ export default function Party() {
                 {dayDiv}
                 <div className="msg prompt-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   <span className="msg-body">{m.body}</span>
                   <span className="msg-time">
@@ -2800,7 +2800,7 @@ export default function Party() {
                 {dayDiv}
                 <div className="msg meetup-msg">
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   <a className="meetup-card" href={`https://www.google.com/maps/search/?api=1&query=${mp.lat},${mp.lng}`} target="_blank" rel="noreferrer"
                     onClick={ev => { ev.stopPropagation(); ev.preventDefault(); openExternal(ev.currentTarget.href); }}>
@@ -2827,7 +2827,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg eta-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   <span className="msg-body">🚗 {m.body}</span>
                   <span className="msg-time">
@@ -2847,7 +2847,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg flirt-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   <span className="flirt-body">
                     😘 <b>{f.n || 'alguém'}</b>: “{f.line}”
@@ -2869,7 +2869,7 @@ export default function Party() {
                 {dayDiv}
                 <div className={`msg voice-msg ${m.user_id === user?.id ? 'me' : ''}`}>
                   <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                    {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                   </span>
                   {src ? (
                     <span className="voice-body">
@@ -2895,7 +2895,7 @@ export default function Party() {
                 {dayDiv}
               <div className={`msg ${m.user_id === user?.id ? 'me' : ''} ${isMedia ? 'photo' : ''}`}>
                 {!isMedia && <span className="msg-name person-name" style={{ color: m.color || nameColor(m.user_id) }} onClick={ev => openPerson(m, ev)}>
-                  {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> DJ</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
+                  {msgAvatar(m)}{m.display_name || 'Alguém'}{dj && m.user_id === dj.id ? <> <Icon name="headphones" size={11} /> artista</> : null}{m.from_far ? <i className="far-tag">longe do rolê</i> : null}{m.in_live ? <i className="live-tag">ao vivo</i> : null}
                 </span>}
                 {isMedia
                   ? <>
@@ -3067,7 +3067,7 @@ export default function Party() {
                   ? <button type="button" className="btn-attach live-on live-stop" onClick={stopLive} title="Parar live"><Icon name="stop" /> Parar live</button>
                   : (live && !(dj && dj.id === user?.id))
                     ? null
-                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={startLive} title={!inRange ? 'Você tá longe do rolê, live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do DJ, toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>
+                    : <button type="button" className={`btn-attach live-btn${dj && dj.id === user?.id && live ? ' dj-takeover' : ''}${!inRange ? ' far-off' : ''}`} onClick={startLive} title={!inRange ? 'Você tá longe do rolê, live só de dentro' : (dj && dj.id === user?.id && live ? 'Live do artista, toma o palco de quem tá ao vivo' : 'Transmitir ao vivo (só 1 por vez)')}><Icon name="video" /></button>
               )}
               <button type="button" className={`btn-attach${voice ? ' rec' : ''}`} onClick={voice ? () => stopVoice(false) : startVoice} title="Mensagem de voz">{voice ? <Icon name="stop" /> : <Icon name="mic" />}</button>
               <button type="button" className="btn-attach" onClick={() => setShowPoll(s => !s)} title="Criar enquete"><Icon name="poll" /></button>
@@ -3197,8 +3197,8 @@ export default function Party() {
                 {isMediator && !personMenu.is_anon && (
                   <button className="btn-secondary" onClick={() => { setPartyDj(personMenu); setPersonMenu(null); }}>
                     {dj?.id === personMenu.id
-                      ? <><Icon name="headphones" size={13} /> Remover DJ</>
-                      : <><Icon name="headphones" size={13} /> Marcar como DJ</>}
+                      ? <><Icon name="headphones" size={13} /> Remover artista</>
+                      : <><Icon name="headphones" size={13} /> Marcar como artista</>}
                   </button>
                 )}
               </div>
