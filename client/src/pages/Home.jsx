@@ -1397,13 +1397,13 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
-  // seções nascem expandidas na aba Encontrar rolê; a cada troca de aba
+  // seções nascem recolhidas na aba Encontrar rolê; a cada troca de aba
   // reseta o estado. Nada de localStorage.
-  const [secClosed, setSecClosed] = useState({ busy: false, live: false, events: false, mine: false });
+  const [secClosed, setSecClosed] = useState({ busy: true, live: true, events: true, mine: true });
   const toggleSec = (k) => setSecClosed(s => ({ ...s, [k]: !s[k] }));
   const openTab = (t) => {
     setTab(t);
-    setSecClosed({ busy: false, live: false, events: false, mine: false });
+    setSecClosed({ busy: true, live: true, events: true, mine: true });
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
