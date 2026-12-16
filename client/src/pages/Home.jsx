@@ -260,6 +260,21 @@ function startsIn(ts) {
   return null; // multi-dia: a data absoluta já aparece na linha de cima
 }
 
+// faixa de horário do evento na lista/popup: esconde fim zerado ou
+// ausente ("22:00–22:00"/"22:00–" não dizem nada), marca (+1) quando o
+// fim vira o dia seguinte e desiste do fim quando o span passa de 14h
+// (ends_at podre vindo da fonte - melhor "a partir das" que horário errado)
+function evHours(ev) {
+  if (!ev?.starts_at) return '';
+  const s = new Date(ev.starts_at);
+  if (isNaN(s)) return '';
+  const fmt = d => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const e = ev.ends_at ? new Date(ev.ends_at) : null;
+  if (!e || isNaN(e) || e <= s) return fmt(s);
+  if ((e - s) / 36e5 > 14) return `a partir das ${fmt(s)}`;
+  return `${fmt(s)}–${fmt(e)}${s.toDateString() === e.toDateString() ? '' : ' (+1)'}`;
+}
+
 // descrição de evento: colapsa whitespace (fontes mandam texto com
 // quebras/markdown) e corta no limite de PALAVRA, slice(0,160) cortava
 // "INFORMAÇÕES:" no meio e poluía o popup
@@ -1528,8 +1543,7 @@ export default function Home() {
                   <b>🎫 {ev.name}</b><br />
                   <small>{ci.icon} {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
-                  <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
-                  {ev.ends_at ? ` → ${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
+                  <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : 'hoje'} · {evHours(ev)}
                   {startsIn(ev.starts_at) ? ` · 🕐 ${startsIn(ev.starts_at)}` : ''}</small>
                   {ev.venue ? <><br /><small>📍 {ev.venue}</small></> : null}
                   <EtaBit pos={pos} to={[ev.lat, ev.lng]}
@@ -1702,7 +1716,7 @@ export default function Home() {
                     <span className="chat-main">
                       <span className="chat-top">
                         <b>{ev.name}</b>
-                        <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
+                        <span className="chat-time">{evHours(ev)}</span>
                       </span>
                       <span className="chat-preview">
                         {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
