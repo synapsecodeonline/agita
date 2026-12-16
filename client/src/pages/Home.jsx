@@ -1329,16 +1329,15 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
-  // seções colapsáveis da lista — estado persiste entre sessões pra
-  // quem já sabe o que quer ver não precisar reabrir tudo
-  const [secClosed, setSecClosed] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('agita_secs') || '{}'); } catch { return {}; }
-  });
-  const toggleSec = (k) => setSecClosed(s => {
-    const n = { ...s, [k]: !s[k] };
-    try { localStorage.setItem('agita_secs', JSON.stringify(n)); } catch {}
-    return n;
-  });
+  // seções SEMPRE nascem recolhidas: a cada troca de aba reseta tudo.
+  // Nada de localStorage — o usuário pediu explicitamente que abrir a
+  // aba "Encontrar rolês" mostre só os títulos das seções.
+  const [secClosed, setSecClosed] = useState({ busy: true, live: true, events: true, mine: true });
+  const toggleSec = (k) => setSecClosed(s => ({ ...s, [k]: !s[k] }));
+  const openTab = (t) => {
+    setTab(t); setMapOpen(false);
+    setSecClosed({ busy: true, live: true, events: true, mine: true });
+  };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
   const SecHead = ({ k, icon, title, count, badge, hint }) => (
@@ -1384,11 +1383,11 @@ export default function Home() {
 
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
-          onClick={() => { setTab('explore'); setMapOpen(false); }}>
+          onClick={() => openTab('explore')}>
           🧭 Encontrar rolês
         </button>
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
-          onClick={() => { setTab('mine'); setMapOpen(false); }}>
+          onClick={() => openTab('mine')}>
           🎉 Faça seu rolê
         </button>
       </div>
@@ -1557,7 +1556,7 @@ export default function Home() {
                 <Popup className="ev-popup">
                   <ScrollBody>
                   <b>🎫 {ev.name}</b><br />
-                  <small>{ci.icon} {ci.label} · 🎟️ Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
+                  <small>{ci.icon} {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}</small>
                   {ev.party_status === 'LIVE' ? <><br /><small>🔴 AO VIVO{ev.people ? ` · ${ev.people} no rolê` : ''}</small></> : null}
                   <br /><small>📅 {ev.starts_at ? new Date(ev.starts_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'hoje'}
                   {ev.ends_at ? ` → ${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
@@ -1710,9 +1709,50 @@ export default function Home() {
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
           <p className="empty">Nada rolando por aqui agora — crie o seu na aba <b>Faça seu rolê</b>.</p>
         )}
+        {tab === 'explore' && mapEvents.length > 0 && (
+          <>
+            <SecHead k="events" icon="📅" title="Eventos programados para hoje" count={mapEvents.length}
+              badge={{ cls: 'plan', txt: 'programado' }}
+              hint="Bate-papos dos eventos de hoje — do mais perto pro mais longe." />
+            {!secClosed.events && [...mapEvents]
+              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
+              .map(ev => {
+                const ci = evCatInfo(normEvCat(ev.category));
+                return (
+                  <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
+                    <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
+                    <span className="chat-main">
+                      <span className="chat-top">
+                        <b>{ev.name}</b>
+                        <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
+                      </span>
+                      <span className="chat-preview">
+                        {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
+                      </span>
+                      <span className="chat-meta">
+                        {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                        {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
+                        {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+          </>
+        )}
+        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
+          <>
+            <SecHead k="live" icon="📡" title="Rolando agora" count={othersParties.length}
+              badge={{ cls: 'now', txt: 'agora' }}
+              hint="Rolês orgânicos rolando por perto, do mais perto pro mais longe." />
+            {!secClosed.live && [...othersParties]
+              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
+              .map(p => partyRow(p, isMine(p)))}
+          </>
+        )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" icon="🔥" title="Quente hoje à noite" count={busyVenues.length}
+            <SecHead k="busy" icon="🔥" title="Previsão de rolês hoje" count={busyVenues.length}
               badge={{ cls: 'plan', txt: 'previsão' }}
               hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
             {!secClosed.busy && busyVenues.map(v => (
@@ -1737,47 +1777,6 @@ export default function Home() {
                 </button>
               </div>
             ))}
-          </>
-        )}
-        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
-          <>
-            <SecHead k="live" icon="📡" title="Rolando agora" count={othersParties.length}
-              badge={{ cls: 'now', txt: 'agora' }}
-              hint="Rolês orgânicos rolando por perto, do mais perto pro mais longe." />
-            {!secClosed.live && [...othersParties]
-              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
-              .map(p => partyRow(p, isMine(p)))}
-          </>
-        )}
-        {tab === 'explore' && mapEvents.length > 0 && (
-          <>
-            <SecHead k="events" icon="📅" title="Eventos de hoje" count={mapEvents.length}
-              badge={{ cls: 'plan', txt: 'programado' }}
-              hint="Bate-papos dos eventos promovidos de hoje — do mais perto pro mais longe." />
-            {!secClosed.events && [...mapEvents]
-              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
-              .map(ev => {
-                const ci = evCatInfo(normEvCat(ev.category));
-                return (
-                  <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
-                    <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
-                    <span className="chat-main">
-                      <span className="chat-top">
-                        <b>{ev.name}</b>
-                        <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
-                      </span>
-                      <span className="chat-preview">
-                        {ci.label} · Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
-                      </span>
-                      <span className="chat-meta">
-                        {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
-                        {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
-                        {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
           </>
         )}
         {tab === 'mine' && myParties.length > 0 && (
