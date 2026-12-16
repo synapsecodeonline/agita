@@ -1511,7 +1511,14 @@ export default function Home() {
           <p className="hint">📍 Atualizando localização… já já volta</p>
         )}
       </div>
-      ) : null}
+      ) : (
+      <div className="hero">
+        <div className="hero-top">
+          <h1>Encontre seu rolê.</h1>
+          <p>Toque nos eventos exibidos no mapa para ver mais informações e também acessar o bate-papo.</p>
+        </div>
+      </div>
+      )}
 
       {tab === 'explore' && (
       <>
