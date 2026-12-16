@@ -1285,6 +1285,11 @@ function cityFrom(name, uf, lat, lng) {
 
 // ---------- coleta ----------
 let lastCatalogRun = 0;
+// Sympla nacional (city='all'): eventos de HOJE no Brasil inteiro.
+// Pesado (dezenas de detalhes+geocode), então roda no cadence do
+// catálogo (3h) e fica em cache — publishScheduled reusa a cada 10min.
+let symplaAllRows = [];
+let symplaAllAt = 0;
 
 // catálogo multi-dia: Ingresse + Bilheteria Digital + Meu Bilhete → event_catalog.
 // Roda ~2x ao dia (11h de intervalo); scheduled_events só mostra hoje.
@@ -1491,16 +1496,27 @@ export async function collectEvents() {
   // Linhas do catálogo têm city='' — cobrem o Brasil todo e a leitura
   // (/api/events) já filtra por raio de 200km do usuário.
   const catalogDue = Date.now() - lastCatalogRun > CATALOG_EVERY_MS;
+  const symplaDue = Date.now() - symplaAllAt > CATALOG_EVERY_MS;
   const buildAll = async () => [
     // cidades primeiro: em empate de nome+data o dedupe fica com a
     // fonte local (mais precisa pro pin) e o catálogo só preenche lacuna
     ...cityRows,
+    // Sympla nacional — cidade já coletada ganha do 'all' no dedupe
+    // (cityRows vêm primeiro), o 'all' cobre o resto do país
+    ...symplaAllRows.map(e => ({ ...e, city: '' })),
     ...(await catalogToday()).map(e => ({ ...e, city: '' })),
   ];
   let today = (await publishScheduled(await buildAll(), true, collectedCities)).length;
-  if (catalogDue) {
+  if (catalogDue || symplaDue) {
     lastCatalogRun = Date.now();
-    await refreshCatalog();
+    if (symplaDue) {
+      symplaAllAt = Date.now();
+      try {
+        symplaAllRows = await collectSympla('all');
+        console.log(`📅 sympla all: ${symplaAllRows.length} eventos de hoje no Brasil`);
+      } catch (e) { console.error('events sympla all:', e.message); }
+    }
+    if (catalogDue) await refreshCatalog();
     today = (await publishScheduled(await buildAll(), true, collectedCities)).length;
   }
   return { scanned: cityRows.length, today, cities: collectedCities.size };
