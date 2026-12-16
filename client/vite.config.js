@@ -18,7 +18,7 @@ export default defineConfig({
         clientsClaim: true,
         // /billing/* são páginas do servidor (retorno do Stripe) — se o SW
         // servir o index.html nelas, o pagamento cai numa tela em branco
-        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/billing\//, /^\/site\//, /^\/$/]
+        navigateFallbackDenylist: [/^\/Agita\.apk/, /^\/api\//, /^\/auth-popup-done/, /^\/auth-app-done/, /^\/billing\//, /^\/site\//, /^\/premium/, /^\/$/]
       },
       manifest: {
         name: 'Agita',
