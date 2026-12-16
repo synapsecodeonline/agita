@@ -1416,7 +1416,7 @@ export default function Home() {
         </span>
         <i className={`sec-chev${secClosed[k] ? ' closed' : ''}`}>▾</i>
       </span>
-      {hint && !secClosed[k] && <small className={`sec-hint${hintCls ? ' ' + hintCls : ''}`}>{hint}</small>}
+      {hint && <small className={`sec-hint${hintCls ? ' ' + hintCls : ''}`}>{hint}</small>}
     </button>
   );
 
