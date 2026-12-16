@@ -2658,10 +2658,14 @@ async function eveningDigest() {
   let sent = 0;
   for (const u of users) {
     const s = await regionStats([u.last_lat, u.last_lng]);
-    if (!s.parties && !s.events) continue;
+    // venues quentes hoje à noite (BestTime) — cache por célula no
+    // besttime.js, então usuários da mesma cidade dividem 1 chamada
+    const venues = await busyTonight(u.last_lat, u.last_lng).catch(() => []);
+    if (!s.parties && !s.events && !venues.length) continue;
     const bits = [];
     if (s.parties) bits.push(`${s.parties} rolê${s.parties !== 1 ? 's' : ''} rolando${s.live ? ` (${s.live} ao vivo)` : ''}`);
     if (s.events) bits.push(`${s.events} evento${s.events !== 1 ? 's' : ''} hoje`);
+    if (venues.length) bits.push(`🔥 ${venues[0].name}${venues.length > 1 ? ` +${venues.length - 1}` : ''} quentes hoje à noite`);
     const title = '🌙 Hoje à noite no Agita';
     const body = bits.join(' · ') + ' — bora?';
     sendFcmToUser(u.id, { title, body, url: '/' }, { title, body }).catch(() => {});
