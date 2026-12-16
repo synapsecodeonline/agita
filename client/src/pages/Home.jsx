@@ -1798,15 +1798,6 @@ export default function Home() {
                   </button>
                 );
               })}
-              {/* CTA no fim da lista: não achou nada que preste → cria
-                  o próprio rolê em vez de sair de mãos vazias */}
-              <div className="sec-cta">
-                <span className="sec-cta-text">Não curtiu nenhum?</span>
-                <button type="button" className="btn-primary btn-sm"
-                  onClick={() => openTab('mine')}>
-                  Criar meu rolê
-                </button>
-              </div>
               </div>}
           </>
         )}
@@ -1839,6 +1830,17 @@ export default function Home() {
           </>
         )}
         {tab === 'mine' && pos && myParties.map(p => partyRow(p, true))}
+        {tab === 'explore' && pos && (
+          /* CTA depois de todas as seções: não achou nada que preste →
+             cria o próprio rolê em vez de sair de mãos vazias */
+          <div className="sec-cta">
+            <span className="sec-cta-text">Não curtiu nenhum?</span>
+            <button type="button" className="btn-primary btn-sm"
+              onClick={() => openTab('mine')}>
+              Criar meu rolê
+            </button>
+          </div>
+        )}
       </section>
 
       {secretInfo && (

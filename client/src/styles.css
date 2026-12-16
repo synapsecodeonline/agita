@@ -1333,8 +1333,9 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* CTA no fim do corpo expandido: "não curtiu? cria o seu" */
 .sec-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin-top: 4px; padding: 10px 12px 8px;
-  border-top: 1px dashed var(--border);
+  margin: 8px 14px 12px; padding: 12px 14px;
+  border: 1px dashed var(--border); border-radius: 14px;
+  background: var(--surface);
 }
 .sec-cta-text { color: var(--muted); font-size: .85rem; }
 /* fonte do evento no card ("via Sympla") — amarelo, mesmo do hint da seção */
