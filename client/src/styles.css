@@ -146,7 +146,7 @@ body.chat-fs .app { max-width: none; }
 
 .map-wrap {
   position: relative;
-  margin: 2em 16px 20px; border-radius: var(--radius); overflow: hidden;
+  margin: 0 16px 20px; border-radius: var(--radius); overflow: hidden;
   border: 1px solid var(--border);
   height: clamp(190px, 30dvh, 260px);
 }
@@ -1979,7 +1979,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 /* barra "atualizando eventos" — topo da aba Encontrar enquanto a
    coleta da cidade roda nos sites de festa */
 .ev-sync {
-  margin: 0; padding: 10px 12px;
+  margin: 0 0 2em; padding: 10px 12px;
   background: rgba(99, 102, 241, .10);
   border: 1px solid rgba(99, 102, 241, .30);
   border-radius: 12px;
