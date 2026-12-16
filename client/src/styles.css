@@ -1326,7 +1326,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .sec-chev.closed { transform: rotate(-90deg); }
 .sec-hint {
   display: block; margin-top: 5px;
-  color: var(--muted); font-size: .78rem; font-weight: 400;
+  color: var(--muted); font-size: .74rem; font-weight: 400;
   text-transform: none; letter-spacing: 0; line-height: 1.4;
 }
 .sec-hint-warn { color: #fbbf24; font-weight: 600; }
