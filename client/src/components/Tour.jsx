@@ -5,15 +5,15 @@ import { useLocation } from 'react-router-dom';
 const TOURS = {
   home: {
     steps: [
-      { sel: '[data-tour="mapa"]', place: 'below', title: 'Mapa', text: 'Sua central: rolês ao vivo, eventos do dia e locais que vão lotar aparecem aqui em tempo real.' },
-      { sel: '[data-tour="encerradas"]', place: 'below', title: 'Encerradas', text: 'O histórico das suas noites: cada rolê encerrado guarda fotos, duração e estatísticas pra reviver depois.' },
-      { sel: '[data-tour="explore"]', place: 'below', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
+      { sel: '[data-tour="mapa"]', place: 'bottom', title: 'Mapa', text: 'Sua central: rolês ao vivo, eventos do dia e locais que vão lotar aparecem aqui em tempo real.' },
+      { sel: '[data-tour="encerradas"]', place: 'bottom', title: 'Encerradas', text: 'O histórico das suas noites: cada rolê encerrado guarda fotos, duração e estatísticas pra reviver depois.' },
+      { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
       { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês abertos por usuários do app, rolando agora. Toque num card pra entrar.' },
       { sel: '[data-tour="sec-events"]', opt: true, title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
       { sel: '[data-tour="sec-busy"]', opt: true, title: 'Bate-papos de previsão pra hoje', text: 'Locais que devem lotar hoje à noite. Dá pra chegar antes da multidão.' },
       { sel: '[data-tour="sec-cta"]', opt: true, title: 'Não achou seu rolê?', text: 'Se nada te agradou, cria o seu em segundos e chama a galera pro bate-papo.' },
-      { sel: '[data-tour="mine"]', place: 'below', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
+      { sel: '[data-tour="mine"]', place: 'bottom', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolha o tipo embaixo se quiser.' },
       { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
       { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
@@ -76,6 +76,7 @@ function cardPos(rect, cardW, cardH, vw, vh, prefer) {
   const cy = clampT(rect.top + rect.height / 2 - cardH / 2);
 
   const cands = [
+    { dir: 'bottom', top: clampT(vh - cardH - MARGIN - 10), left: clampL((vw - W) / 2), space: Math.max(0, vh - rect.bottom) },
     { dir: 'below', top: clampT(rect.bottom + GAP), left: cx, space: vh - rect.bottom },
     { dir: 'above', top: clampT(rect.top - GAP - cardH), left: cx, space: rect.top },
     { dir: 'right', top: cy, left: clampL(rect.right + GAP), space: vw - rect.right },
