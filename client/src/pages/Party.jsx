@@ -3056,7 +3056,7 @@ export default function Party() {
       )}
 
       {canPost && (
-      <form className="chat-input" onSubmit={send}>
+      <form className="chat-input" data-tour="chat-input" onSubmit={send}>
         <input
           ref={fileRef}
           type="file"

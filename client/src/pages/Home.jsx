@@ -1409,8 +1409,9 @@ export default function Home() {
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
-  const SecHead = ({ k, title, count, hint, acc, hintCls }) => (
+  const SecHead = ({ k, title, count, hint, acc, hintCls, dt }) => (
     <button type="button" className={`sec-head${secClosed[k] ? '' : ' open'}`}
+      data-tour={dt}
       style={acc ? { borderLeftColor: acc } : undefined} onClick={() => toggleSec(k)}>
       <span className="sec-row">
         <span className="sec-title">{title}
@@ -1467,10 +1468,10 @@ export default function Home() {
           <p className="hero-sub">Faça seu rolê com bate-papo e chame seus amigos. Pode ser de última hora ou já programado, o bate-papo nasce na hora.</p>
         </div>
         <div className="hero-actions">
-          <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
+          <button className="btn-primary big" data-tour="create-btn" onClick={() => checkin(false)} disabled={!pos || checking}>
             {!pos || checking ? '📍 Localizando...' : '📍 Crie seu rolê com bate-papo'}
           </button>
-          <button className="btn-secondary big" disabled={!pos || checking || hasActiveRola}
+          <button className="btn-secondary big" data-tour="secret-btn" disabled={!pos || checking || hasActiveRola}
             title={hasActiveRola ? 'Você já tem um rolê rolando, quando acabar, cria o próximo' : 'Rolê invisível no mapa, só entra quem tiver o link'}
             onClick={() => {
               if (hasActiveRola) {
@@ -1482,7 +1483,7 @@ export default function Home() {
         </div>
         {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
-        <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
+        <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} data-tour="type-picker" ref={pickerRef}
           onScroll={updatePickerEdges}
           onPointerDown={onPickerDown}
           onClickCapture={onPickerClickCapture}>
@@ -1535,7 +1536,7 @@ export default function Home() {
         </div>
       )}
       <>
-      <div className="map-wrap">
+      <div className="map-wrap" data-tour="mapbox">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
           zoomControl={false} attributionControl={false}>
@@ -1760,7 +1761,7 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" title="Bate-papos rolando agora" count={othersParties.length} acc="#f87171"
+            <SecHead k="live" dt="sec-live" title="Bate-papos rolando agora" count={othersParties.length} acc="#f87171"
               hint="Abertos por usuários do app. Toque para entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
@@ -1770,7 +1771,7 @@ export default function Home() {
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
-            <SecHead k="events" title="Bate-papos de sites de evento" count={mapEvents.length} acc="#818cf8"
+            <SecHead k="events" dt="sec-events" title="Bate-papos de sites de evento" count={mapEvents.length} acc="#818cf8"
               hint="Eventos anunciados em sites externos, não criados no app. Toque para entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.events && <div className="sec-body">{[...mapEvents]
@@ -1805,7 +1806,7 @@ export default function Home() {
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" title="Bate-papos de previsão pra hoje" count={busyVenues.length} acc="#fb923c"
+            <SecHead k="busy" dt="sec-busy" title="Bate-papos de previsão pra hoje" count={busyVenues.length} acc="#fb923c"
               hint="Locais que devem lotar hoje à noite. Toque para entrar." />
             {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
               <div key={v.id} className="chat-row info-lines busy-venue">
@@ -1834,7 +1835,7 @@ export default function Home() {
         {tab === 'explore' && pos && (
           /* CTA depois de todas as seções: não achou nada que preste →
              cria o próprio rolê em vez de sair de mãos vazias */
-          <div className="sec-cta">
+          <div className="sec-cta" data-tour="sec-cta">
             <span className="sec-cta-text">Não achou seu rolê?</span>
             <button type="button" className="btn-primary btn-sm"
               onClick={() => openTab('mine')}>

@@ -96,7 +96,7 @@ export default function EventPage() {
       </div>
       {ev.description ? <p className="ev-page-desc muted">{ev.description}</p> : null}
       {err ? <p className="error">{err}</p> : null}
-      <button className="btn-primary big" style={{ marginTop: 18 }} onClick={enter} disabled={entering}>
+      <button className="btn-primary big" data-tour="ev-enter" style={{ marginTop: 18 }} onClick={enter} disabled={entering}>
         {entering ? 'Entrando…' : live ? '💬 Entrar no bate-papo' : '💬 Começar o bate-papo'}
       </button>
       <p className="hint">O bate-papo só é criado quando alguém entra, nada nasce sozinho.</p>

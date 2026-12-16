@@ -1,33 +1,68 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
-const STEPS = [
-  {
-    sel: '[data-tour="mapa"]',
-    title: 'Mapa',
-    text: 'O mapa mostra em tempo real o que tá rolando perto de você: rolês ao vivo, eventos do dia e lugares que devem lotar.',
+// act:'click' clica no alvo ao abrir o passo (troca de aba etc.)
+const TOURS = {
+  home: {
+    steps: [
+      { sel: '[data-tour="mapa"]', title: 'Mapa', text: 'Sua central: rolês ao vivo, eventos do dia e locais que vão lotar aparecem aqui em tempo real.' },
+      { sel: '[data-tour="encerradas"]', title: 'Encerradas', text: 'O histórico das suas noites: cada rolê encerrado guarda fotos, duração e estatísticas pra reviver depois.' },
+      { sel: '[data-tour="explore"]', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
+      { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
+      { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês abertos por usuários do app, rolando agora. Toque num card pra entrar.' },
+      { sel: '[data-tour="sec-events"]', title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
+      { sel: '[data-tour="sec-busy"]', title: 'Bate-papos de previsão pra hoje', text: 'Locais que devem lotar hoje à noite. Dá pra chegar antes da multidão.' },
+      { sel: '[data-tour="sec-cta"]', title: 'Não achou seu rolê?', text: 'Se nada te agradou, cria o seu em segundos e chama a galera pro bate-papo.' },
+      { sel: '[data-tour="mine"]', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
+      { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolha o tipo embaixo se quiser.' },
+      { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
+      { sel: '[data-tour="type-picker"]', title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
+    ],
   },
-  {
-    sel: '[data-tour="encerradas"]',
-    title: 'Encerradas',
-    text: 'O histórico das suas noites: cada rolê encerrado guarda fotos, duração e estatísticas pra você reviver depois.',
+  party: {
+    steps: [
+      { sel: '.party-header-info', title: 'Seu rolê', text: 'Nome, tipo e capa do rolê. Na engrenagem ⚙️ das ações ficam as opções de quem organiza.' },
+      { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
+      { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem te paquerou e 🛻 carona.' },
+      { sel: '.chat', title: 'Mensagens', text: 'A conversa do rolê em tempo real. Mensagens de quem tá longe ou ao vivo vêm marcadas.' },
+      { sel: '[data-tour="chat-input"]', title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
+      { sel: '.live-bar', title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
+    ],
   },
-  {
-    sel: '[data-tour="explore"]',
-    title: 'Encontrar rolê',
-    text: 'Descubra o que tá rolando por perto e entre no bate-papo de cada rolê ou evento anunciado.',
+  archive: {
+    steps: [
+      { sel: '.page-title', title: 'Encerradas', text: 'O histórico das noites que já aconteceram. Premium libera tudo.' },
+      { sel: '.archive-sub', title: 'Suas melhores noites', text: 'Cada card resume um rolê: data, duração, pico de gente, fotos e os estilos que bombaram.' },
+      { sel: '.archive-list .archive-card', title: 'Reviva a noite', text: 'Toca num card pra abrir o resumo do rolê: estatísticas, fotos e a conversa inteira.' },
+    ],
   },
-  {
-    sel: '[data-tour="mine"]',
-    title: 'Criar meu rolê',
-    text: 'Não achou nada do seu estilo? Cria o seu rolê em segundos e chama a galera pro bate-papo.',
+  event: {
+    steps: [
+      { sel: '.ev-page-meta', title: 'Sobre o evento', text: 'Horário, local, distância até você, tempo de chegada e link do site oficial.' },
+      { sel: '[data-tour="ev-enter"]', title: 'Entrar no bate-papo', text: 'O bate-papo do evento só é criado quando alguém entra, nada nasce sozinho.' },
+    ],
   },
-];
+  premium: {
+    steps: [
+      { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto, histórico de encerradas, carona e ver quem te paquerou.' },
+      { sel: '.premium-cta', title: 'Assinar', text: 'R$ 9,90 por mês, cancele quando quiser, sem fidelidade.' },
+    ],
+  },
+};
 
-const FLAG = 'agita_tour_v1';
 const CARD_W = 300;
 const PAD = 8;
 const GAP = 14;
 const MARGIN = 12;
+
+function ctxFor(pathname) {
+  if (pathname.includes('/festa/')) return 'party';
+  if (pathname.includes('/arquivo')) return 'archive';
+  if (pathname.includes('/evento/')) return 'event';
+  if (pathname.includes('/premium')) return 'premium';
+  if (pathname === '/' || pathname === '/app' || pathname === '/app/') return 'home';
+  return null;
+}
 
 // escolhe o lado com mais espaço livre e nunca sobrepõe o alvo
 function cardPos(rect, cardW, cardH, vw, vh) {
@@ -40,10 +75,10 @@ function cardPos(rect, cardW, cardH, vw, vh) {
   const cy = clampT(rect.top + rect.height / 2 - cardH / 2);
 
   const cands = [
-    { top: clampT(rect.bottom + GAP), left: cx, space: vh - rect.bottom },                    // abaixo
-    { top: clampT(rect.top - GAP - cardH), left: cx, space: rect.top },                       // acima
-    { top: cy, left: clampL(rect.right + GAP), space: vw - rect.right },                      // direita
-    { top: cy, left: clampL(rect.left - GAP - W), space: rect.left },                         // esquerda
+    { top: clampT(rect.bottom + GAP), left: cx, space: vh - rect.bottom },
+    { top: clampT(rect.top - GAP - cardH), left: cx, space: rect.top },
+    { top: cy, left: clampL(rect.right + GAP), space: vw - rect.right },
+    { top: cy, left: clampL(rect.left - GAP - W), space: rect.left },
   ].map(c => ({
     ...c,
     ok: c.top >= MARGIN - 0.5 && c.top + cardH <= vh - MARGIN + 0.5 &&
@@ -55,56 +90,92 @@ function cardPos(rect, cardW, cardH, vw, vh) {
   return ok[0] || cands.sort((a, b2) => b2.space - a.space)[0];
 }
 
+const rectOf = el => {
+  const r = el.getBoundingClientRect();
+  return { top: r.top, left: r.left, width: r.width, height: r.height };
+};
+
 export default function Tour() {
-  const [idx, setIdx] = useState(-1);
+  const { pathname } = useLocation();
+  const ctx = ctxFor(pathname);
+  const tour = TOURS[ctx];
+  const [run, setRun] = useState(null); // { ctx, idx }
   const [rect, setRect] = useState(null);
   const [pos, setPos] = useState(null);
   const cardRef = useRef(null);
+  const clickedRef = useRef({});
 
-  const finish = () => {
-    try { localStorage.setItem(FLAG, '1'); } catch {}
-    setIdx(-1);
+  const finish = c => {
+    try { localStorage.setItem(`agita_tour_${c}`, '1'); } catch {}
+    setRun(null);
     setRect(null);
     setPos(null);
   };
 
-  // espera os 4 alvos existirem na home antes de começar
-  useEffect(() => {
-    if (localStorage.getItem(FLAG)) return;
-    let alive = true, tries = 0;
-    const t = setInterval(() => {
-      if (!alive) return;
-      const path = window.location.pathname;
-      const onHome = path === '/' || path === '/app' || path === '/app/';
-      if (!onHome) return; // tour só na home
-      const els = STEPS.map(s => document.querySelector(s.sel));
-      const ready = els.every(el => {
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      });
-      tries += 1;
-      if (ready && tries > 2) {
-        clearInterval(t);
-        setIdx(0);
-      } else if (tries > 150) {
-        clearInterval(t); // desiste após ~60s
-      }
-    }, 400);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
+  const next = () => {
+    if (!run) return;
+    const steps = TOURS[run.ctx].steps;
+    if (run.idx >= steps.length - 1) finish(run.ctx);
+    else setRun({ ...run, idx: run.idx + 1 });
+  };
 
-  // mede o alvo do passo atual
+  // (re)inicia o tour do contexto atual se ainda não rodou nele
   useEffect(() => {
-    if (idx < 0) return;
+    setRun(null);
+    setRect(null);
+    setPos(null);
+    if (!tour) return;
+    if (localStorage.getItem(`agita_tour_${ctx}`)) return;
+    const t = setTimeout(() => setRun({ ctx, idx: 0 }), 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx]);
+
+  // espera o alvo do passo atual aparecer; se não vier, pula o passo
+  useEffect(() => {
+    if (!run) return;
+    const steps = TOURS[run.ctx].steps;
+    if (run.idx >= steps.length) { finish(run.ctx); return; }
+    const step = steps[run.idx];
+    const key = `${run.ctx}:${run.idx}`;
+    let dead = false;
+    setRect(null);
+
+    (async () => {
+      for (let i = 0; i < 14 && !dead; i++) {
+        const el = document.querySelector(step.sel);
+        const r = el && el.getBoundingClientRect();
+        if (el && r && r.width > 0 && r.height > 0) {
+          try { el.scrollIntoView({ block: 'center' }); } catch {}
+          await new Promise(r2 => setTimeout(r2, 260));
+          if (dead) return;
+          if (step.act === 'click' && !clickedRef.current[key]) {
+            clickedRef.current[key] = 1;
+            el.click();
+            await new Promise(r2 => setTimeout(r2, 400));
+            if (dead) return;
+          }
+          const r2 = el.getBoundingClientRect();
+          if (r2.width > 0) { setRect(rectOf(el)); return; }
+        }
+        await new Promise(r2 => setTimeout(r2, 300));
+      }
+      if (!dead) setRun(r => (r && r.idx === run.idx ? { ...r, idx: r.idx + 1 } : r));
+    })();
+    return () => { dead = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run?.ctx, run?.idx]);
+
+  // acompanha scroll/resize enquanto o passo está visível
+  useEffect(() => {
+    if (!run || !rect) return;
     const measure = () => {
-      const el = document.querySelector(STEPS[idx].sel);
-      if (!el) return finish();
-      const r = el.getBoundingClientRect();
-      if (r.width === 0) return finish();
-      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      const el = document.querySelector(TOURS[run.ctx].steps[run.idx].sel);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0) setRect(rectOf(el));
+      }
     };
-    measure();
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
@@ -112,18 +183,19 @@ export default function Tour() {
       window.removeEventListener('scroll', measure, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx]);
+  }, [run?.ctx, run?.idx, !!rect]);
 
   // posiciona o card depois de medir a altura real dele
   useLayoutEffect(() => {
-    if (idx < 0 || !rect || !cardRef.current) return;
+    if (!run || !rect || !cardRef.current) return;
     const h = cardRef.current.offsetHeight;
     setPos(cardPos(rect, CARD_W, h, window.innerWidth, window.innerHeight));
-  }, [idx, rect]);
+  }, [run, rect]);
 
-  if (idx < 0 || !rect) return null;
-  const step = STEPS[idx];
-  const last = idx === STEPS.length - 1;
+  if (!run || !tour || !rect) return null;
+  const step = tour.steps[run.idx];
+  if (!step) return null;
+  const last = run.idx === tour.steps.length - 1;
 
   // spotlight com box-shadow gigante; card nunca cobre o alvo
   const spot = {
@@ -156,12 +228,12 @@ export default function Tour() {
           width: cardW,
           visibility: pos ? 'visible' : 'hidden',
         }}>
-        <div className="tour-step">{idx + 1} de {STEPS.length}</div>
+        <div className="tour-step">{run.idx + 1} de {tour.steps.length}</div>
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
         <div className="tour-btns">
-          <button type="button" className="tour-skip" onClick={finish}>Pular</button>
-          <button type="button" className="tour-next" onClick={() => (last ? finish() : setIdx(idx + 1))}>
+          <button type="button" className="tour-skip" onClick={() => finish(run.ctx)}>Pular</button>
+          <button type="button" className="tour-next" onClick={next}>
             {last ? 'Entendi' : 'Próximo'}
           </button>
         </div>
