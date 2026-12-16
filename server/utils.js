@@ -94,8 +94,8 @@ export const PARTY_TYPES = {
     ],
   },
   eletrônica: {
-    label: 'Eletrônica', icon: '🪩', radius: 600,
-    desc: 'Noite de música eletrônica: set ao vivo, groove, club ou festa de techno/house',
+    label: 'Festa', icon: '🪩', radius: 600,
+    desc: 'Festa, balada ou noite de groove: set ao vivo, club, confraternização ou techno/house',
     prompts: [
       '🎧 O set que tá segurando essa noite?',
       '⚡ Techno, house ou bass — qual tá no comando?',

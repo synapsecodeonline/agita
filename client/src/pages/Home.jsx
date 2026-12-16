@@ -489,7 +489,7 @@ export default function Home() {
     after: { label: 'After / Madrugada', icon: '🌙' },
     openair: { label: 'Open Air', icon: '🌳' },
     rave: { label: 'Festival', icon: '🎆' },
-    eletrônica: { label: 'Eletrônica', icon: '🪩' },
+    eletrônica: { label: 'Festa', icon: '🪩' },
     estudio: { label: 'Estúdio / Sessão', icon: '🎛️' },
   };
   const typeInfo = (t) => partyTypes[t] || TYPE_FALLBACK[t] || { label: 'Rolêzinho', icon: '🎉' };

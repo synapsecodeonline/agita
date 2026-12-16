@@ -132,7 +132,7 @@ const TYPE_TIPS = {
   after: ['Alta madrugada: o 📍 vira seu ponto de reencontro', '📍 presença é automática, saiu do rolê, some do bate-papo', '🛡️ às 4h da manhã, confirmar com alguém é essencial'],
   openair: ['Evento grande ao ar livre: 📍 marca portão, palco ou camping', '🎲 prompts falam de lineup, água e visual', '🗳️ enquetes organizam a galera sem grito'],
   rave: ['Festival/rave: 📍 é o ponto de encontro oficial do grupo', '🎧 playlist do rolê define o clima, respeita o set', '🛡️ em multidão, confirmação de encontro salva'],
-  eletrônica: ['Noite de eletrônica: 📍 marca o ponto de encontro da galera', '🎧 o set do rolê define o clima, respeita o groove', '🛡️ confirmação de encontro: quem foi embora avisa alguém'],
+  eletrônica: ['Festa/balada: 📍 marca o ponto de encontro da galera', '🎧 o som do rolê define o clima, respeita o groove', '🛡️ confirmação de encontro: quem foi embora avisa alguém'],
   estudio: ['Sessão colaborativa: o set é construído em conjunto', '🎲 prompts falam de sample, BPM e reference track', '🛡️ confirmação de encontro: quem saiu da sessão avisa alguém'],
 };
 
