@@ -548,6 +548,117 @@ export function todaySP() {
   return { y: get('year'), m: get('month'), d: get('day') };
 }
 
+// ---------- data declarada no TÍTULO ----------
+// As fontes erram starts_at o tempo todo (Rolebom startDate = data de
+// publicação, Sympla pega sessão errada, spans podres de semanas).
+// Quando o NOME declara UMA data explícita — "18/12", "22 dez",
+// "15 diciembre" — ela é a verdade e o starts_at é corrigido.
+// Múltiplas datas no nome ("2, 9, 16 e 30 dez", "20-22/12") = evento
+// recorrente/festival → não mexe (a data coletada já é uma sessão válida).
+const MON_NAME = {
+  janeiro: 1, jan: 1, fevereiro: 2, fev: 2, marco: 3, mar: 3, abril: 4, abr: 4,
+  maio: 5, junho: 6, jun: 6, junio: 6, julho: 7, jul: 7, julio: 7,
+  agosto: 8, ago: 8, setembro: 9, set: 9, outubro: 10, out: 10,
+  novembro: 11, nov: 11, dezembro: 12, dez: 12, dic: 12, diciembre: 12,
+};
+const pad2 = n => String(n).padStart(2, '0');
+
+export function titleEventDate(name) {
+  const text = ' ' + (name || '') + ' ';
+  const found = new Set();
+  // "20-22/12", "20 a 22 dez", "1 e 15 dez" = range/lista, não data
+  // única — o número antes do match entrega isso
+  const inRangeOrList = i => /\d\s*(?:[-–]|a|e)\s*$/.test(text.slice(Math.max(0, i - 5), i));
+  // dd/mm ou dd.mm (hífen fica de fora: "20-22/12" é range, não data)
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)/g)) {
+    if (inRangeOrList(m.index)) continue;
+    let d = +m[1], mo = +m[2];
+    if (mo > 12 && d <= 12) [d, mo] = [mo, d]; // proteção mm/dd
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) found.add(`${d}-${mo}`);
+  }
+  // dd de mês / dd/mês / dd mês — pt e es ("15 diciembre")
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s*[/.]?\s*(?:de\s+|do\s+|da\s+)?(janeiro|fevereiro|mar[çc]o|abril|maio|junho|junio|julho|julio|agosto|setembro|outubro|novembro|dezembro|diciembre|jan|fev|mar|abr|jun|jul|ago|set|out|nov|dez|dic)\b/gi)) {
+    if (inRangeOrList(m.index)) continue;
+    const mo = MON_NAME[m[2].toLowerCase()];
+    const d = +m[1];
+    if (mo && d >= 1 && d <= 31) found.add(`${d}-${mo}`);
+  }
+  if (found.size !== 1) return null; // 0 ou várias datas = ambíguo
+  const [d, mo] = [...found][0].split('-').map(Number);
+  const t = todaySP();
+  let y = +t.y;
+  if (mo < +t.m || (mo === +t.m && d < +t.d)) y++; // já passou → ano que vem
+  // data "mais de 10 meses no futuro" = na prática é do ano passado
+  // ("15 diciembre" raspado em dezembro cairia daqui a 364 dias)
+  if (Date.UTC(y, mo - 1, d) - Date.now() > 320 * 86400e3) y--;
+  return { y, m: mo, d };
+}
+
+// 'YYYY-MM-DD' e 'HH:MM' de um ISO no fuso de Brasília
+export function spDayKeyOf(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return null;
+  const p = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(d);
+  const g = t => p.find(x => x.type === t)?.value;
+  return `${g('year')}-${g('month')}-${g('day')}`;
+}
+function spHMOf(iso) {
+  const d = new Date(iso);
+  const p = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(d);
+  const g = t => p.find(x => x.type === t)?.value;
+  return `${g('hour')}:${g('minute')}`;
+}
+
+// Repara start_at/ends_at quando o título declara a data real.
+// Mutação in-place no objeto do evento (upsert). Sem data no título
+// ou data já batendo → intocado. Retorna o próprio evento.
+export function sanitizeEventDates(e) {
+  const td = titleEventDate(e.name);
+  if (!td || !e.start_at) return e;
+  if (isNaN(new Date(e.start_at).getTime())) return e;
+  const tdKey = `${td.y}-${pad2(td.m)}-${pad2(td.d)}`;
+  const sKey = spDayKeyOf(e.start_at);
+  if (!sKey || sKey === tdKey) return e;
+  const [hh, mm] = spHMOf(e.start_at).split(':');
+  const ns = `${tdKey}T${hh}:${mm}:00-03:00`;
+  const deltaDays = Math.round(
+    (new Date(tdKey + 'T12:00:00-03:00') - new Date(sKey + 'T12:00:00-03:00')) / 86400e3);
+  let ne = e.end_at;
+  if (ne && !isNaN(new Date(ne).getTime())) {
+    if (spDayKeyOf(ne) !== tdKey) {
+      // fim em outro dia errado → desliza junto com o start
+      ne = new Date(new Date(ne).getTime() + deltaDays * 86400e3).toISOString();
+      // span absurda após realocação (>30h) = lixo da fonte → clamp 6h
+      if (new Date(ne) - new Date(ns) > 30 * 3600e3)
+        ne = new Date(new Date(ns).getTime() + 6 * 3600e3).toISOString();
+    }
+    // fim JÁ no dia do título (span podre tipo 15→18 com fim 18): mantém
+  }
+  e.start_at = ns;
+  e.end_at = ne;
+  return e;
+}
+
+// Evento de uma noite não dura 26h — span longa sem data no título é
+// quase sempre lixo da fonte ("Casa del Burlesque" 15→16 = 26h).
+// A exceção legítima é multi-dia de verdade: festival, turnê, feira,
+// mês inteiro ("Partiu Mototour - Dezembro").
+const MULTI_DAY_RE = /festival|feira|mostra|exposi|temporada|turn[eê]|tour|semana|carnaval|karnaval|janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro/i;
+
+export function clampCrazySpan(e) {
+  if (!e?.start_at || !e.end_at) return e;
+  const sMs = new Date(e.start_at).getTime();
+  const eMs = new Date(e.end_at).getTime();
+  if (!isFinite(sMs) || !isFinite(eMs)) return e;
+  if (eMs - sMs > 16 * 3600e3 && !MULTI_DAY_RE.test(e.name || ''))
+    e.end_at = new Date(sMs + 10 * 3600e3).toISOString();
+  return e;
+}
+
 // Rolebom: o startDate do JSON-LD é a data de PUBLICAÇÃO do anúncio
 // (todos os eventos coletados no mesmo dia saem com o mesmo start),
 // não a data do evento. O dia real está no nome ("SÁBADO 19/12",
@@ -1677,6 +1788,7 @@ async function publishCityRows(cityKey, rows) {
   // mesma ordem do publishScheduled: visibilidade antes do dedupe —
   // duplicata mal-classificada não pode derrubar a versão válida
   const uniq = rows
+    .map(e => clampCrazySpan(sanitizeEventDates(e))) // data do título + span real
     .filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
     .filter(e => eventStillOn(e))
     .filter(e => {
@@ -1718,6 +1830,7 @@ async function publishScheduled(all, prune, collectedCities = new Set()) {
   // deduplicar primeiro mataria as duas — o dedupe tem que escolher
   // entre os que SOBREVIVEM aos filtros, não antes deles.
   const uniq = all
+    .map(e => clampCrazySpan(sanitizeEventDates(e))) // data do título + span real
     .filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue)))
     .filter(mapEventVisible)
     .filter(eventStillOn)

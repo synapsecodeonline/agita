@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP, titleEventDate, spDayKeyOf } from './events.js';
 import { busyTonight, venueIcon, venueLabel } from './besttime.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1372,8 +1372,18 @@ app.get('/api/events', auth, async (req, res) => {
   const todayOnly = events.filter(e => {
     const s = e.starts_at ? spFmt(e.starts_at) : null;
     const en = e.ends_at ? spFmt(e.ends_at) : s;
-    if (!s) return true; // sem data: a coleta só grava eventos de hoje
+    // SEM DATA = NUNCA mostra. Antes retornava true "confiando na
+    // coleta" — uma linha podre sem starts_at poluía o mapa todo dia.
+    if (!s) return false;
     if (!(s <= dayEnd && (en || s) >= dayStart)) return false;
+    // ÚLTIMA LINHA DE DEFESA: se o título declara UMA data e o
+    // starts_at continua noutra, o sanitize da publicação falhou ou a
+    // linha é anterior ao deploy — evento de outra data NUNCA aparece.
+    const td = titleEventDate(e.name);
+    if (td) {
+      const tdKey = `${td.y}-${String(td.m).padStart(2, '0')}-${String(td.d).padStart(2, '0')}`;
+      if (spDayKeyOf(e.starts_at) !== tdKey) return false;
+    }
     // JÁ ACABOU = some na hora, sem esperar a próxima coleta: o horário
     // de fim é o que manda. Sem ends_at da fonte, assume start+6h
     // (festa típica) — mesmo critério do eventStillOn na publicação.
