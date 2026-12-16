@@ -3450,9 +3450,10 @@ if (fs.existsSync(siteDir)) {
     next();
   }, express.static(siteDir, {
     setHeaders: (res) => {
-      // site é pequeno e muda direto (logo, textos): no-cache em TUDO —
-      // o browser revalida a cada visita (304 é barato) e deploy aparece na hora
-      res.setHeader('Cache-Control', 'no-cache');
+      // site é pequeno e muda direto (logo, textos): no-store em TUDO —
+      // cada refresh baixa do zero, deploy aparece na hora sem depender
+      // de revalidação/304
+      res.setHeader('Cache-Control', 'no-store');
     },
   }));
   app.get('/site/*', (req, res) => res.redirect('/site/'));
@@ -3461,13 +3462,16 @@ if (fs.existsSync(siteDir)) {
 // /premium = página de assinatura do SITE (não abre o app). No Android com
 // o app instalado o App Link verificado intercepta antes e abre o app.
 app.get('/premium', (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(siteDir, 'premium.html'));
 });
 
 // raiz = site institucional; o app vive em /app (e continua respondendo
 // nos paths legados /festa/x etc. pra não quebrar links já compartilhados)
-app.get('/', (req, res) => res.redirect('/site/'));
+app.get('/', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect('/site/');
+});
 
 // ---------- static (frontend build) ----------
 const dist = path.join(__dirname, '..', 'client', 'dist');

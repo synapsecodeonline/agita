@@ -68,7 +68,8 @@
                 <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/app" />
                 <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/festa" />
                 <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/arquivo" />
-                <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/premium" />
+                <!-- /premium fica FORA de propósito: no site é a página de
+                     assinatura do site (login Google → Stripe), não rota do app -->
                 <data android:scheme="https" android:host="agitaweb.tech" android:pathPrefix="/billing" />
             </intent-filter>
 
