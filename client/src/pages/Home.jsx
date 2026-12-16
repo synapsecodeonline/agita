@@ -1403,7 +1403,7 @@ export default function Home() {
   const [secClosed, setSecClosed] = useState({ busy: true, live: true, events: true, mine: true });
   const toggleSec = (k) => setSecClosed(s => ({ ...s, [k]: !s[k] }));
   const openTab = (t) => {
-    setTab(t); setMapOpen(false);
+    setTab(t);
     setSecClosed({ busy: true, live: true, events: true, mine: true });
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
@@ -1797,7 +1797,16 @@ export default function Home() {
                     </span>
                   </button>
                 );
-              })}</div>}
+              })}
+              {/* CTA no fim da lista: não achou nada que preste → cria
+                  o próprio rolê em vez de sair de mãos vazias */}
+              <div className="sec-cta">
+                <span className="sec-cta-text">Não curtiu nenhum?</span>
+                <button type="button" className="btn-primary btn-sm"
+                  onClick={() => openTab('mine')}>
+                  Criar meu rolê
+                </button>
+              </div>}
           </>
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
