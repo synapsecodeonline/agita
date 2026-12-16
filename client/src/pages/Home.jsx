@@ -1088,6 +1088,30 @@ export default function Home() {
     try { document.querySelector('.map-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
   }
 
+  // tenta abrir o popup do marcador algumas vezes - o Marker pode ainda
+  // não ter montado (mapFlying/frames) quando o flyTo termina
+  const focusSeq = useRef(0); // toque novo invalida retries de popup antigos
+  function openMarkerPopup(getMarker, fallback, delays = [750, 1600, 2600]) {
+    const seq = ++focusSeq.current;
+    delays.forEach((d, i) => setTimeout(() => {
+      if (seq !== focusSeq.current) return; // usuário já tocou em outro item
+      try {
+        const m = getMarker();
+        if (m?.openPopup) { m.openPopup(); return; }
+        if (i === delays.length - 1 && fallback) fallback();
+      } catch { if (i === delays.length - 1 && fallback) fallback(); }
+    }, d));
+  }
+
+  // toque num item da lista = usuário comandou a câmera: trava o FitAll
+  // (navLock 8s + camHold até apertar 📍) senão a próxima atualização de
+  // eventos/rolês sequestrava o mapa de volta e ele "passeava"
+  function lockCamToUser() {
+    navLockRef.current = Date.now();
+    camHoldRef.current = true;
+    autoCamUntilRef.current = Date.now() + 3000;
+  }
+
   // toque no card da lista: voa o mapa até o ponto do evento e abre o
   // popup do marcador (que tem o "Entrar no bate-papo") — a lista vira
   // índice do mapa em vez de navegar direto pro chat/página
@@ -1095,10 +1119,10 @@ export default function Home() {
     const ll = [ev._mlat ?? ev.lat, ev._mlng ?? ev.lng];
     if (ll[0] == null || ll[1] == null) { openEvent(ev); return; }
     scrollToMap();
+    lockCamToUser();
     const map = mapRef.current;
-    autoCamUntilRef.current = Date.now() + 2500; // flyTo + popup não conta como gesto do usuário
     if (map) map.flyTo(ll, Math.max(map.getZoom(), 15), { duration: 0.7 });
-    setTimeout(() => { try { evMarkers.current[ev.id]?.openPopup?.(); } catch {} }, 750);
+    openMarkerPopup(() => evMarkers.current[ev.id]);
   }
 
   // mesmo gesto pros rolês de usuário da lista: voa até o ponto e abre o
@@ -1107,16 +1131,10 @@ export default function Home() {
   function focusParty(p) {
     if (p.lat == null || p.lng == null) { openParty(p); return; }
     scrollToMap();
+    lockCamToUser();
     const map = mapRef.current;
-    autoCamUntilRef.current = Date.now() + 2500;
     if (map) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 0.7 });
-    setTimeout(() => {
-      try {
-        const m = partyMarkers.current[p.id];
-        if (m?.openPopup) m.openPopup();
-        else openParty(p);
-      } catch { openParty(p); }
-    }, 750);
+    openMarkerPopup(() => partyMarkers.current[p.id], () => openParty(p));
   }
 
   // evento agendado: se já tem rolê criado, entra direto; senão abre a
