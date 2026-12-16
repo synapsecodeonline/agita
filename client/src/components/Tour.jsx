@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const STEPS = [
   {
@@ -26,16 +26,46 @@ const STEPS = [
 const FLAG = 'agita_tour_v1';
 const CARD_W = 300;
 const PAD = 8;
+const GAP = 14;
+const MARGIN = 12;
+
+// escolhe o lado com mais espaço livre e nunca sobrepõe o alvo
+function cardPos(rect, cardW, cardH, vw, vh) {
+  const W = Math.min(cardW, vw - MARGIN * 2);
+  const clampL = v => Math.min(Math.max(v, MARGIN), vw - W - MARGIN);
+  const clampT = v => Math.min(Math.max(v, MARGIN), vh - cardH - MARGIN);
+  const t = rect.top - PAD - 4, b = rect.bottom + PAD + 4;
+  const l = rect.left - PAD - 4, r = rect.right + PAD + 4;
+  const cx = clampL(rect.left + rect.width / 2 - W / 2);
+  const cy = clampT(rect.top + rect.height / 2 - cardH / 2);
+
+  const cands = [
+    { top: clampT(rect.bottom + GAP), left: cx, space: vh - rect.bottom },                    // abaixo
+    { top: clampT(rect.top - GAP - cardH), left: cx, space: rect.top },                       // acima
+    { top: cy, left: clampL(rect.right + GAP), space: vw - rect.right },                      // direita
+    { top: cy, left: clampL(rect.left - GAP - W), space: rect.left },                         // esquerda
+  ].map(c => ({
+    ...c,
+    ok: c.top >= MARGIN - 0.5 && c.top + cardH <= vh - MARGIN + 0.5 &&
+        c.left >= MARGIN - 0.5 && c.left + W <= vw - MARGIN + 0.5 &&
+        !(c.left < r && c.left + W > l && c.top < b && c.top + cardH > t),
+  }));
+
+  const ok = cands.filter(c => c.ok).sort((a, b2) => b2.space - a.space);
+  return ok[0] || cands.sort((a, b2) => b2.space - a.space)[0];
+}
 
 export default function Tour() {
   const [idx, setIdx] = useState(-1);
   const [rect, setRect] = useState(null);
+  const [pos, setPos] = useState(null);
   const cardRef = useRef(null);
 
   const finish = () => {
     try { localStorage.setItem(FLAG, '1'); } catch {}
     setIdx(-1);
     setRect(null);
+    setPos(null);
   };
 
   // espera os 4 alvos existirem na home antes de começar
@@ -84,11 +114,18 @@ export default function Tour() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx]);
 
+  // posiciona o card depois de medir a altura real dele
+  useLayoutEffect(() => {
+    if (idx < 0 || !rect || !cardRef.current) return;
+    const h = cardRef.current.offsetHeight;
+    setPos(cardPos(rect, CARD_W, h, window.innerWidth, window.innerHeight));
+  }, [idx, rect]);
+
   if (idx < 0 || !rect) return null;
   const step = STEPS[idx];
   const last = idx === STEPS.length - 1;
 
-  // spotlight com box-shadow gigante; card abaixo do alvo (ou acima se não couber)
+  // spotlight com box-shadow gigante; card nunca cobre o alvo
   const spot = {
     position: 'fixed',
     top: rect.top - PAD,
@@ -103,20 +140,22 @@ export default function Tour() {
     transition: 'top .22s ease, left .22s ease, width .22s ease, height .22s ease',
   };
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const cardLeft = Math.min(Math.max(rect.left + rect.width / 2 - CARD_W / 2, 12), vw - CARD_W - 12);
-  const below = rect.bottom + PAD + 14 + 170 < vh;
-  const cardTop = below
-    ? rect.bottom + PAD + 14
-    : Math.max(12, rect.top - PAD - 14 - (cardRef.current?.offsetHeight || 170));
+  const cardW = Math.min(CARD_W, window.innerWidth - MARGIN * 2);
 
   return (
     <>
       {/* bloqueia cliques na página durante o tour — só os botões do card funcionam */}
       <div style={{ position: 'fixed', inset: 0, zIndex: 2999 }} />
       <div style={spot} />
-      <div className="tour-card" ref={cardRef} style={{ left: cardLeft, top: cardTop, width: CARD_W }}>
+      <div
+        className="tour-card"
+        ref={cardRef}
+        style={{
+          left: pos ? pos.left : -9999,
+          top: pos ? pos.top : -9999,
+          width: cardW,
+          visibility: pos ? 'visible' : 'hidden',
+        }}>
         <div className="tour-step">{idx + 1} de {STEPS.length}</div>
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
