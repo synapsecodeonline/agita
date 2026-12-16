@@ -1329,6 +1329,33 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
+  // seções colapsáveis da lista — estado persiste entre sessões pra
+  // quem já sabe o que quer ver não precisar reabrir tudo
+  const [secClosed, setSecClosed] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('agita_secs') || '{}'); } catch { return {}; }
+  });
+  const toggleSec = (k) => setSecClosed(s => {
+    const n = { ...s, [k]: !s[k] };
+    try { localStorage.setItem('agita_secs', JSON.stringify(n)); } catch {}
+    return n;
+  });
+  // cabeçalho de seção clicável: título + contagem + badge semântico
+  // ("agora"/"previsão"/"programado") + chevron de recolher
+  const SecHead = ({ k, icon, title, count, badge, hint }) => (
+    <button type="button" className="sec-head" onClick={() => toggleSec(k)}>
+      <span className="sec-row">
+        <span className="sec-title">{icon} {title}
+          {count != null && <b className="sec-count">{count}</b>}
+        </span>
+        <span className="sec-right">
+          {badge && <em className={`sec-badge ${badge.cls}`}>{badge.txt}</em>}
+          <i className={`sec-chev${secClosed[k] ? ' closed' : ''}`}>▾</i>
+        </span>
+      </span>
+      {hint && !secClosed[k] && <small className="sec-hint">{hint}</small>}
+    </button>
+  );
+
   // "voltar pra mim": botão 📍. navLock impede o FitAll de re-enquadrar
   // tudo por cima do gesto.
   function flyHome() {
@@ -1680,14 +1707,15 @@ export default function Home() {
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo, crie o seu pra organizar o encontro.</p>
         )}
-        {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0) && (
-          <p className="empty">Nenhum evento hoje, explore a aba <b>Faça seu rolê</b> para criar o seu.</p>
+        {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
+          <p className="empty">Nada rolando por aqui agora — crie o seu na aba <b>Faça seu rolê</b>.</p>
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <h2 className="chat-section">🔥 Quente hoje à noite</h2>
-            <p className="chat-group-hint">Locais com movimento previsto — abre o bate-papo antes de chegar.</p>
-            {busyVenues.map(v => (
+            <SecHead k="busy" icon="🔥" title="Quente hoje à noite" count={busyVenues.length}
+              badge={{ cls: 'plan', txt: 'previsão' }}
+              hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
+            {!secClosed.busy && busyVenues.map(v => (
               <div key={v.id} className="chat-row busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
                 <span className="chat-main">
@@ -1711,50 +1739,52 @@ export default function Home() {
             ))}
           </>
         )}
-        {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
+        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <h2 className="chat-section">📅 Bate-papos dos eventos de hoje</h2>
-            <p className="chat-group-hint">Eventos do dia e rolês rolando por perto, tudo junto, do mais perto pro mais longe.</p>
-            {[
-              // rolês de usuário primeiro na ordenação por distância -
-              // o evento de site e o rolê orgânico dividem a mesma lista
-              ...(catFiltered ? [] : othersParties).map(p => ({
-                d: pos && p.lat != null ? haversineKm(pos[0], pos[1], p.lat, p.lng) : 0,
-                el: partyRow(p, isMine(p)),
-              })),
-              ...mapEvents.map(ev => ({
-                d: pos && ev.lat != null ? haversineKm(pos[0], pos[1], ev.lat, ev.lng) : 0,
-                el: (() => {
-                  const ci = evCatInfo(normEvCat(ev.category));
-                  return (
-                    <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
-                      <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
-                      <span className="chat-main">
-                        <span className="chat-top">
-                          <b>{ev.name}</b>
-                          <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
-                        </span>
-                        <span className="chat-preview">
-                          {ci.label} · Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
-                        </span>
-                        <span className="chat-meta">
-                          {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
-                          {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
-                          {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
-                        </span>
+            <SecHead k="live" icon="📡" title="Rolando agora" count={othersParties.length}
+              badge={{ cls: 'now', txt: 'agora' }}
+              hint="Rolês orgânicos rolando por perto, do mais perto pro mais longe." />
+            {!secClosed.live && [...othersParties]
+              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
+              .map(p => partyRow(p, isMine(p)))}
+          </>
+        )}
+        {tab === 'explore' && mapEvents.length > 0 && (
+          <>
+            <SecHead k="events" icon="📅" title="Eventos de hoje" count={mapEvents.length}
+              badge={{ cls: 'plan', txt: 'programado' }}
+              hint="Bate-papos dos eventos promovidos de hoje — do mais perto pro mais longe." />
+            {!secClosed.events && [...mapEvents]
+              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
+              .map(ev => {
+                const ci = evCatInfo(normEvCat(ev.category));
+                return (
+                  <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
+                    <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
+                    <span className="chat-main">
+                      <span className="chat-top">
+                        <b>{ev.name}</b>
+                        <span className="chat-time">{ev.starts_at ? new Date(ev.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}{ev.ends_at ? `–${new Date(ev.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</span>
                       </span>
-                    </button>
-                  );
-                })(),
-              })),
-            ].sort((a, b) => a.d - b.d).map((it, i) => <React.Fragment key={i}>{it.el}</React.Fragment>)}
+                      <span className="chat-preview">
+                        {ci.label} · Evento promovido{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
+                      </span>
+                      <span className="chat-meta">
+                        {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                        {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
+                        {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
           </>
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
-            <h2 className="chat-section">💬 Bate-Papo do seu rolê</h2>
-            <p className="chat-group-hint">Aqui é onde o rolê acontece, encontros, fotos e a conversa da noite.</p>
-            {myParties.map(p => partyRow(p, true))}
+            <SecHead k="mine" icon="💬" title="Bate-Papo do seu rolê" count={myParties.length}
+              hint="Aqui é onde o rolê acontece, encontros, fotos e a conversa da noite." />
+            {!secClosed.mine && myParties.map(p => partyRow(p, true))}
           </>
         )}
       </section>

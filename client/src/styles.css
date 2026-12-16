@@ -1274,6 +1274,44 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 .chat-section { margin-top: 30px; }
 .chat-section:first-of-type { margin-top: 0; }
+
+/* cabeçalho de seção colapsável — substitui o h2.chat-section:
+   botão clicável com badge semântico (agora/previsão/programado) */
+.sec-head {
+  display: block; width: 100%; margin-top: 30px; padding: 0;
+  background: none; border: none; cursor: pointer; text-align: left;
+  font-family: inherit; color: var(--muted);
+}
+.sec-head:first-of-type { margin-top: 0; }
+.sec-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sec-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 1.05rem; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 1.5px; color: var(--muted);
+}
+.sec-count {
+  font-size: .72rem; font-weight: 700; color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 99px; padding: 1px 8px;
+}
+.sec-right { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sec-badge {
+  font-style: normal; font-size: .68rem; font-weight: 700;
+  text-transform: lowercase; letter-spacing: .3px;
+  padding: 2px 9px; border-radius: 99px;
+}
+.sec-badge.now  { background: rgba(239,68,68,.16);  color: #f87171; }
+.sec-badge.plan { background: rgba(249,115,22,.16); color: #fb923c; }
+.sec-chev {
+  font-style: normal; font-size: .8rem; color: var(--muted);
+  transition: transform .18s ease;
+}
+.sec-chev.closed { transform: rotate(-90deg); }
+.sec-hint {
+  display: block; margin-top: 4px;
+  color: var(--muted); font-size: .78rem; font-weight: 400;
+  text-transform: none; letter-spacing: 0; line-height: 1.4;
+}
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
    com respiro dos botões de ação acima */
 .picker-title {
