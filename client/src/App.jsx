@@ -152,6 +152,15 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
+  // token invalidado no server (wipe de dados, sessão expirada, logout
+  // remoto): api.js dispara 'agita:auth-lost' ao limpar o token num 401 —
+  // sem isso o estado `user` ficava preso e o app parecia continuar logado
+  useEffect(() => {
+    const onLost = () => setUser(null);
+    window.addEventListener('agita:auth-lost', onLost);
+    return () => window.removeEventListener('agita:auth-lost', onLost);
+  }, []);
+
   // login social: remove o participante anônimo que era eu antes de logar
   useEffect(() => {
     if (user && !user.is_anon) claimDevice();

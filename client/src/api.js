@@ -114,7 +114,12 @@ export async function api(path, opts = {}) {
     // (token anônimo anterior ao login Google) não pode apagar o token novo.
     // Durante o pending do login social, um 401 é quase sempre transitório -
     // manter o token deixa a próxima tentativa funcionar em vez de esperar anon novo
-    if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING() && !freshToken()) setToken(null);
+    if (getToken() === sentToken && !SOCIAL_LOGIN_PENDING() && !freshToken()) {
+      setToken(null);
+      // sessão morreu de verdade (token apagado no server, wipe, expiração)
+      // → a UI precisa voltar pro login; sem isso o App mantém o user velho
+      try { window.dispatchEvent(new Event('agita:auth-lost')); } catch {}
+    }
     if (!opts._retried) {
       const user = await ensureAuth();
       if (user) return api(path, { ...opts, _retried: true });
