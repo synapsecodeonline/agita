@@ -1719,13 +1719,16 @@ export default function Home() {
                       <span className="chat-top">
                         <b>{ev.name}</b>
                       </span>
+                      {hrs && <span className="chat-preview">{hrs}</span>}
                       <span className="chat-preview">
-                        {hrs ? `${hrs} · ` : ''}{ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
+                        {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
                       </span>
                       <span className="chat-meta">
-                        {pos && ev.lat != null ? ` · ${legInfo(pos, ev.lat, ev.lng, ev)}` : ''}
-                        {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
-                        {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
+                        {[
+                          legInfo(pos, ev.lat, ev.lng, ev),
+                          ev.people ? `👥 ${ev.people} no bate-papo` : null,
+                          ev.party_status === 'LIVE' ? '🔴 AO VIVO' : null,
+                        ].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </button>
