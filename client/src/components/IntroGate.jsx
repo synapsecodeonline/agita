@@ -146,7 +146,7 @@ export default function IntroGate() {
         </p>
         {slow && (
           <p className="intro-legal" style={{ marginTop: 10, color: '#ffb08a' }}>
-            🐌 Muitos logins agora, se o app não responder, fecha e tenta de novo em alguns segundos.
+            🐌 Tá demorando? Se o app não responder, fecha e tenta de novo em alguns segundos.
           </p>
         )}
       </div>
