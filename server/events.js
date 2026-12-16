@@ -15,7 +15,7 @@ const BROWSER_UA = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
   'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
 };
-const CONCURRENCY = 6;
+const CONCURRENCY = 8;
 const REFRESH_MS = 10 * 60 * 1000; // fontes do dia revalidam a cada 10min
 const CATALOG_EVERY_MS = 3 * 3600 * 1000; // catálogo multi-dia: ~8x ao dia
 
@@ -1459,24 +1459,67 @@ export async function collectProgressFor(lat, lng) {
   } catch { return null; }
 }
 
+// Cidades pré-aquecidas: as maiores do Brasil ficam com agenda fresca
+// ANTES do primeiro usuário chegar — quem abre o app em SP/RJ/etc. já
+// encontra os eventos no banco em vez de esperar a coleta local.
+// Round-robin: PREWARM_PER_CYCLE por ciclo de 10min → as 16 cobertas
+// a cada ~80min, sem rajada nas fontes.
+const PREWARM = [
+  ['São Paulo', 'sp', -23.55, -46.63], ['Rio de Janeiro', 'rj', -22.91, -43.17],
+  ['Belo Horizonte', 'mg', -19.92, -43.94], ['Curitiba', 'pr', -25.43, -49.27],
+  ['Porto Alegre', 'rs', -30.03, -51.23], ['Salvador', 'ba', -12.97, -38.50],
+  ['Recife', 'pe', -8.05, -34.90], ['Fortaleza', 'ce', -3.73, -38.53],
+  ['Campinas', 'sp', -22.91, -47.06], ['Goiânia', 'go', -16.69, -49.26],
+  ['Florianópolis', 'sc', -27.60, -48.55], ['Santos', 'sp', -23.96, -46.33],
+  ['Natal', 'rn', -5.79, -35.21], ['Manaus', 'am', -3.12, -60.02],
+  ['Belém', 'pa', -1.46, -48.50], ['São Luís', 'ma', -2.53, -44.30],
+];
+const PREWARM_PER_CYCLE = 2;
+let prewarmIdx = 0;
+
+// datetime('now') do SQLite → ms epoch ("YYYY-MM-DD HH:MM:SS" UTC)
+const dbTs = v => {
+  if (!v) return NaN;
+  const t = Date.parse(String(v).replace(' ', 'T') + 'Z');
+  return isFinite(t) ? t : NaN;
+};
+
+let collectingEvents = false;
 export async function collectEvents() {
+  // setInterval não espera a promessa — sem o guard, uma coleta longa
+  // (Rolebom + Symplaall + catálogo) sobrepunha a próxima e dobrava
+  // a carga nas fontes
+  if (collectingEvents) return { skipped: 'busy' };
+  collectingEvents = true;
+  try { return await collectEventsInner(); }
+  finally { collectingEvents = false; }
+}
+
+async function collectEventsInner() {
   const { y, m, d } = todaySP();
   await ensureLocalTables();
-  // SÓ cidades com gente usando o app RECENTEMENTE (últimas 24h) —
-  // cidade visitada há dias para de queimar ciclo de coleta; quando o
-  // usuário volta, o /api/local-events dispara a coleta na hora e ela
-  // volta pro rodízio sozinha (last_collect renova a cada ciclo).
-  // Cidade que falhou na coleta mantém as linhas antigas (não entra em
-  // collectedCities → publishScheduled não poda ela).
+  const nowMs = Date.now();
+  // cidades com atividade nos últimos 7 dias, em cadência por recência:
+  //   <24h  → todo ciclo (10min) — comportamento original
+  //   24-72h → a cada ~1h — usuário que volta em 2-3 dias acha agenda fresca
+  //   3-7d  → a cada ~6h — rastro frio, quase de graça
+  // Antes era 24h seco: cidade "esquecida" pelo app perdia a agenda e o
+  // usuário que voltava esperava a coleta do zero.
+  const CITY_TTL_MS = [24 * 3600e3, 72 * 3600e3, 7 * 86400e3];
+  const CITY_EVERY_MS = [0, 3600e3, 6 * 3600e3];
   const cities = await db.prepare(`
     SELECT * FROM local_cities
-    WHERE COALESCE(last_seen, last_collect) IS NOT NULL
-      AND COALESCE(last_seen, last_collect) > datetime('now','-1 day')
+    WHERE COALESCE(last_seen, last_collect) > datetime('now','-7 days')
   `).all();
   const cityRows = [];
   const collectedCities = new Set();
   for (const c of cities) {
     try {
+      const seenMs = dbTs(c.last_seen || c.last_collect);
+      const tier = seenMs > nowMs - CITY_TTL_MS[0] ? 0
+        : seenMs > nowMs - CITY_TTL_MS[1] ? 1 : 2;
+      const lastC = dbTs(c.last_collect);
+      if (CITY_EVERY_MS[tier] && isFinite(lastC) && nowMs - lastC < CITY_EVERY_MS[tier]) continue;
       const rows = await collectCityRows(c, y, m, d);
       cityRows.push(...rows);
       collectedCities.add(c.city_key);
@@ -1490,6 +1533,21 @@ export async function collectEvents() {
       // barra do client presa num estágio que nunca vai terminar
       collectProgress.delete(c.city_key);
     }
+  }
+  // pré-aquecimento round-robin: 2 cidades grandes por ciclo. Pula a
+  // que uma cidade de usuário ativa acabou de coletar (mesma
+  // city_key = mesmo mercado, não duplicar fonte).
+  const hotKeys = new Set(cities.map(c => c.city_key));
+  for (let i = 0; i < PREWARM_PER_CYCLE && PREWARM.length; i++) {
+    const [name, uf, lat, lng] = PREWARM[prewarmIdx++ % PREWARM.length];
+    const city = cityFrom(name, uf, lat, lng);
+    if (hotKeys.has(city.city_key)) continue;
+    try {
+      const rows = await collectCityRows(city, y, m, d);
+      cityRows.push(...rows);
+      collectedCities.add(city.city_key);
+      syncSet(city.city_key, 100);
+    } catch (e) { console.error(`events prewarm ${city.city_key}:`, e.message); }
   }
   // catálogo multi-dia (Ingresse + Bilheteria Digital): renova a cada
   // CATALOG_EVERY_MS; os eventos de HOJE entram no mapa em toda coleta.
