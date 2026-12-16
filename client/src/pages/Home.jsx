@@ -1806,6 +1806,7 @@ export default function Home() {
                   onClick={() => openTab('mine')}>
                   Criar meu rolê
                 </button>
+              </div>
               </div>}
           </>
         )}
