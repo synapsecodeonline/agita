@@ -1453,7 +1453,7 @@ export default function Home() {
         </button>
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
           onClick={() => openTab('mine')}>
-          Faça seu rolê
+          Criar meu rolê
         </button>
       </div>
       {tab === 'mine' ? (
@@ -1752,7 +1752,7 @@ export default function Home() {
           <p className="empty">Seus rolês aparecem aqui. Cria o primeiro com bate-papo e chama a galera.</p>
         )}
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
-          <p className="empty">Nada rolando por aqui agora, crie o seu na aba <b>Faça seu rolê</b>.</p>
+          <p className="empty">Nada rolando por aqui agora, crie o seu na aba <b>Criar meu rolê</b>.</p>
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
