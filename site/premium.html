@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premium - Agita</title>
+<meta name="description" content="Agita Premium: rolê secreto, arquivo de rolês, carona e paquera com nome. R$ 9,90/mês.">
+<link rel="icon" type="image/jpeg" href="/site/assets/logo-agita.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+<style>
+.premium-wrap { padding: 56px 0 72px; }
+.premium-card-site {
+  max-width: 560px; margin: 0 auto; text-align: center;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 24px; padding: 40px 32px;
+}
+.premium-gem { font-size: 3rem; }
+.premium-card-site h1 { font-family: 'Fredoka', sans-serif; font-size: 2rem; margin: 6px 0 2px; }
+.premium-tag { color: var(--muted); margin-bottom: 18px; }
+.premium-price { margin-bottom: 6px; }
+.price-now { font-family: 'Fredoka', sans-serif; font-size: 2.6rem; font-weight: 700; color: var(--accent); }
+.price-per { color: var(--muted); font-weight: 700; }
+.premium-hint { color: var(--muted); font-size: .9rem; margin-bottom: 22px; }
+.premium-feats { list-style: none; text-align: left; margin: 0 0 26px; }
+.premium-feats li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.premium-feats li:last-child { border-bottom: none; }
+.pf-icon { font-size: 1.3rem; }
+.premium-feats b { display: block; font-size: .98rem; }
+.premium-feats p { color: var(--muted); font-size: .85rem; margin: 2px 0 0; }
+.premium-user { color: var(--muted); font-size: .85rem; margin-bottom: 14px; }
+.premium-user b { color: var(--text); }
+.premium-active {
+  display: inline-block; background: rgba(52, 211, 153, .12); color: #34d399;
+  border: 1px solid rgba(52, 211, 153, .3); border-radius: 999px;
+  padding: 8px 18px; font-weight: 800; margin-bottom: 16px;
+}
+.premium-note { margin-top: 14px; font-size: .85rem; color: var(--muted); }
+.premium-logout { display: inline-block; margin-top: 10px; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="/site/"><span class="brand-text">Agita<span class="brand-dot">.</span></span></a>
+    <div class="nav-links">
+      <a href="/site/#encontrar">Encontrar rolê</a>
+      <a href="/site/#bate-papo">Bate-papo</a>
+      <a href="/site/#criar">Criar meu rolê</a>
+      <a href="/site/#como-funciona">Como funciona</a>
+      <a href="/premium">💎 Premium</a>
+      <a class="nav-cta" href="/Agita.apk"><img class="play-ico" src="/site/assets/google-play.svg" alt="" width="15" height="15"> Baixar para Android</a>
+      <a class="nav-cta nav-cta-ghost" href="/app">🍎 Acessar com iPhone</a>
+    </div>
+  </div>
+</nav>
+
+<div class="wrap premium-wrap">
+  <div class="premium-card-site">
+    <div class="premium-gem">💎</div>
+    <h1>Agita Premium</h1>
+    <p class="premium-tag">Pra quem vive o rolê</p>
+
+    <div class="premium-price">
+      <span class="price-now">R$ 9,90</span>
+      <span class="price-per">/mês</span>
+    </div>
+    <p class="premium-hint">Cancele quando quiser. Sem fidelidade.</p>
+
+    <ul class="premium-feats">
+      <li><span class="pf-icon">🔒</span><div><b>Rolê secreto</b><p>Cria rolê invisíveis no mapa, só entra quem tem o link.</p></div></li>
+      <li><span class="pf-icon">🕰️</span><div><b>Encerradas</b><p>Reviva cada rolê: quem foi, duração, fotos e estatísticas da noite.</p></div></li>
+      <li><span class="pf-icon">🛻</span><div><b>Carona</b><p>Pede ou oferece carona dentro do rolê e combina na hora.</p></div></li>
+      <li><span class="pf-icon">😘</span><div><b>Quem te paquerou</b><p>Descubra quem te cantou e mande a cantada com nome.</p></div></li>
+    </ul>
+
+    <div id="area"><p class="premium-hint">Carregando…</p></div>
+    <p id="note" class="premium-note" style="display:none"></p>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap footer-inner">
+    <a class="brand" href="/site/"><span class="brand-text">Agita<span class="brand-dot">.</span></span></a>
+    <div class="footer-links">
+      <a href="/site/sobre">Sobre</a>
+      <a href="/site/privacidade">Privacidade</a>
+      <a href="/site/termos">Termos de uso</a>
+    </div>
+    <span class="copyright">© 2026 Agita · Feito para a galera que curte</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var area = document.getElementById('area');
+  var note = document.getElementById('note');
+  var q = new URLSearchParams(location.search);
+  var TOKEN_KEY = 'agita_token';
+
+  function say(msg) { note.textContent = msg; note.style.display = msg ? '' : 'none'; }
+  function token() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+  function api(path, opts) {
+    opts = opts || {};
+    var t = token();
+    return fetch('/api' + path, {
+      method: opts.method || 'GET',
+      headers: Object.assign({ 'Content-Type': 'application/json' },
+        t ? { Authorization: 'Bearer ' + t } : {}, opts.headers || {})
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); });
+  }
+  function cleanUrl() {
+    try {
+      var u = new URL(location.href);
+      ['g_token', 'g_error', 'sub'].forEach(function (k) { u.searchParams.delete(k); });
+      history.replaceState({}, '', u.pathname + (u.search || ''));
+    } catch (e) {}
+  }
+
+  // volta do Google OAuth: ?g_token= / ?g_error=
+  var gt = q.get('g_token'), ge = q.get('g_error');
+  if (gt) { try { localStorage.setItem(TOKEN_KEY, gt); } catch (e) {} cleanUrl(); location.reload(); return; }
+  else if (ge) { say('Login cancelado ou falhou: ' + ge); cleanUrl(); }
+
+  // volta do Stripe: ?sub=ok | cancel
+  var sub = q.get('sub');
+  if (sub === 'cancel') { say('Tudo bem, você pode assinar quando quiser.'); cleanUrl(); }
+
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderLogin(prefillNote) {
+    area.innerHTML =
+      '<a class="btn btn-primary" style="display:inline-block;padding:13px 26px;text-decoration:none" href="/api/auth/google/start?next=/premium">' +
+      'Entrar com Google</a>' +
+      '<p class="premium-note">Login rápido com Google, é a mesma conta que você usa no app.</p>';
+    if (prefillNote) say(prefillNote);
+  }
+
+  function renderUser(u) {
+    var who = u.display_name ? '<b>' + esc(u.display_name) + '</b>' : 'sua conta';
+    if (u.is_premium) {
+      area.innerHTML =
+        '<div class="premium-user">Logado como ' + who + '</div>' +
+        '<div class="premium-active">✅ Premium ativo</div><br>' +
+        '<button class="btn btn-ghost" id="btn-manage">Gerenciar assinatura</button>' +
+        '<br><a class="premium-logout" href="#" id="btn-out">Não é você? Sair</a>' +
+        '<p class="premium-note">Vale no app também, é a mesma conta.</p>';
+      document.getElementById('btn-manage').onclick = function () {
+        api('/billing/portal', { method: 'POST', body: '{}' }).then(function (r) {
+          if (r.ok && r.data.url) location.href = r.data.url;
+          else say(r.data.error || 'Não consegui abrir o portal de assinatura');
+        });
+      };
+      document.getElementById('btn-out').onclick = function (e) {
+        e.preventDefault();
+        api('/auth/logout', { method: 'POST', body: '{}' }).then(function () { try { localStorage.removeItem(TOKEN_KEY); } catch (x) {} location.reload(); });
+      };
+      if (sub === 'ok') say('✅ Pagamento confirmado, seu Premium já está ativo!');
+      return;
+    }
+    area.innerHTML =
+      '<div class="premium-user">Logado como ' + who + '</div>' +
+      '<button class="btn btn-primary" id="btn-sub" style="display:inline-block;padding:13px 26px;border:none;cursor:pointer;font-family:inherit;font-size:1rem">Assinar por R$ 9,90/mês</button>' +
+      '<br><a class="premium-logout" href="#" id="btn-out">Não é você? Sair</a>' +
+      '<p class="premium-note">Pagamento seguro via Stripe, cartão, Pix e mais.</p>';
+    document.getElementById('btn-sub').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'Abrindo pagamento…'; say('');
+      api('/billing/checkout?ret=site', { method: 'POST', body: '{}' }).then(function (r) {
+        if (r.ok && r.data.url) { location.href = r.data.url; return; }
+        b.disabled = false; b.textContent = 'Assinar por R$ 9,90/mês';
+        if (r.data && r.data.need_account) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} location.reload(); return; }
+        say(r.data.error || 'Não consegui abrir o pagamento, tenta de novo');
+      });
+    };
+    document.getElementById('btn-out').onclick = function (e) {
+      e.preventDefault();
+      api('/auth/logout', { method: 'POST', body: '{}' }).then(function () { try { localStorage.removeItem(TOKEN_KEY); } catch (x) {} location.reload(); });
+    };
+    if (sub === 'ok') {
+      // webhook do Stripe pode levar uns segundos
+      say('🎉 Pagamento aprovado! Ativando seu Premium…');
+      var n = 0;
+      var t = setInterval(function () {
+        api('/me').then(function (r) {
+          if (r.ok && r.data.user && r.data.user.is_premium) {
+            clearInterval(t); location.reload();
+          } else if (++n > 15) { clearInterval(t); say('Pagamento recebido, seu Premium ativa em instantes.'); }
+        });
+      }, 2500);
+    }
+  }
+
+  if (!token()) { renderLogin(sub === 'cancel' ? '' : ''); return; }
+  api('/me').then(function (r) {
+    if (r.ok && r.data.user) { renderUser(r.data.user); return; }
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    renderLogin('Sua sessão expirou, entra de novo.');
+  });
+})();
+</script>
+<script src="/site/site.js"></script>
+</body>
+</html>

@@ -2967,6 +2967,11 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
     return res.status(503).json({ error: 'pagamento indisponível' });
   if (req.user.is_premium) return res.json({ ok: true, already: true });
   const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  // ret=site: checkout contratado na página /premium do site institucional —
+  // volta do Stripe pra lá em vez de /billing/return (que é rota do app)
+  const retSite = req.query.ret === 'site';
+  const okUrl = retSite ? '/premium?sub=ok' : '/billing/return?sub=ok';
+  const cancelUrl = retSite ? '/premium?sub=cancel' : '/billing/return?sub=cancel';
   try {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
@@ -2977,8 +2982,8 @@ app.post('/api/billing/checkout', auth, async (req, res) => {
       // /billing/return tenta agita://premium (funciona SEM App Links
       // verificados) e cai na web se o app não abrir — success_url direto
       // em /premium caía no navegador e criava participante novo 👻
-      success_url: base + '/billing/return?sub=ok',
-      cancel_url: base + '/billing/return?sub=cancel',
+      success_url: base + okUrl,
+      cancel_url: base + cancelUrl,
       locale: 'pt-BR',
     });
     res.json({ url: session.url });
@@ -3452,6 +3457,13 @@ if (fs.existsSync(siteDir)) {
   }));
   app.get('/site/*', (req, res) => res.redirect('/site/'));
 }
+
+// /premium = página de assinatura do SITE (não abre o app). No Android com
+// o app instalado o App Link verificado intercepta antes e abre o app.
+app.get('/premium', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(siteDir, 'premium.html'));
+});
 
 // raiz = site institucional; o app vive em /app (e continua respondendo
 // nos paths legados /festa/x etc. pra não quebrar links já compartilhados)
