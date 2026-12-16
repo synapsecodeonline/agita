@@ -150,7 +150,7 @@ body.chat-fs .app { max-width: none; }
   border: 1px solid var(--border);
   height: clamp(190px, 30dvh, 260px);
 }
-/* aba "Seu rolê": só os próprios rolês no mapa — versão compacta */
+/* aba "Seu rolê": só os próprios rolê no mapa — versão compacta */
 .map-wrap.small { height: clamp(140px, 20dvh, 190px); }
 .map-wrap.small .map-recenter { bottom: 8px; right: 8px; }
 /* bloqueio total do mapa durante a coleta (barra de progresso) */
@@ -1340,7 +1340,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
    que os rótulos de seção, é o "herói" da tela */
 .page-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -.2px; }
 .chat-group-hint { color: var(--muted); font-size: .8rem; text-align: left; padding: 0 2px 10px; margin: -8px 0 0; line-height: 1.4; }
-/* subtítulo da aba Encontrar rolês — bate-papo como centro do rolê */
+/* subtítulo da aba Encontrar rolê — bate-papo como centro do rolê */
 .explore-hint { color: var(--muted); font-size: .85rem; text-align: center; padding: 4px 20px 10px; margin: 0; line-height: 1.45; }
 .chat-list .chat-row { margin-bottom: 8px; }
 .empty-sm { color: var(--muted); font-size: .85rem; text-align: center; padding: 10px 0 4px; }

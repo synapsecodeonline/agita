@@ -3,11 +3,11 @@ import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile, requestNa
 import { getGeo } from '../geo.js';
 
 // Tela de entrada obrigatória: vídeo de intro + login Google.
-// Não existe mais modo anônimo, sem conta o app não abre o mapa nem os rolês.
+// Não existe mais modo anônimo, sem conta o app não abre o mapa nem os rolê.
 export default function IntroGate() {
   const [googleReady, setGoogleReady] = useState(false);
   // prova social ao vivo: contagens reais do /api/hook (público, só
-  // números agregados) — "hoje tem X rolês perto de você" antes do login
+  // números agregados) — "hoje tem X rolê perto de você" antes do login
   const [hook, setHook] = useState(null);
   // vídeo só aparece quando o play real começa, antes disso o WebView do
   // Android mostra o poster/1º frame (a arte do logo com cara de "play")
@@ -99,7 +99,7 @@ export default function IntroGate() {
       <div className="intro-content">
         <h1 className="intro-title">Agita<span className="brand-dot">.</span></h1>
         <p className="intro-sub">
-          Os rolês rolando perto de você, mapa ao vivo, bate-papo, fotos e paquera.
+          Os rolê rolando perto de você, mapa ao vivo, bate-papo, fotos e paquera.
           Entra pra ver quem tá na festa e chamar a galera.
         </p>
         {hook && (hook.parties > 0 || hook.events > 0) && (
@@ -114,9 +114,9 @@ export default function IntroGate() {
             </div>
             <div className="intro-hook-text">
               {hook.live > 0 && (
-                <b className="intro-hook-live"><i className="intro-hook-pulse" />{hook.live} rolê{hook.live !== 1 ? 's' : ''} ao vivo agora</b>
+                <b className="intro-hook-live"><i className="intro-hook-pulse" />{hook.live} rolê ao vivo agora</b>
               )}
-              <b>{hook.parties} rolê{hook.parties !== 1 ? 's' : ''} rolando{hook.located ? ' perto de você' : ''}</b>
+              <b>{hook.parties} rolê rolando{hook.located ? ' perto de você' : ''}</b>
               <span>
                 {hook.people > 0 ? `${hook.people} pessoas na galera · ` : ''}
                 {hook.events} evento{hook.events !== 1 ? 's' : ''} hoje

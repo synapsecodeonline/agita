@@ -33,12 +33,12 @@ export default function Archive() {
   return (
     <div className="archive">
       <h2 className="page-title">Encerradas</h2>
-      <p className="muted archive-sub">Rolês que já aconteceram, o histórico da galera.</p>
+      <p className="muted archive-sub">Rolê que já aconteceram, o histórico da galera.</p>
 
       {locked ? (
         <div className="empty archive-empty">
           <div className="empty-emoji">🔒</div>
-          <div><b>Histórico de rolês é Premium</b><br />Reviva as melhores noites, quem participou, duração, fotos e muito mais.</div>
+          <div><b>Histórico de rolê é Premium</b><br />Reviva as melhores noites, quem participou, duração, fotos e muito mais.</div>
           <button className="btn-primary" style={{ marginTop: 14 }} onClick={openPremium}>⭐ Conhecer o Premium</button>
         </div>
       ) : parties === null ? <p className="muted center">carregando…</p> :

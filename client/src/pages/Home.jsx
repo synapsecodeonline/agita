@@ -127,7 +127,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 
 // tempo de chegada no popup do mapa - SEMPRE mostra algo quando tem GPS:
 // evento já traz eta_min do /api/events; os que faltam (TomTom fora/cota)
-// e os rolês orgânicos buscam /api/route ao abrir o popup; se a rota
+// e os rolê orgânicos buscam /api/route ao abrir o popup; se a rota
 // falhar, estimativa por distância (a pé ~5km/h, carro ~30km/h).
 function EtaBit({ pos, to, preset }) {
   const [eta, setEta] = useState(preset ? { min: preset.min, km: preset.km, walk: preset.walk } : null);
@@ -238,9 +238,9 @@ function msgTime(s) {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-// enquadra rolês E eventos no mapa; sem nada, centraliza na posição do usuário
+// enquadra rolê E eventos no mapa; sem nada, centraliza na posição do usuário
 // zoom inteligente: quanto mais pontos no mapa, mais longe a câmera
-// fica, sempre enquadrando rolês + eventos + o próprio usuário.
+// fica, sempre enquadrando rolê + eventos + o próprio usuário.
 function smartMaxZoom(n) {
   if (n <= 1) return 16;
   if (n <= 4) return 15;
@@ -417,11 +417,11 @@ function FitAll({ parties, events, pos, booted, gpsDone, navLock, camHold, autoC
     flew = true;
     onFlight?.(true);
     if (pts.length === 1) {
-      // um ponto só (você sem eventos/roles por perto): zoom de cidade
+      // um ponto só (você sem eventos/rolê por perto): zoom de cidade
       map.flyTo(pts[0], 12, { duration: 0.9 });
     } else {
       // enquadra TUDO que está no mapa: sua posição + todos os eventos
-      // e roles do raio, o flyToBounds calcula o zoom que faz todos
+      // e rolê do raio, o flyToBounds calcula o zoom que faz todos
       // os marcadores caberem; maxZoom limita a aproximação quando os
       // pontos estão colados (não pode virar pin de quarteirão)
       map.flyToBounds(pts, {
@@ -444,7 +444,7 @@ export default function Home() {
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState('explore'); // 'mine' = Faça seu rolê · 'explore' = Encontre seu rolê (abre primeiro)
-  // mapa sempre aberto na aba Encontrar rolês (sem recolher)
+  // mapa sempre aberto na aba Encontrar rolê (sem recolher)
   const [secretInfo, setSecretInfo] = useState(false);
   const [typeWarn, setTypeWarn] = useState(false);
   const [events, setEvents] = useState([]);
@@ -854,7 +854,7 @@ export default function Home() {
   }, [evSync?.city]);
 
   // ---- movimento do mapa: SÓ câmera ----
-  // arrastar o mapa não dispara job nem troca dados, eventos e roles
+  // arrastar o mapa não dispara job nem troca dados, eventos e rolê
   // são sempre os do raio da localização atual (GPS). O ciclo
   // job→barra→pontos acontece só quando a posição muda de cidade
   // (abrir o app / GPS trocar), ver o efeito cityPing.
@@ -873,10 +873,10 @@ export default function Home() {
     loadInFlight.current = true;
     const p = posRef.current;
     // NUNCA esperar o GPS pra buscar: sem posição o servidor devolve o
-    // fallback global + os rolês onde a pessoa já fez check-in, a lista
+    // fallback global + os rolê onde a pessoa já fez check-in, a lista
     // pinta na hora e o posKey refaz a busca com raio quando o GPS chega.
     // Antes o fetch ficava bloqueado até pos/geoErr (permissão nativa
-    // podia levar ~60s) = "rolês não carregam / demora muito".
+    // podia levar ~60s) = "rolê não carregam / demora muito".
     const qs = p ? `?lat=${p[0]}&lng=${p[1]}&radius_km=150` : '';
     const p1 = api('/parties' + qs).then(r => {
       if (r.ok) {
@@ -1202,10 +1202,10 @@ export default function Home() {
     farMemRef.current[p.id] = { far };
     return far;
   };
-  // aba "Seu rolê": SÓ os rolês do usuário, sem mapa
-  // aba "Encontrar rolês": mapa com eventos + todos os rolês rolando
+  // aba "Seu rolê": SÓ os rolê do usuário, sem mapa
+  // aba "Encontrar rolê": mapa com eventos + todos os rolê rolando
   // (inclusive os seus, "seu rolê no mapa") + listas de eventos e de
-  // rolês criados por outras pessoas
+  // rolê criados por outras pessoas
   const isMine = p => p.created_by === user?.id || !!p.you_in;
   // REGRA DO USUÁRIO: "seu rolê" = rolê orgânico onde você está DENTRO
   // do raio (criador ou participante). Quem criou e SAIU do raio perde
@@ -1213,14 +1213,14 @@ export default function Home() {
   // Sem GPS não dá pra provar que tá longe → continua seu.
   const nearMine = p => isMine(p) && !p.event_id && !partyFar(p);
   const myParties = sortedParties.filter(nearMine);
-  // aba Encontrar: TODOS os rolês orgânicos de usuário, os de outras
+  // aba Encontrar: TODOS os rolê orgânicos de usuário, os de outras
   // pessoas E os seus (rolê de usuário é evento de usuário: aparece
   // nas duas abas; o seu continua destacado na aba Seu rolê)
   const othersParties = sortedParties.filter(p => !p.event_id);
   const eventParties = sortedParties.filter(p => p.event_id);
   // 1 rolê ativo por vez conta só os que ainda são seus (perto)
   const hasActiveRola = myParties.some(p => p.status !== 'ENDED' && p.status !== 'ARCHIVED');
-  // mapa da aba Encontrar = eventos de hoje + rolês orgânicos rolando
+  // mapa da aba Encontrar = eventos de hoje + rolê orgânicos rolando
   // (criadas por usuários, evento agendado já aparece como marcador de
   // evento; privada nunca vai pro mapa público)
   const mapParties = useMemo(() =>
@@ -1254,7 +1254,7 @@ export default function Home() {
     return out;
   }, [todayEvents, evCatActive]);
   // chip de tipo clicado = vista filtrada: SÓ eventos daquele tipo -
-  // rolês de usuário e eventos de outras categorias somem do mapa/lista
+  // rolê de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
   const visibleParties = catFiltered ? [] : mapParties;
   const partyRow = (p, mine) => {
@@ -1341,7 +1341,7 @@ export default function Home() {
 
   // seções SEMPRE nascem recolhidas: a cada troca de aba reseta tudo.
   // Nada de localStorage — o usuário pediu explicitamente que abrir a
-  // aba "Encontrar rolês" mostre só os títulos das seções.
+  // aba "Encontrar rolê" mostre só os títulos das seções.
   const [secClosed, setSecClosed] = useState({ busy: true, live: true, events: true, mine: true });
   const toggleSec = (k) => setSecClosed(s => ({ ...s, [k]: !s[k] }));
   const openTab = (t) => {
@@ -1392,7 +1392,7 @@ export default function Home() {
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => openTab('explore')}>
-          Encontrar rolês
+          Encontrar rolê
         </button>
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
           onClick={() => openTab('mine')}>
@@ -1426,7 +1426,7 @@ export default function Home() {
           onPointerDown={onPickerDown}
           onClickCapture={onPickerClickCapture}>
           {Object.entries(partyTypes).map(([key, t]) => {
-            // conta só rolês orgânicos, bate-papo auto-criado de evento
+            // conta só rolê orgânicos, bate-papo auto-criado de evento
             // (event_id) não é "rolê aberto", é a conversa do evento
             const cnt = parties.filter(p => p.party_type === key && !p.event_id).length;
             return (
@@ -1686,7 +1686,7 @@ export default function Home() {
       )}
 
       <section className="chat-list">
-        {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolês</p>}
+        {!pos && <p className="empty geo-lock">📍 Ativa a localização pra liberar os rolê</p>}
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Cada rolê começa como um bate-papo, crie o seu pra organizar o encontro.</p>
         )}
@@ -1695,8 +1695,8 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" title="Rolês da galera" count={othersParties.length} acc="#f87171"
-              hint="Rolês criados por usuários, rolando por perto — do mais perto pro mais longe." />
+            <SecHead k="live" title="Rolê da galera" count={othersParties.length} acc="#f87171"
+              hint="Rolê criados por usuários, rolando por perto — do mais perto pro mais longe." />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(p => partyRow(p, isMine(p)))}</div>}
@@ -1734,7 +1734,7 @@ export default function Home() {
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" title="Previsão de rolês hoje" count={busyVenues.length} acc="#fb923c"
+            <SecHead k="busy" title="Previsão de rolê hoje" count={busyVenues.length} acc="#fb923c"
               hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
             {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
               <div key={v.id} className="chat-row busy-venue">

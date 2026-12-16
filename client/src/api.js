@@ -187,7 +187,7 @@ export async function subscribePush() {
     if (p === 'granted') {
       // canal de alta importância: sem isso o Android mostra a notificação quieta, sem som nem heads-up
       await LocalNotifications.createChannel({
-        id: 'agita', name: 'Agita', description: 'Rolês rolando e gente pertinho',
+        id: 'agita', name: 'Agita', description: 'Rolê rolando e gente pertinho',
         importance: 5, visibility: 1
       }).catch(() => {});
       return 'ok';
@@ -261,7 +261,7 @@ export function enterLivePip() {
   }).catch(e => _piplog('reg-err', { err: String(e) }));
 }
 
-// geofencing nativo: registra cercas nos rolês com gente no bate-papo -
+// geofencing nativo: registra cercas nos rolê com gente no bate-papo -
 // o Android acorda o app quando o usuário entra, mesmo fechado.
 // Só roda no APK; no-op fora dele. Dedup por assinatura: sync idêntica
 // não chama o plugin de novo (load() roda a cada 15s).
