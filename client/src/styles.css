@@ -2011,3 +2011,34 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   0% { margin-left: -40%; }
   100% { margin-left: 100%; }
 }
+
+/* ---------- tour de primeira vez ---------- */
+.tour-card {
+  position: fixed;
+  z-index: 3100;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+  animation: tourIn .25s ease;
+}
+@keyframes tourIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.tour-step { font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.tour-title { font-size: 1.02rem; font-weight: 700; color: var(--text); margin: 6px 0 4px; }
+.tour-text { font-size: .85rem; line-height: 1.45; color: var(--muted); }
+.tour-btns { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 10px; }
+.tour-skip {
+  background: none; border: none; color: var(--muted);
+  font-size: .82rem; font-weight: 600; cursor: pointer; padding: 6px 4px;
+}
+.tour-skip:hover { color: var(--text); }
+.tour-next {
+  background: var(--accent); border: none; color: #fff;
+  font-size: .85rem; font-weight: 700; padding: 9px 18px;
+  border-radius: 12px; cursor: pointer; transition: filter .15s;
+}
+.tour-next:hover { filter: brightness(1.08); }

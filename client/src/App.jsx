@@ -8,6 +8,7 @@ import EventPage from './pages/EventPage.jsx';
 import Premium from './pages/Premium.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import IntroGate from './components/IntroGate.jsx';
+import Tour from './components/Tour.jsx';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -416,8 +417,8 @@ export default function App() {
         <header className="topbar">
           <NavLink to="/" className="brand">Agita<span className="brand-dot">.</span></NavLink>
           <nav>
-            <NavLink to="/" end>Mapa</NavLink>
-            <NavLink to="/arquivo">Encerradas</NavLink>
+            <NavLink to="/" end data-tour="mapa">Mapa</NavLink>
+            <NavLink to="/arquivo" data-tour="encerradas">Encerradas</NavLink>
             <NavLink to="/premium" className="premium-nav" title="Premium" onClick={() => { try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {} }}>💎</NavLink>
           </nav>
           <button className="avatar-btn" onClick={() => setShowAuth(true)} title={user?.display_name}>
@@ -516,6 +517,7 @@ export default function App() {
             não é clipado pelo overflow do main; o scroll fica só no conteúdo */}
         {location.pathname === '/premium' && <PremiumRoute />}
         {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+        <Tour />
       </div>
     </AuthCtx.Provider>
   );

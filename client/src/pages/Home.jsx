@@ -1450,10 +1450,12 @@ export default function Home() {
 
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
+          data-tour="explore"
           onClick={() => openTab('explore')}>
           Encontrar rolê
         </button>
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
+          data-tour="mine"
           onClick={() => openTab('mine')}>
           Criar meu rolê
         </button>
