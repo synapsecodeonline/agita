@@ -260,19 +260,20 @@ function startsIn(ts) {
   return null; // multi-dia: a data absoluta já aparece na linha de cima
 }
 
-// faixa de horário do evento na lista/popup: esconde fim zerado ou
-// ausente ("22:00–22:00"/"22:00–" não dizem nada), marca (+1) quando o
-// fim vira o dia seguinte e desiste do fim quando o span passa de 14h
-// (ends_at podre vindo da fonte - melhor "a partir das" que horário errado)
+// faixa de horário do evento na lista/popup: "Começa HH:MM" sempre,
+// fim só quando é confiável — esconde fim zerado/ausente, span >14h
+// cai pra "a partir das" (ends_at podre da fonte) e virada de dia vira
+// "termina amanhã às HH:MM" em vez de um críptico (+1)
 function evHours(ev) {
   if (!ev?.starts_at) return '';
   const s = new Date(ev.starts_at);
   if (isNaN(s)) return '';
   const fmt = d => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false });
   const e = ev.ends_at ? new Date(ev.ends_at) : null;
-  if (!e || isNaN(e) || e <= s) return fmt(s);
-  if ((e - s) / 36e5 > 14) return `a partir das ${fmt(s)}`;
-  return `${fmt(s)}–${fmt(e)}${s.toDateString() === e.toDateString() ? '' : ' (+1)'}`;
+  if (!e || isNaN(e) || e <= s) return `Começa ${fmt(s)}`;
+  if ((e - s) / 36e5 > 14) return `Começa a partir das ${fmt(s)}`;
+  if (s.toDateString() === e.toDateString()) return `Começa ${fmt(s)} · até ${fmt(e)}`;
+  return `Começa ${fmt(s)} · termina amanhã às ${fmt(e)}`;
 }
 
 // descrição de evento: colapsa whitespace (fontes mandam texto com
