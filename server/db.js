@@ -258,6 +258,10 @@ if (!partyCols.includes('dj_user_id')) await db.exec('ALTER TABLE parties ADD CO
 if (!partyCols.includes('dj_link')) await db.exec('ALTER TABLE parties ADD COLUMN dj_link TEXT');
 if (!partyCols.includes('banned_words')) await db.exec("ALTER TABLE parties ADD COLUMN banned_words TEXT NOT NULL DEFAULT '[]'");
 if (!partyCols.includes('event_id')) await db.exec('ALTER TABLE parties ADD COLUMN event_id TEXT');
+// fixed_anchor=1: bate-papo ancorado num venue (BestTime "quente hoje à
+// noite") — a âncora NÃO pode derivar pro centroide dos check-ins de
+// quem tá longe esperando a festa (engine.js pula o recenter)
+if (!partyCols.includes('fixed_anchor')) await db.exec('ALTER TABLE parties ADD COLUMN fixed_anchor INTEGER NOT NULL DEFAULT 0');
 // bar_id existiu numa versão (bares do OpenStreetMap) - feature removida:
 // apaga os bate-papos de bar (filhos caem por cascade/expurgo manual)
 // e dropa a coluna de vez

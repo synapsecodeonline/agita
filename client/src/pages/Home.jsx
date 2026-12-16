@@ -886,6 +886,34 @@ export default function Home() {
   // com raio de 150km, 11km de defasagem não muda nada.
   const posKey = pos ? pos.map(c => Math.round(c * 10) / 10).join(',') : '';
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [posKey, geoErr]);
+
+  // ---- "quente hoje à noite" (BestTime): venues com movimento previsto
+  // na janela 20-23h. Cache de 45min por célula no server, então o
+  // refetch de 30min aqui quase nunca gasta crédito novo.
+  const [busyVenues, setBusyVenues] = useState([]);
+  useEffect(() => {
+    if (!pos) { setBusyVenues([]); return; }
+    let dead = false;
+    const fetchBusy = () => {
+      api(`/busy-tonight?lat=${pos[0]}&lng=${pos[1]}`).then(r => {
+        if (!dead && r.ok) setBusyVenues(r.data.venues || []);
+      }).catch(() => {});
+    };
+    fetchBusy();
+    const t = setInterval(fetchBusy, 30 * 60e3);
+    return () => { dead = true; clearInterval(t); };
+  }, [posKey]);
+
+  // abre (ou entra no) o bate-papo ancorado no venue — o server reusa
+  // rolê ativo num raio de 350m ou cria um fixed_anchor no ponto
+  const openVenueChat = async (v) => {
+    const res = await api('/party-at', {
+      method: 'POST',
+      body: JSON.stringify({ lat: v.lat, lng: v.lng, name: v.name })
+    });
+    if (res.ok && res.data.party?.id) { navigate('/festa/' + res.data.party.id); return; }
+    notify(res.data?.error || 'Não rolou abrir o bate-papo');
+  };
   // app abriu com GPS → server registra a cidade e coleta os eventos
   // dela nos sites de festa locais (Sympla/Rolebom/Ingresse por cidade).
   // Se a coleta disparou, re-busca /api/events quando ela publicar -
@@ -1654,6 +1682,34 @@ export default function Home() {
         )}
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0) && (
           <p className="empty">Nenhum evento hoje, explore a aba <b>Faça seu rolê</b> para criar o seu.</p>
+        )}
+        {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
+          <>
+            <h2 className="chat-section">🔥 Quente hoje à noite</h2>
+            <p className="chat-group-hint">Locais com movimento previsto — abre o bate-papo antes de chegar.</p>
+            {busyVenues.map(v => (
+              <div key={v.id} className="chat-row busy-venue">
+                <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
+                <span className="chat-main">
+                  <span className="chat-top">
+                    <b>{v.name}</b>
+                    <span className="chat-time">{v.busy != null ? `${v.busy}%` : ''}</span>
+                  </span>
+                  <span className="chat-preview">
+                    {v.label || 'local'}{v.rating ? ` · ★ ${v.rating}` : ''} · previsto lotado hoje à noite
+                  </span>
+                  <span className="busy-bar"><i style={{ width: `${Math.min(100, v.busy ?? 0)}%` }} /></span>
+                  <span className="chat-meta">
+                    {pos ? `a ${haversineKm(pos[0], pos[1], v.lat, v.lng).toFixed(1)} km` : ''}
+                  </span>
+                </span>
+                <button className="btn-primary btn-sm busy-chat-btn"
+                  onClick={() => openVenueChat(v)}>
+                  💬
+                </button>
+              </div>
+            ))}
+          </>
         )}
         {tab === 'explore' && (mapEvents.length > 0 || (!catFiltered && othersParties.length > 0)) && (
           <>

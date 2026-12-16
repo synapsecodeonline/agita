@@ -17,6 +17,7 @@ import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP } from './events.js';
+import { busyTonight, venueIcon, venueLabel } from './besttime.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -1279,6 +1280,59 @@ app.get('/api/local-events', auth, async (req, res) => {
   touchUserPos(req.user.id, lat, lon);
   try { res.json(await localEventsFor(lat, lon)); }
   catch { res.json({ ok: false }); }
+});
+
+// ---------- BestTime: venues quentes hoje à noite ----------
+// previsão de movimento (não é lista de eventos): bares/casas com
+// lotação prevista alta na janela 20-23h. Cache por célula ~5km/45min
+// no besttime.js — a key privada nunca sai do server.
+app.get('/api/busy-tonight', auth, async (req, res) => {
+  const lat = parseFloat(req.query.lat), lng = parseFloat(req.query.lng);
+  if (!isFinite(lat) || !isFinite(lng) || !inBrazil(lat, lng))
+    return res.status(400).json({ error: 'lat/lng inválidos' });
+  const venues = await busyTonight(lat, lng);
+  res.json({ ok: true, venues: venues.map(v => ({ ...v, icon: venueIcon(v.type), label: venueLabel(v.type) })) });
+});
+
+// "abrir bate-papo" num venue quente: se já tem rolê ativo num raio de
+// ~300m do ponto, entra nele; senão cria um ancorado no venue
+// (fixed_anchor=1 — a âncora é o bar, não deriva com quem tá longe).
+// SEM sendPushToAll: sugestão sob demanda, não pode virar spam de
+// "novo rolê" pra base inteira toda vez que alguém toca no card.
+app.post('/api/party-at', auth, async (req, res) => {
+  const { lat, lng, name } = req.body || {};
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !inBrazil(lat, lng))
+    return res.status(400).json({ error: 'lat/lng inválidos' });
+  // já existe rolê ativo colado nesse ponto? reusa — dois cards do
+  // mesmo quarteirão não podem virar dois chats
+  const near = (await db.prepare(`
+    SELECT * FROM parties
+    WHERE status IN ('CANDIDATE','LIVE','COOLING') AND is_private = 0
+      AND (lat - ?) * (lat - ?) + (lng - ?) * (lng - ?) < 0.002
+  `).all(lat, lat, lng, lng))
+    .map(p => ({ ...p, dist: haversineM(lat, lng, p.lat, p.lng) }))
+    .filter(p => p.dist <= 350)
+    .sort((a, b) => a.dist - b.dist)[0];
+  if (near) return res.json({ ok: true, party: near, existing: true });
+
+  const id = uuid();
+  let partyName_ = cleanPartyName(name, 80) || 'Rolê agora';
+  const taken = new Set(
+    (await db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING')`).all())
+      .map(r => r.name)
+  );
+  if (taken.has(partyName_)) {
+    const ROMAN = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    let i = 0;
+    while (taken.has(`${partyName_} ${ROMAN[i] || (i + 2)}`)) i++;
+    partyName_ = `${partyName_} ${ROMAN[i] || (i + 2)}`;
+  }
+  const radius = partyType('festinha').radius;
+  await db.prepare(`INSERT INTO parties (id, name, lat, lng, created_by, is_private, party_type, radius_m, fixed_anchor) VALUES (?,?,?,?,?,?,?,?,1)`)
+    .run(id, partyName_, lat, lng, req.user.id, 0, 'festinha', radius);
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(id);
+  io.emit('party:new', party);
+  res.json({ ok: true, party });
 });
 
 // eventos agendados de HOJE (Sympla, Rolebom, Ingresse, Bilheteria) —

@@ -103,7 +103,10 @@ export async function tick(io) {
       SELECT AVG(lat) la, AVG(lng) ln, COUNT(*) n FROM checkins
       WHERE party_id = ? AND last_seen > datetime('now','-45 minutes')
     `).get(p.id);
-    if (pts.n >= 3 && pts.la !== null) {
+    // fixed_anchor (bate-papo de venue do BestTime): a âncora é o BAR,
+    // não a multidão — quem tá longe esperando a festa não pode puxar
+    // o pin pra casa dele
+    if (!p.fixed_anchor && pts.n >= 3 && pts.la !== null) {
       // move 25% do caminho até o centroide por tick — suaviza sem pular
       const nlat = p.lat + (pts.la - p.lat) * 0.25;
       const nlng = p.lng + (pts.ln - p.lng) * 0.25;

@@ -1323,6 +1323,19 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   width: 34px; height: 34px; font-size: .9rem;
 }
 
+/* "quente hoje à noite" (BestTime): card de venue com barra de lotação */
+.busy-venue { cursor: default; }
+.busy-venue:hover { background: var(--surface); border-color: var(--border); }
+.busy-bar {
+  display: block; height: 5px; border-radius: 99px; margin-top: 5px;
+  background: rgba(255,255,255,.08); overflow: hidden;
+}
+.busy-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, #f97316, #ef4444);
+}
+.busy-chat-btn { flex-shrink: 0; align-self: center; }
+
 /* ---------- live no chat: barra vermelha compacta + viewer fullscreen ---------- */
 .live-bar {
   display: flex; align-items: center; gap: 8px; width: calc(100% - 32px);
