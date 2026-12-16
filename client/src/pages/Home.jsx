@@ -1766,7 +1766,7 @@ export default function Home() {
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
-            <SecHead k="events" title="Programados para hoje" count={mapEvents.length} acc="#818cf8"
+            <SecHead k="events" title="Agenda de sites de evento" count={mapEvents.length} acc="#818cf8"
               hint="Bate-papos dos eventos de hoje, vêm de fontes externas, não de usuários."
               hintCls="sec-hint-warn" />
             {!secClosed.events && <div className="sec-body">{[...mapEvents]
