@@ -1759,12 +1759,19 @@ export default function Home() {
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
           <p className="empty">Nada rolando por aqui agora, crie o seu na aba <b>Criar meu rolê</b>.</p>
         )}
-        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
+        {/* seção sempre visível na aba Encontrar, mesmo vazia: é o
+            lembrete de que rolês de usuário podem nascer a qualquer
+            momento (e âncora do tour de primeira vez) */}
+        {tab === 'explore' && !catFiltered && (
           <>
             <SecHead k="live" dt="sec-live" title="Bate-papos rolando agora" count={othersParties.length} acc="#f87171"
               hint="Abertos por usuários do app. Toque para entrar."
               hintCls="sec-hint-warn" />
-            {!secClosed.live && <div className="sec-body">{[...othersParties]
+            {!secClosed.live && <div className="sec-body">
+              {othersParties.length === 0 && (
+                <p className="empty">Nenhum rolê rolando agora, o próximo pode ser o seu.</p>
+              )}
+              {[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(p => partyRow(p, isMine(p), () => focusParty(p)))}</div>}
           </>

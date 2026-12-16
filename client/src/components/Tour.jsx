@@ -10,13 +10,13 @@ const TOURS = {
       { sel: '[data-tour="explore"]', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
       { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês abertos por usuários do app, rolando agora. Toque num card pra entrar.' },
-      { sel: '[data-tour="sec-events"]', title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
-      { sel: '[data-tour="sec-busy"]', title: 'Bate-papos de previsão pra hoje', text: 'Locais que devem lotar hoje à noite. Dá pra chegar antes da multidão.' },
-      { sel: '[data-tour="sec-cta"]', title: 'Não achou seu rolê?', text: 'Se nada te agradou, cria o seu em segundos e chama a galera pro bate-papo.' },
+      { sel: '[data-tour="sec-events"]', opt: true, title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
+      { sel: '[data-tour="sec-busy"]', opt: true, title: 'Bate-papos de previsão pra hoje', text: 'Locais que devem lotar hoje à noite. Dá pra chegar antes da multidão.' },
+      { sel: '[data-tour="sec-cta"]', opt: true, title: 'Não achou seu rolê?', text: 'Se nada te agradou, cria o seu em segundos e chama a galera pro bate-papo.' },
       { sel: '[data-tour="mine"]', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolha o tipo embaixo se quiser.' },
       { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
-      { sel: '[data-tour="type-picker"]', title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
+      { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
     ],
   },
   party: {
@@ -25,15 +25,15 @@ const TOURS = {
       { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
       { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem te paquerou e 🛻 carona.' },
       { sel: '.chat', title: 'Mensagens', text: 'A conversa do rolê em tempo real. Mensagens de quem tá longe ou ao vivo vêm marcadas.' },
-      { sel: '[data-tour="chat-input"]', title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
-      { sel: '.live-bar', title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
+      { sel: '[data-tour="chat-input"]', opt: true, title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
+      { sel: '.live-bar', opt: true, title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
     ],
   },
   archive: {
     steps: [
       { sel: '.page-title', title: 'Encerradas', text: 'O histórico das noites que já aconteceram. Premium libera tudo.' },
       { sel: '.archive-sub', title: 'Suas melhores noites', text: 'Cada card resume um rolê: data, duração, pico de gente, fotos e os estilos que bombaram.' },
-      { sel: '.archive-list .archive-card', title: 'Reviva a noite', text: 'Toca num card pra abrir o resumo do rolê: estatísticas, fotos e a conversa inteira.' },
+      { sel: '.archive-list .archive-card', opt: true, title: 'Reviva a noite', text: 'Toca num card pra abrir o resumo do rolê: estatísticas, fotos e a conversa inteira.' },
     ],
   },
   event: {
@@ -45,7 +45,7 @@ const TOURS = {
   premium: {
     steps: [
       { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto, histórico de encerradas, carona e ver quem te paquerou.' },
-      { sel: '.premium-cta', title: 'Assinar', text: 'R$ 9,90 por mês, cancele quando quiser, sem fidelidade.' },
+      { sel: '.premium-cta', opt: true, title: 'Assinar', text: 'R$ 9,90 por mês, cancele quando quiser, sem fidelidade.' },
     ],
   },
 };
@@ -102,14 +102,18 @@ export default function Tour() {
   const [run, setRun] = useState(null); // { ctx, idx }
   const [rect, setRect] = useState(null);
   const [pos, setPos] = useState(null);
+  const [stepNo, setStepNo] = useState(0);
   const cardRef = useRef(null);
   const clickedRef = useRef({});
+  const shownRef = useRef(0);
 
   const finish = c => {
     try { localStorage.setItem(`agita_tour_${c}`, '1'); } catch {}
     setRun(null);
     setRect(null);
     setPos(null);
+    setStepNo(0);
+    shownRef.current = 0;
   };
 
   const next = () => {
@@ -124,9 +128,11 @@ export default function Tour() {
     setRun(null);
     setRect(null);
     setPos(null);
+    setStepNo(0);
+    shownRef.current = 0;
     if (!tour) return;
     if (localStorage.getItem(`agita_tour_${ctx}`)) return;
-    const t = setTimeout(() => setRun({ ctx, idx: 0 }), 900);
+    const t = setTimeout(() => { try { localStorage.setItem(`agita_tour_${ctx}`, '1'); } catch {} setRun({ ctx, idx: 0 }); }, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx]);
@@ -142,13 +148,21 @@ export default function Tour() {
     setRect(null);
 
     (async () => {
-      for (let i = 0; i < 14 && !dead; i++) {
+      for (let i = 0; i < (step.opt ? 3 : 12) && !dead; i++) {
         const el = document.querySelector(step.sel);
         const r = el && el.getBoundingClientRect();
         if (el && r && r.width > 0 && r.height > 0) {
-          try { el.scrollIntoView({ block: 'center' }); } catch {}
-          await new Promise(r2 => setTimeout(r2, 260));
-          if (dead) return;
+          // já visível? mede direto; senão centraliza e espera o scroll
+          const vw = window.innerWidth, vh = window.innerHeight;
+          const inView = r.top >= 0 && r.bottom <= vh && r.left >= 0 && r.right <= vw;
+          if (!inView) {
+            try { el.scrollIntoView({ block: 'center' }); } catch {}
+            await new Promise(r2 => setTimeout(r2, 300));
+            if (dead) return;
+          } else {
+            await new Promise(r2 => setTimeout(r2, 60));
+            if (dead) return;
+          }
           if (step.act === 'click' && !clickedRef.current[key]) {
             clickedRef.current[key] = 1;
             el.click();
@@ -156,7 +170,12 @@ export default function Tour() {
             if (dead) return;
           }
           const r2 = el.getBoundingClientRect();
-          if (r2.width > 0) { setRect(rectOf(el)); return; }
+          if (r2.width > 0) {
+            shownRef.current += 1;
+            setStepNo(shownRef.current);
+            setRect(rectOf(el));
+            return;
+          }
         }
         await new Promise(r2 => setTimeout(r2, 300));
       }
@@ -228,7 +247,7 @@ export default function Tour() {
           width: cardW,
           visibility: pos ? 'visible' : 'hidden',
         }}>
-        <div className="tour-step">{run.idx + 1} de {tour.steps.length}</div>
+        <div className="tour-step">Passo {stepNo}</div>
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
         <div className="tour-btns">
