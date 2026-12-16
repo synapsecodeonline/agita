@@ -1,3 +1,11 @@
+// a cada visita ao site, checa se tem SW novo — versões antigas do
+// sw.js serviam o app pra agitaweb.tech/ (raiz ia pro app em vez do site)
+try {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration('/').then(function (r) { r && r.update(); }).catch(function () {});
+  }
+} catch (e) {}
+
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
 // download por links que abrem o app direto no Safari/PWA
 (function () {
