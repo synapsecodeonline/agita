@@ -1756,8 +1756,8 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" title="Rolê agora" count={othersParties.length} acc="#f87171"
-              hint="Bate-papos abertos por usuários do app, rolando agora. Toque para entrar."
+            <SecHead k="live" title="Bate-papos rolando agora" count={othersParties.length} acc="#f87171"
+              hint="Abertos por usuários do app. Toque para entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
@@ -1766,8 +1766,8 @@ export default function Home() {
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
-            <SecHead k="events" title="Agenda de sites de evento" count={mapEvents.length} acc="#818cf8"
-              hint="Bate-papos de eventos anunciados em sites externos, não criados no app. Toque para entrar."
+            <SecHead k="events" title="Bate-papos de sites de evento" count={mapEvents.length} acc="#818cf8"
+              hint="Eventos anunciados em sites externos, não criados no app. Toque para entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.events && <div className="sec-body">{[...mapEvents]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
@@ -1806,8 +1806,8 @@ export default function Home() {
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" title="Previsão de rolê hoje" count={busyVenues.length} acc="#fb923c"
-              hint="Bate-papos de locais que devem lotar hoje à noite. Toque para entrar." />
+            <SecHead k="busy" title="Bate-papos de previsão pra hoje" count={busyVenues.length} acc="#fb923c"
+              hint="Locais que devem lotar hoje à noite. Toque para entrar." />
             {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
               <div key={v.id} className="chat-row busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
