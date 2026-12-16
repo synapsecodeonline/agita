@@ -213,7 +213,7 @@ export default function App() {
     const t = setInterval(async () => {
       try {
         const r = await fetch('/api/auth/pending?device_id=' + encodeURIComponent(getDeviceId()));
-        if (r.status === 204) return;
+        if (r.status === 204 || r.status === 429) return; // 429 = rate limit do poll, não erro de login
         const d = await r.json().catch(() => ({}));
         if (d.token || d.error) {
           try { api('/client-diag', { method: 'POST', body: JSON.stringify({ ev: 'pending-' + (d.token ? 'token' : 'error'), path: location.pathname }) }).catch(() => {}); } catch {}

@@ -118,7 +118,12 @@ function rateLimit(max, windowMs) {
 // rede de segurança global: nenhum IP passa de 900 req/min na API inteira
 app.use('/api', rateLimit(900, 60000));
 // limites por prefixo de rota
-app.use('/api/auth', rateLimit(40, 60000));       // login/register/social/anon
+// /auth/pending é isento do balde de 40/min: o app faz polling a cada 2.5s
+// enquanto deslogado e divide o IP com outros devices (NAT de operadora),
+// estourava o limite e o client exibia o 429 como "erro de login"
+const authLimit = rateLimit(40, 60000);
+app.use('/api/auth/pending', rateLimit(240, 60000));
+app.use('/api/auth', (req, res, next) => req.path === '/pending' ? next() : authLimit(req, res, next));
 app.use('/api/checkin', rateLimit(30, 60000));
 app.use('/api/stripe', rateLimit(30, 60000));     // webhook do Stripe é esparso
 app.use('/api/push', rateLimit(60, 60000));
