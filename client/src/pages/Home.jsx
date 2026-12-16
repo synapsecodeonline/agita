@@ -1477,6 +1477,7 @@ export default function Home() {
               setSecretInfo(true);
             }}>🔒 Rolê secreto</button>
         </div>
+        <p className="hint hero-note">Vale pro rolê de última hora ou já programado — dá pra chamar a galera antes e ir montando a lista de quem vem.</p>
         {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}

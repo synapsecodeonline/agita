@@ -1349,6 +1349,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   text-transform: uppercase; letter-spacing: .6px;
   text-align: left;
 }
+.hero-note { margin: 14px 24px 0; line-height: 1.45; }
 .map-title { margin: 26px 16px 8px; font-size: 1rem; font-weight: 800; color: var(--text); text-transform: uppercase; letter-spacing: .6px; }
 /* título de página (evento, encerradas) — um pouco mais destacado
    que os rótulos de seção, é o "herói" da tela */
