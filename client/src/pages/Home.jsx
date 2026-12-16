@@ -1727,6 +1727,16 @@ export default function Home() {
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
           <p className="empty">Nada rolando por aqui agora — crie o seu na aba <b>Faça seu rolê</b>.</p>
         )}
+        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
+          <>
+            <SecHead k="live" title="Rolês da galera" count={othersParties.length}
+              badge={{ cls: 'now', txt: 'usuário' }}
+              hint="Rolês criados por usuários, rolando por perto — do mais perto pro mais longe." />
+            {!secClosed.live && [...othersParties]
+              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
+              .map(p => partyRow(p, isMine(p)))}
+          </>
+        )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
             <SecHead k="events" title="Eventos programados para hoje" count={mapEvents.length}
@@ -1756,16 +1766,6 @@ export default function Home() {
                   </button>
                 );
               })}
-          </>
-        )}
-        {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
-          <>
-            <SecHead k="live" title="Rolês da galera" count={othersParties.length}
-              badge={{ cls: 'now', txt: 'usuário' }}
-              hint="Rolês criados por usuários, rolando por perto — do mais perto pro mais longe." />
-            {!secClosed.live && [...othersParties]
-              .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
-              .map(p => partyRow(p, isMine(p)))}
           </>
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
