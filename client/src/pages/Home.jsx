@@ -1760,9 +1760,9 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" title="Rolando agora" count={othersParties.length}
-              badge={{ cls: 'now', txt: 'agora' }}
-              hint="Rolês orgânicos rolando por perto, do mais perto pro mais longe." />
+            <SecHead k="live" title="Rolês da galera" count={othersParties.length}
+              badge={{ cls: 'now', txt: 'usuário' }}
+              hint="Rolês criados por usuários, rolando por perto — do mais perto pro mais longe." />
             {!secClosed.live && [...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(p => partyRow(p, isMine(p)))}
