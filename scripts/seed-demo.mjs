@@ -15,10 +15,14 @@ const PEOPLE = [
 ];
 const avatar = name => `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(name)}`;
 
+// fotos reais de roda de samba (Wikimedia Commons, sem chave de API)
+const LIVE_FRAME = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/HK_TST_night_%E6%9F%8F%E9%BA%97%E8%B3%BC%E7%89%A9%E5%A4%A7%E9%81%93_Park_Lane_Shopper%27s_Boulevard_%E5%B7%B4%E8%A5%BF_Brasil_%E6%A3%AE%E5%B7%B4%E8%88%9E%E5%A8%98_Samba_female_dancers_Nov-2010_02.JPG/960px-HK_TST_night_%E6%9F%8F%E9%BA%97%E8%B3%BC%E7%89%A9%E5%A4%A7%E9%81%93_Park_Lane_Shopper%27s_Boulevard_%E5%B7%B4%E8%A5%BF_Brasil_%E6%A3%AE%E5%B7%B4%E8%88%9E%E5%A8%98_Samba_female_dancers_Nov-2010_02.JPG';
+const RODA_FOTO = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg/960px-Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg';
+
 // limpa seed anterior (cascade apaga checkins/messages/etc.)
 await db.prepare(`DELETE FROM sessions WHERE token LIKE 'demo-%'`).run();
+await db.prepare(`DELETE FROM parties WHERE id LIKE 'fake-%'`).run(); // cascade limpa messages/checkins
 await db.prepare(`DELETE FROM users WHERE id LIKE 'fake-%'`).run();
-await db.prepare(`DELETE FROM parties WHERE id LIKE 'fake-%'`).run();
 
 // usuário "dono" das capturas de tela
 await db.prepare(`INSERT INTO users (id, display_name, is_anon, color, avatar, photo_url) VALUES (?,?,?,?,?,?)`)
@@ -65,7 +69,7 @@ for (const p of PARTIES) {
       8 + (parseInt(p.id.slice(-1)) % 5) * 4, p.type, creator);
   if (p.live) {
     await db.prepare(`UPDATE parties SET live_by=?, live_started=?, live_frame=? WHERE id=?`)
-      .run(uid(3 + (parseInt(p.id.slice(-1)) % 6)), mins(0), 'https://picsum.photos/seed/agita-live/720/1280', p.id);
+      .run(uid(3 + (parseInt(p.id.slice(-1)) % 6)), mins(0), LIVE_FRAME, p.id);
   }
   const n = 5 + (parseInt(p.id.slice(-1)) % 5);
   for (let i = 0; i < n; i++) {
@@ -79,6 +83,12 @@ for (const p of PARTIES) {
       .run(p.id, m.u ? uid(m.u) : null, m.b, m.k || 'text', m.ref || null, m.live ? 1 : 0, m.t);
     m.id = r.lastInsertRowid;
   }
+  // replies apontam pro id real da mensagem original (refIdx = índice no array)
+  for (const m of p.msgs) {
+    if (m.refIdx != null && p.msgs[m.refIdx]?.id) {
+      await db.prepare(`UPDATE messages SET ref_id=? WHERE id=?`).run(p.msgs[m.refIdx].id, m.id);
+    }
+  }
   // reações nas mensagens principais do fake-p1
   if (p.id === 'fake-p1') {
     const react = async (msgIdx, emojis) => {
@@ -87,9 +97,10 @@ for (const p of PARTIES) {
           .run(p.id, uid(u), e, p.msgs[msgIdx].id, mins(5));
       }
     };
-    await react(10, [[2, '🔥'], [3, '🔥'], [5, '👏'], [7, '❤️']]);
-    await react(11, [[4, '😂'], [8, '🔥']]);
-    await react(16, [[6, '🙌'], [9, '🙌'], [10, '💯']]);
+    await react(4, [[2, '🔥'], [3, '🔥'], [5, '👏'], [7, '❤️']]);   // foto da roda
+    await react(13, [[4, '😂'], [8, '🔥']]);                    // poll
+    await react(16, [[6, '🙌'], [9, '🙌'], [10, '💯']]);         // energia
+    await react(20, [[11, '😂'], [12, '😂']]);                  // piada do táxi
   }
 }
 
@@ -106,31 +117,34 @@ process.exit(0);
 // ---------- catálogos de mensagens ----------
 function mainChat() {
   const out = [];
-  let t = 110;
-  const add = (u, b, k, extra = {}) => out.push({ u, b, k, t: mins(t--), ...extra });
-  add(1, 'Rachadinha confirmada? Cadê a galera do Guará?');
-  add(4, 'Tô saindo do Setor Norte agora, 15 min');
-  add(7, 'Alguém sabe se vai chover mais tarde?');
-  add(2, 'Confia no homem do tempo de Brasília: não vai');
+  let t = 130;
+  const add = (u, b, k, extra = {}) => { out.push({ u, b, k, t: mins(t--), ...extra }); return out.length - 1; };
+  add(3, 'Aquecendo a voz já? Hoje o samba vai pegar fogo');
+  add(6, 'Tô saindo do Setor Norte, 15 min');
+  add(9, 'Levei a caixinha de som, som bom garante a roda');
+  add(2, 'Confia, o Luizinho toca até as 2h da manhã');
+  add(5, RODA_FOTO, 'photo');
+  add(4, 'JA CHEGUEI, olha esse movimento', 'reply', { refIdx: 4 });
+  add(8, 'Alguém tem isopor? O meu acabou');
+  add(10, 'Tenho 3, te espero no coreto');
   add(1, 'Bora marcar o ponto de encontro no coreto?');
-  add(6, 'Perfeito, eu levo a caixinha de som');
-  add(3, 'Esse samba de boteco tá no sangue de todo candango');
-  add(5, 'Tô filmando já, depois mando pro grupo');
-  add(8, 'https://picsum.photos/seed/agita-festa1/900/700', 'photo');
-  add(2, 'QUE É ISSO');
-  out.push({ u: 1, b: JSON.stringify({ q: 'Qual a bebida oficial do rolê?', options: [
-    { t: 'Cerveja gelada', votes: [uid(1), uid(2), uid(3), uid(5), uid(7)] },
-    { t: 'Gin tônica', votes: [uid(4), uid(6)] },
-    { t: 'Água de coco kkk', votes: [uid(8)] },
-    { t: 'Drinque do DJ', votes: [] }] }), k: 'poll', t: mins(15) });
-  add(4, 'CERVEJA SEM DISCUSSÃO');
-  add(6, 'Bora sim, que horas?', 'reply');
-  add(9, '21h no coreto do parque, não se atrasem');
-  add(10, 'Já tô prontinho, só falta o tanque cheio');
+  add(6, 'Combinado, eu levo a rede', 'reply', { refIdx: 8 });
+  add(3, 'Samba de raiz é o que faltava em Brasília');
+  add(7, 'Alguém sabe se vai chover mais tarde?');
+  add(2, 'Confia no homem do tempo candango: não vai');
+  out.push({ u: 1, b: JSON.stringify({ q: 'Qual sambão não pode faltar hoje?', options: [
+    { t: 'Oração ao Caboclo', votes: [uid(1), uid(2), uid(3), uid(5), uid(7), uid(9)] },
+    { t: 'Boca de Siri', votes: [uid(4), uid(8), uid(11)] },
+    { t: 'Berimbau de Ouro', votes: [uid(6), uid(10)] },
+    { t: 'Samba de Martinho', votes: [] }] }), k: 'poll', t: mins(22) });
+  add(5, 'Oração ao Caboclo SEM DISCUSSÃO');
+  add(9, 'Boca de siri é a melhor, briga parada');
   add(11, 'Essa energia tá contagiante 🔥');
   add(12, 'Manda a localização exata do ponto');
-  add(3, 'Postei no mapa, confere lá');
-  add(5, 'Valeu galera, tô dentro');
+  add(3, 'Coreto do parque, entra pela entrada sul', 'reply', { refIdx: 17 });
+  add(8, 'Já tô pronto, só falta o tanque cheio');
+  add(10, 'Alguém pra dividir o táxi depois?');
+  add(4, 'Eu vou de app, mas se alguém quiser junto eu aviso', 'reply', { refIdx: 20 });
   return out;
 }
 function chat2() {

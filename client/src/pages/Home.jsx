@@ -1479,7 +1479,7 @@ export default function Home() {
                 return;
               }
               setSecretInfo(true);
-            }}>🔒 Rolê secreto</button>
+            }}>🔒 Rolê secreto com bate-papo</button>
         </div>
         {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
@@ -1856,7 +1856,7 @@ export default function Home() {
         <div className="modal-backdrop" onClick={() => setSecretInfo(false)}>
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setSecretInfo(false)}>✕</button>
-            <h2>🔒 Rolê secreto</h2>
+            <h2>🔒 Rolê secreto com bate-papo</h2>
             <p>O rolê secreto é <b>invisível</b>: não aparece no mapa, nas listas nem pras pessoas que passam perto. Só entra quem tiver o <b>link direto</b>, perfeito pra chamar só os amigos certos.</p>
             <p className="hint">Depois de criado, o link fica no topo do bate-papo pra você copiar e mandar no WhatsApp. Recurso premium 🔒</p>
             <div className="confirm-actions">

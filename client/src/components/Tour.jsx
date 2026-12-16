@@ -15,7 +15,7 @@ const TOURS = {
       { sel: '[data-tour="sec-cta"]', opt: true, title: 'Não se interessou?', text: 'Se nada te agradou, cria o seu em segundos e chama a galera pro bate-papo.' },
       { sel: '[data-tour="mine"]', place: 'bottom', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolha o tipo embaixo se quiser.' },
-      { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
+      { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto com bate-papo 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
       { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
     ],
   },
@@ -43,7 +43,7 @@ const TOURS = {
   },
   premium: {
     steps: [
-      { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto, histórico de encerradas, carona e ver quem te paquerou.' },
+      { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto com bate-papo, histórico de encerradas, carona e ver quem te paquerou.' },
       { sel: '.premium-cta', opt: true, title: 'Assinar', text: 'R$ 9,90 por mês, cancele quando quiser, sem fidelidade.' },
     ],
   },
