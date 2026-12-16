@@ -1282,10 +1282,28 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .sec-head {
   display: block; width: 100%; margin-top: 22px; padding: 10px 12px;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 14px; cursor: pointer; text-align: left;
+  border-left: 3px solid transparent; border-radius: 14px;
+  cursor: pointer; text-align: left;
   font-family: inherit; color: var(--muted);
 }
+.sec-head.open { border-radius: 14px 14px 0 0; }
 .sec-head:first-of-type { margin-top: 0; }
+/* corpo expandido: continua o card do título — lista plana com
+   divisórias em vez de cards soltos (visual de "gaveta" aberta) */
+.sec-body {
+  margin: -1px 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border); border-top: none;
+  border-radius: 0 0 14px 14px;
+  padding: 6px 8px;
+}
+.sec-body .chat-row {
+  background: none; border: none; border-radius: 10px;
+  margin-bottom: 0; padding: 10px;
+}
+.sec-body .chat-row + .chat-row { border-top: 1px solid var(--border); }
+.sec-body .chat-row:hover { background: var(--surface-2); }
+.sec-body .chat-row:last-child { margin-bottom: 0; }
 .sec-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sec-title {
   display: flex; align-items: center; gap: 8px;
@@ -1297,14 +1315,6 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   background: var(--surface-2); border: 1px solid var(--border);
   border-radius: 99px; padding: 1px 8px;
 }
-.sec-right { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.sec-badge {
-  font-style: normal; font-size: .68rem; font-weight: 700;
-  text-transform: lowercase; letter-spacing: .3px;
-  padding: 2px 9px; border-radius: 99px;
-}
-.sec-badge.now  { background: rgba(239,68,68,.16);  color: #f87171; }
-.sec-badge.plan { background: rgba(249,115,22,.16); color: #fb923c; }
 .sec-chev {
   font-style: normal; font-size: .8rem; color: var(--muted);
   transition: transform .18s ease;

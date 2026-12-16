@@ -1358,16 +1358,14 @@ export default function Home() {
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
-  const SecHead = ({ k, title, count, badge, hint }) => (
-    <button type="button" className="sec-head" onClick={() => toggleSec(k)}>
+  const SecHead = ({ k, title, count, hint, acc }) => (
+    <button type="button" className={`sec-head${secClosed[k] ? '' : ' open'}`}
+      style={acc ? { borderLeftColor: acc } : undefined} onClick={() => toggleSec(k)}>
       <span className="sec-row">
         <span className="sec-title">{title}
           {count != null && <b className="sec-count">{count}</b>}
         </span>
-        <span className="sec-right">
-          {badge && <em className={`sec-badge ${badge.cls}`}>{badge.txt}</em>}
-          <i className={`sec-chev${secClosed[k] ? ' closed' : ''}`}>▾</i>
-        </span>
+        <i className={`sec-chev${secClosed[k] ? ' closed' : ''}`}>▾</i>
       </span>
       {hint && !secClosed[k] && <small className="sec-hint">{hint}</small>}
     </button>
@@ -1729,20 +1727,18 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" title="Rolês da galera" count={othersParties.length}
-              badge={{ cls: 'now', txt: 'usuário' }}
+            <SecHead k="live" title="Rolês da galera" count={othersParties.length} acc="#f87171"
               hint="Rolês criados por usuários, rolando por perto — do mais perto pro mais longe." />
-            {!secClosed.live && [...othersParties]
+            {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
-              .map(p => partyRow(p, isMine(p)))}
+              .map(p => partyRow(p, isMine(p)))}</div>}
           </>
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
-            <SecHead k="events" title="Eventos programados para hoje" count={mapEvents.length}
-              badge={{ cls: 'plan', txt: 'programado' }}
+            <SecHead k="events" title="Eventos programados para hoje" count={mapEvents.length} acc="#818cf8"
               hint="Bate-papos dos eventos de hoje — do mais perto pro mais longe." />
-            {!secClosed.events && [...mapEvents]
+            {!secClosed.events && <div className="sec-body">{[...mapEvents]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(ev => {
                 const ci = evCatInfo(normEvCat(ev.category));
@@ -1765,15 +1761,14 @@ export default function Home() {
                     </span>
                   </button>
                 );
-              })}
+              })}</div>}
           </>
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" title="Previsão de rolês hoje" count={busyVenues.length}
-              badge={{ cls: 'plan', txt: 'previsão' }}
+            <SecHead k="busy" title="Previsão de rolês hoje" count={busyVenues.length} acc="#fb923c"
               hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
-            {!secClosed.busy && busyVenues.map(v => (
+            {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
               <div key={v.id} className="chat-row busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
                 <span className="chat-main">
@@ -1794,16 +1789,10 @@ export default function Home() {
                   💬
                 </button>
               </div>
-            ))}
+            ))}</div>}
           </>
         )}
-        {tab === 'mine' && myParties.length > 0 && (
-          <>
-            <SecHead k="mine" title="Bate-Papo do seu rolê" count={myParties.length}
-              hint="Aqui é onde o rolê acontece, encontros, fotos e a conversa da noite." />
-            {!secClosed.mine && myParties.map(p => partyRow(p, true))}
-          </>
-        )}
+        {tab === 'mine' && pos && myParties.map(p => partyRow(p, true))}
       </section>
 
       {secretInfo && (
