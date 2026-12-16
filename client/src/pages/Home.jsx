@@ -1619,7 +1619,7 @@ export default function Home() {
                   <div className="ev-popup-actions">
                     <button className="btn-primary"
                       onClick={() => openEvent(ev)}>
-                      💬 Entrar no bate-papo
+                      Bate-Papo
                     </button>
                     {ev.url && (
                       <button className="btn-secondary ev-ticket-btn"
