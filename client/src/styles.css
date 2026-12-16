@@ -1937,6 +1937,9 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .intro-hook-text b { color: #fff; font-size: .92rem; }
 .intro-hook-text span { color: rgba(255,255,255,.65); font-size: .78rem; }
 .intro-hook-live { color: #34d399 !important; display: flex; align-items: center; gap: 6px; }
+/* eventos programados = número-herói do radar: maior e em destaque,
+   rolês de usuário ficam na linha secundária embaixo */
+.intro-hook-events { color: #fbbf24 !important; font-size: 1.05rem !important; }
 .intro-hook-pulse {
   width: 8px; height: 8px; border-radius: 50%; background: #34d399;
   animation: hookDot 1.2s ease-in-out infinite;

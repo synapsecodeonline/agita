@@ -102,7 +102,7 @@ export default function IntroGate() {
           Os rolê rolando perto de você, mapa ao vivo, bate-papo, fotos e paquera.
           Entra pra ver quem tá na festa e chamar a galera.
         </p>
-        {hook && (hook.parties > 0 || hook.events > 0) && (
+        {hook && (hook.parties > 0 || hook.events > 0 || hook.people > 0) && (
           <div className="intro-hook">
             <div className="intro-hook-radar" aria-hidden="true">
               <i className="intro-hook-ring" />
@@ -113,14 +113,18 @@ export default function IntroGate() {
               <span className="intro-hook-dot d3" />
             </div>
             <div className="intro-hook-text">
+              {hook.events > 0 && (
+                <b className="intro-hook-events">🎟️ {hook.events} evento{hook.events !== 1 ? 's' : ''} hoje{hook.located ? ' perto de você' : ''}</b>
+              )}
               {hook.live > 0 && (
                 <b className="intro-hook-live"><i className="intro-hook-pulse" />{hook.live} rolê ao vivo agora</b>
               )}
-              <b>{hook.parties} rolê rolando{hook.located ? ' perto de você' : ''}</b>
-              <span>
-                {hook.people > 0 ? `${hook.people} pessoas na galera · ` : ''}
-                {hook.events} evento{hook.events !== 1 ? 's' : ''} hoje
-              </span>
+              {(hook.parties > 0 || hook.people > 0) && (
+                <span>
+                  {hook.parties > 0 ? `${hook.parties} rolê rolando · ` : ''}
+                  {hook.people > 0 ? `${hook.people} pessoas na galera` : ''}
+                </span>
+              )}
             </div>
           </div>
         )}
