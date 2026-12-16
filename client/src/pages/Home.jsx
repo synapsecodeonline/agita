@@ -471,6 +471,7 @@ export default function Home() {
   const navigate = useNavigate();
   const mapRef = useRef(null);
   const evMarkers = useRef({}); // id do evento → marker do Leaflet (abre popup ao tocar na lista)
+  const partyMarkers = useRef({}); // idem pros rolês de usuário
   const navLockRef = useRef(0); // ts do último comando manual de câmera - FitAll não re-voa em cima
   const camHoldRef = useRef(false); // usuário arrastou o mapa - FitAll nunca mais re-enquadra até apertar 📍
   const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
@@ -1093,6 +1094,23 @@ export default function Home() {
     setTimeout(() => { try { evMarkers.current[ev.id]?.openPopup?.(); } catch {} }, 750);
   }
 
+  // mesmo gesto pros rolês de usuário da lista: voa até o ponto e abre o
+  // popup do marcador; sem marcador no mapa (fora do viewport/filtro),
+  // cai direto na página do rolê como antes
+  function focusParty(p) {
+    if (p.lat == null || p.lng == null) { openParty(p); return; }
+    const map = mapRef.current;
+    autoCamUntilRef.current = Date.now() + 2500;
+    if (map) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 0.7 });
+    setTimeout(() => {
+      try {
+        const m = partyMarkers.current[p.id];
+        if (m?.openPopup) m.openPopup();
+        else openParty(p);
+      } catch { openParty(p); }
+    }, 750);
+  }
+
   // evento agendado: se já tem rolê criado, entra direto; senão abre a
   // página do evento, o bate-papo SÓ nasce quando a pessoa toca em
   // "Entrar" lá (antes o toque na lista já criava o rolê + push pra
@@ -1271,10 +1289,10 @@ export default function Home() {
   // rolê de usuário e eventos de outras categorias somem do mapa/lista
   const catFiltered = evCatActive !== 'all';
   const visibleParties = catFiltered ? [] : mapParties;
-  const partyRow = (p, mine) => {
+  const partyRow = (p, mine, tap) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
-      <button key={p.id} className={`chat-row${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={() => openParty(p)}>
+      <button key={p.id} className={`chat-row${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={tap || (() => openParty(p))}>
         <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : ''}</span>
         <span className="chat-main">
           <span className="chat-top">
@@ -1508,6 +1526,7 @@ export default function Home() {
                 <Circle center={[p.lat, p.lng]} radius={p.radius_m || 300}
                   pathOptions={{ color: tc, weight: 1, dashArray: '4 6', fillOpacity: 0.06 }} />
                 <Marker position={[p.lat, p.lng]}
+                  ref={(m) => { if (m) partyMarkers.current[p.id] = m; else delete partyMarkers.current[p.id]; }}
                   icon={divIcon({
                     className: 'map-dot-wrap',
                     html: `<span class="map-dot${p.status === 'LIVE' ? ' live' : ''}" style="background:${tc}"></span>`,
@@ -1714,7 +1733,7 @@ export default function Home() {
               hint="Criados por usuários, rolando por perto — do mais perto pro mais longe." />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
-              .map(p => partyRow(p, isMine(p)))}</div>}
+              .map(p => partyRow(p, isMine(p), () => focusParty(p)))}</div>}
           </>
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
