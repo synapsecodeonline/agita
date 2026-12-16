@@ -45,7 +45,7 @@ img { max-width: 100%; }
 }
 .nav-inner {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 20px; max-width: 1080px; margin: 0 auto;
+  padding: 14px 20px;
 }
 .brand {
   display: flex; align-items: center; gap: 10px;
