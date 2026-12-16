@@ -1318,7 +1318,7 @@ export default function Home() {
   const partyRow = (p, mine, tap) => {
     const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
     return (
-      <button key={p.id} className={`chat-row${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={tap || (() => openParty(p))}>
+      <button key={p.id} className={`chat-row info-lines${mine ? ' mine' : ''}${pos ? '' : ' locked'}`} onClick={tap || (() => openParty(p))}>
         <span className="chat-avatar" style={{ background: typeColor(p.party_type) }}>{p.is_private ? '🔒' : ''}</span>
         <span className="chat-main">
           <span className="chat-top">
@@ -1331,9 +1331,11 @@ export default function Home() {
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
             {' '}· {p.people || 0} no rolê{p.live_by ? ' · 📡 live' : ''}
-            {pos && p.lat != null ? ` · ${legInfo(pos, p.lat, p.lng)}` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
+          {pos && p.lat != null && (
+            <span className="chat-meta">{legInfo(pos, p.lat, p.lng)}</span>
+          )}
         </span>
       </button>
     );
@@ -1775,7 +1777,7 @@ export default function Home() {
                 const ci = evCatInfo(normEvCat(ev.category));
                 const hrs = evHours(ev);
                 return (
-                  <button key={ev.id} className="chat-row ev-row" onClick={() => focusEvent(ev)}>
+                  <button key={ev.id} className="chat-row info-lines" onClick={() => focusEvent(ev)}>
                     <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
                     <span className="chat-main">
                       <span className="chat-top">
@@ -1804,7 +1806,7 @@ export default function Home() {
             <SecHead k="busy" title="Bate-papos de previsão pra hoje" count={busyVenues.length} acc="#fb923c"
               hint="Locais que devem lotar hoje à noite. Toque para entrar." />
             {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
-              <div key={v.id} className="chat-row busy-venue">
+              <div key={v.id} className="chat-row info-lines busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
                 <span className="chat-main">
                   <span className="chat-top">
@@ -1812,12 +1814,11 @@ export default function Home() {
                     <span className="chat-time">{v.busy != null ? `${v.busy}%` : ''}</span>
                   </span>
                   <span className="chat-preview">
-                    {v.label || 'local'}{v.rating ? ` · ★ ${v.rating}` : ''} · previsto lotado hoje à noite
+                    {v.label || 'local'}{v.rating ? ` · ★ ${v.rating}` : ''}
                   </span>
+                  <span className="chat-preview">previsto lotado hoje à noite</span>
                   <span className="busy-bar"><i style={{ width: `${Math.min(100, v.busy ?? 0)}%` }} /></span>
-                  <span className="chat-meta">
-                    {pos ? legInfo(pos, v.lat, v.lng) : ''}
-                  </span>
+                  {pos && <span className="chat-meta">{legInfo(pos, v.lat, v.lng)}</span>}
                 </span>
                 <button className="btn-primary btn-sm busy-chat-btn"
                   onClick={() => openVenueChat(v)}>

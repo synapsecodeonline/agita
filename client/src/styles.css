@@ -1344,9 +1344,9 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 /* fonte do evento no card ("via Sympla") — amarelo, mesmo do hint da seção */
 .ev-src { color: #fbbf24; font-weight: 600; }
-/* cards de evento (sites de evento): cada info em linha própria e o texto
-   quebra em vez de cortar com reticências — nada fica escondido */
-.ev-row .chat-preview, .ev-row .chat-meta { white-space: normal; }
+/* listas das seções (eventos, rolês, previsão): cada info em linha própria
+   e o texto quebra em vez de cortar com reticências — nada fica escondido */
+.info-lines .chat-preview, .info-lines .chat-meta { white-space: normal; }
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
    com respiro dos botões de ação acima */
 /* títulos de seção — MESMO spec do .sec-title (1rem/800 uppercase):
