@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 // act:'click' clica no alvo ao abrir o passo (troca de aba etc.)
 const TOURS = {
   home: {
+    next: '/arquivo', // tour encadeado: termina em Encerradas
+    nextIfPending: true, // só navega se o tour de Encerradas ainda não rodou
     steps: [
-      { sel: '[data-tour="mapa"]', place: 'bottom', title: 'Mapa', text: 'Sua central: rolês ao vivo, eventos do dia e locais que vão lotar aparecem aqui em tempo real.' },
-      { sel: '[data-tour="encerradas"]', place: 'bottom', title: 'Encerradas', text: 'O histórico das suas noites: cada rolê encerrado guarda fotos, duração e estatísticas pra reviver depois.' },
       { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
       { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês abertos por usuários do app, rolando agora. Toque num card pra entrar.' },
@@ -30,6 +30,7 @@ const TOURS = {
     ],
   },
   archive: {
+    next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
     steps: [
       { sel: '.page-title', title: 'Encerradas', text: 'O histórico das noites que já aconteceram. Premium libera tudo.' },
       { sel: '.archive-sub', title: 'Suas melhores noites', text: 'Cada card resume um rolê: data, duração, pico de gente, fotos e os estilos que bombaram.' },
@@ -115,6 +116,7 @@ const rectOf = el => {
 
 export default function Tour() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const ctx = ctxFor(pathname);
   const tour = TOURS[ctx];
   const [run, setRun] = useState(null); // { ctx, idx }
@@ -125,19 +127,30 @@ export default function Tour() {
   const clickedRef = useRef({});
   const shownRef = useRef(0);
 
-  const finish = c => {
+  // auto=true só quando o usuário chega no fim clicando "Entendi" (ou os
+  // passos se esgotam); "Pular" não encadeia pro próximo tour
+  const finish = (c, auto) => {
     try { localStorage.setItem(`agita_tour_${c}`, '1'); } catch {}
     setRun(null);
     setRect(null);
     setPos(null);
     setStepNo(0);
     shownRef.current = 0;
+    const dest = TOURS[c]?.next;
+    if (auto && dest) {
+      let pending = true;
+      if (TOURS[c].nextIfPending) {
+        const flag = `agita_tour_${ctxFor(dest)}`;
+        try { pending = !localStorage.getItem(flag); } catch {}
+      }
+      if (pending) navigate(dest);
+    }
   };
 
   const next = () => {
     if (!run) return;
     const steps = TOURS[run.ctx].steps;
-    if (run.idx >= steps.length - 1) finish(run.ctx);
+    if (run.idx >= steps.length - 1) finish(run.ctx, true);
     else setRun({ ...run, idx: run.idx + 1 });
   };
 
@@ -159,7 +172,7 @@ export default function Tour() {
   useEffect(() => {
     if (!run) return;
     const steps = TOURS[run.ctx].steps;
-    if (run.idx >= steps.length) { finish(run.ctx); return; }
+    if (run.idx >= steps.length) { finish(run.ctx, true); return; }
     const step = steps[run.idx];
     const key = `${run.ctx}:${run.idx}`;
     let dead = false;
@@ -270,7 +283,7 @@ export default function Tour() {
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
         <div className="tour-btns">
-          <button type="button" className="tour-skip" onClick={() => finish(run.ctx)}>Pular</button>
+          <button type="button" className="tour-skip" onClick={() => finish(run.ctx, false)}>Pular</button>
           <button type="button" className="tour-next" onClick={next}>
             {last ? 'Entendi' : 'Próximo'}
           </button>

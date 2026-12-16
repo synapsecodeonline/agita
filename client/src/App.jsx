@@ -417,7 +417,6 @@ export default function App() {
         <header className="topbar">
           <NavLink to="/" className="brand">Agita<span className="brand-dot">.</span></NavLink>
           <nav>
-            <NavLink to="/" end data-tour="mapa">Mapa</NavLink>
             <NavLink to="/arquivo" data-tour="encerradas">Encerradas</NavLink>
             <NavLink to="/premium" className="premium-nav" title="Premium" onClick={() => { try { localStorage.setItem('agita_premium_from', location.pathname + location.search); } catch {} }}>💎</NavLink>
           </nav>
