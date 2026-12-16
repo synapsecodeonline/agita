@@ -157,6 +157,24 @@ function EtaBit({ pos, to, preset }) {
   return <><br />{eta.walk ? '🚶' : '🚗'} ~{eta.min} min{eta.walk ? ' a pé' : ''}{eta.km ? ` · ${eta.km} km` : ''}</>;
 }
 
+// distância/tempo exibido nas listas: reta NÃO é estrada (quarteirão,
+// mão dupla, parque). Quando o evento já traz ETA real do TomTom
+// (ev.eta_min) usa ele; sem ETA, estima com fator de contorno urbano
+// (~1,3x) — sempre com "~" pra não fingir precisão que não tem.
+function legInfo(pos, lat, lng, ev) {
+  if (!pos || lat == null) return null;
+  const crow = haversineKm(pos[0], pos[1], lat, lng);
+  if (ev?.eta_min) {
+    const km = ev.eta_km ?? Math.round(crow * 1.3 * 10) / 10;
+    return ev.eta_walk
+      ? `🚶 ~${ev.eta_min} min a pé · ${km} km`
+      : `🚗 ~${ev.eta_min} min · ${km} km`;
+  }
+  const road = crow * 1.3;
+  if (crow < 1.5) return `🚶 ~${Math.max(1, Math.round(crow * 12))} min · ~${road.toFixed(1)} km`;
+  return `🚗 ~${Math.max(1, Math.round(road / 30 * 60))} min · ~${road.toFixed(1)} km`;
+}
+
 const STATUS_STYLE = {
   LIVE: { color: '#22c55e', label: 'AO VIVO', emoji: '🎉' },
   COOLING: { color: '#f59e0b', label: 'ESFRIANDO', emoji: '🌙' },
@@ -1263,7 +1281,7 @@ export default function Home() {
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
             {' '}· {p.people || 0} no rolê{p.live_by ? ' · 📡 live' : ''} · rolê de usuário
-            {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
+            {pos && p.lat != null ? ` · ${legInfo(pos, p.lat, p.lng)}` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
         </span>
@@ -1528,7 +1546,7 @@ export default function Home() {
                     {p.live_by ? <><br /><small>📡 live rolando agora</small></> : null}
                     <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
-                    {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}
+                    {pos ? <><br />{legInfo(pos, p.lat, p.lng)}</> : null}
                     <EtaBit pos={pos} to={[p.lat, p.lng]} />
                     <br />
                     <button className="btn-primary"
@@ -1730,7 +1748,7 @@ export default function Home() {
                         {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
                       </span>
                       <span className="chat-meta">
-                        {pos && ev.lat != null ? `a ${haversineKm(pos[0], pos[1], ev.lat, ev.lng).toFixed(1)} km` : ''}
+                        {pos && ev.lat != null ? ` · ${legInfo(pos, ev.lat, ev.lng, ev)}` : ''}
                         {ev.people ? ` · 👥 ${ev.people} no bate-papo` : ''}
                         {ev.party_status === 'LIVE' ? ' · 🔴 AO VIVO' : ''}
                       </span>
@@ -1768,7 +1786,7 @@ export default function Home() {
                   </span>
                   <span className="busy-bar"><i style={{ width: `${Math.min(100, v.busy ?? 0)}%` }} /></span>
                   <span className="chat-meta">
-                    {pos ? `a ${haversineKm(pos[0], pos[1], v.lat, v.lng).toFixed(1)} km` : ''}
+                    {pos ? legInfo(pos, v.lat, v.lng) : ''}
                   </span>
                 </span>
                 <button className="btn-primary btn-sm busy-chat-btn"
