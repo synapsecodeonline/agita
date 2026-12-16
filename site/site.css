@@ -65,7 +65,7 @@ img { max-width: 100%; }
   font-weight: 800; font-size: .88rem;
   display: inline-flex; align-items: center; gap: 7px;
 }
-.play-ico { display: block; }
+.play-ico { display: inline-block; vertical-align: -0.18em; }
 .nav-cta:hover { filter: brightness(1.08); text-decoration: none; }
 .nav-cta-ghost {
   background: rgba(255,255,255,.08);
