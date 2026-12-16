@@ -1711,16 +1711,16 @@ export default function Home() {
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(ev => {
                 const ci = evCatInfo(normEvCat(ev.category));
+                const hrs = evHours(ev);
                 return (
                   <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
                     <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
                     <span className="chat-main">
                       <span className="chat-top">
                         <b>{ev.name}</b>
-                        <span className="chat-time">{evHours(ev)}</span>
                       </span>
                       <span className="chat-preview">
-                        {ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
+                        {hrs ? `${hrs} · ` : ''}{ci.label}{evSource(ev.source) ? ` · via ${evSource(ev.source)}` : ''}{ev.venue ? ` · ${ev.venue}` : ''}
                       </span>
                       <span className="chat-meta">
                         {pos && ev.lat != null ? ` · ${legInfo(pos, ev.lat, ev.lng, ev)}` : ''}
