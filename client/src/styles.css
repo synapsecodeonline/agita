@@ -1330,14 +1330,18 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   text-transform: none; letter-spacing: 0; line-height: 1.4;
 }
 .sec-hint-warn { color: #fbbf24; font-weight: 600; }
-/* CTA no fim do corpo expandido: "não curtiu? cria o seu" */
+/* CTA depois das seções: "não curtiu? cria o seu" — mesmo tamanho/spec
+   dos chips de seção (.sec-head), só que sem clique de expandir */
 .sec-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 8px 14px 12px; padding: 12px 14px;
-  border: 1px dashed var(--border); border-radius: 14px;
+  margin: 22px 0 0; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 14px;
   background: var(--surface);
 }
-.sec-cta-text { color: var(--muted); font-size: .85rem; }
+.sec-cta-text {
+  font-size: 1rem; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .6px; color: var(--text);
+}
 /* fonte do evento no card ("via Sympla") — amarelo, mesmo do hint da seção */
 .ev-src { color: #fbbf24; font-weight: 600; }
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
