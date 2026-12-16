@@ -1325,6 +1325,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
   color: var(--muted); font-size: .78rem; font-weight: 400;
   text-transform: none; letter-spacing: 0; line-height: 1.4;
 }
+.sec-hint-warn { color: #fbbf24; font-weight: 600; }
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
    com respiro dos botões de ação acima */
 /* títulos de seção — MESMO spec do .sec-title (1rem/800 uppercase):
