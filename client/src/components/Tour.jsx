@@ -33,8 +33,7 @@ const TOURS = {
     next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
     steps: [
       { sel: '.page-title', title: 'Encerradas', text: 'O histórico das noites que já aconteceram. Premium libera tudo.' },
-      { sel: '.archive-sub', title: 'Suas melhores noites', text: 'Cada card resume um rolê: data, duração, pico de gente, fotos e os estilos que bombaram.' },
-      { sel: '.archive-list .archive-card', opt: true, title: 'Reviva a noite', text: 'Toca num card pra abrir o resumo do rolê: estatísticas, fotos e a conversa inteira.' },
+      { sel: '.archive-list', opt: true, title: 'Reviva a noite', text: 'Cada card resume um rolê encerrado: data, duração, pico de gente, fotos e a conversa inteira. Toca pra abrir.' },
     ],
   },
   event: {
