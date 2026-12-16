@@ -1315,13 +1315,18 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 }
 /* título dos chips de tipo — alinhado à esquerda como os títulos de seção,
    com respiro dos botões de ação acima */
+/* títulos de seção — MESMO spec do .sec-title (1rem/800 uppercase):
+   um tamanho só pra todo rótulo de grupo do app */
 .picker-title {
   margin: 27px 16px 12px; padding: 0 2px;
-  font-size: .95rem; font-weight: 600; color: var(--muted);
-  text-transform: uppercase; letter-spacing: 1.5px;
+  font-size: 1rem; font-weight: 800; color: var(--text);
+  text-transform: uppercase; letter-spacing: .6px;
   text-align: left;
 }
-.map-title { margin: 26px 16px 8px; font-size: .95rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; }
+.map-title { margin: 26px 16px 8px; font-size: 1rem; font-weight: 800; color: var(--text); text-transform: uppercase; letter-spacing: .6px; }
+/* título de página (evento, encerradas) — um pouco mais destacado
+   que os rótulos de seção, é o "herói" da tela */
+.page-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -.2px; }
 .chat-group-hint { color: var(--muted); font-size: .8rem; text-align: left; padding: 0 2px 10px; margin: -8px 0 0; line-height: 1.4; }
 /* subtítulo da aba Encontrar rolês — bate-papo como centro do rolê */
 .explore-hint { color: var(--muted); font-size: .85rem; text-align: center; padding: 4px 20px 10px; margin: 0; line-height: 1.45; }
@@ -1605,7 +1610,7 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .ev-page-meta { text-align: left; margin: 14px auto 4px; max-width: 420px; display: flex; flex-direction: column; gap: 6px; font-size: .95rem; }
 .ev-page-meta a { color: var(--accent); }
 .ev-page-desc { max-width: 480px; margin: 10px auto 0; font-size: .9rem; line-height: 1.45; }
-.archive-sub { font-size: .82rem; font-weight: 700; margin: 8px 0 18px; }
+.archive-sub { font-size: 1rem; font-weight: 800; margin: 8px 0 18px; letter-spacing: .6px; }
 .archive-list { display: flex; flex-direction: column; gap: 14px; }
 .archive-empty { padding: 48px 16px; }
 .empty-emoji { font-size: 3rem; margin-bottom: 12px; }
