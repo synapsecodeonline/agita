@@ -1358,10 +1358,10 @@ export default function Home() {
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
-  const SecHead = ({ k, icon, title, count, badge, hint }) => (
+  const SecHead = ({ k, title, count, badge, hint }) => (
     <button type="button" className="sec-head" onClick={() => toggleSec(k)}>
       <span className="sec-row">
-        <span className="sec-title">{icon} {title}
+        <span className="sec-title">{title}
           {count != null && <b className="sec-count">{count}</b>}
         </span>
         <span className="sec-right">
@@ -1402,11 +1402,11 @@ export default function Home() {
       <div className="home-tabs">
         <button type="button" className={`home-tab${tab === 'explore' ? ' sel' : ''}`}
           onClick={() => openTab('explore')}>
-          🧭 Encontrar rolês
+          Encontrar rolês
         </button>
         <button type="button" className={`home-tab${tab === 'mine' ? ' sel' : ''}`}
           onClick={() => openTab('mine')}>
-          🎉 Faça seu rolê
+          Faça seu rolê
         </button>
       </div>
       {tab === 'mine' ? (
@@ -1729,7 +1729,7 @@ export default function Home() {
         )}
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
-            <SecHead k="events" icon="📅" title="Eventos programados para hoje" count={mapEvents.length}
+            <SecHead k="events" title="Eventos programados para hoje" count={mapEvents.length}
               badge={{ cls: 'plan', txt: 'programado' }}
               hint="Bate-papos dos eventos de hoje — do mais perto pro mais longe." />
             {!secClosed.events && [...mapEvents]
@@ -1760,7 +1760,7 @@ export default function Home() {
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
-            <SecHead k="live" icon="📡" title="Rolando agora" count={othersParties.length}
+            <SecHead k="live" title="Rolando agora" count={othersParties.length}
               badge={{ cls: 'now', txt: 'agora' }}
               hint="Rolês orgânicos rolando por perto, do mais perto pro mais longe." />
             {!secClosed.live && [...othersParties]
@@ -1770,7 +1770,7 @@ export default function Home() {
         )}
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
-            <SecHead k="busy" icon="🔥" title="Previsão de rolês hoje" count={busyVenues.length}
+            <SecHead k="busy" title="Previsão de rolês hoje" count={busyVenues.length}
               badge={{ cls: 'plan', txt: 'previsão' }}
               hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
             {!secClosed.busy && busyVenues.map(v => (
@@ -1799,7 +1799,7 @@ export default function Home() {
         )}
         {tab === 'mine' && myParties.length > 0 && (
           <>
-            <SecHead k="mine" icon="💬" title="Bate-Papo do seu rolê" count={myParties.length}
+            <SecHead k="mine" title="Bate-Papo do seu rolê" count={myParties.length}
               hint="Aqui é onde o rolê acontece, encontros, fotos e a conversa da noite." />
             {!secClosed.mine && myParties.map(p => partyRow(p, true))}
           </>
