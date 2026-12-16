@@ -304,6 +304,30 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   (modo "longe"), como rolê de evento — o link é a autorização
   (`party_access`)
 
+### 16/12/2026 — Polish da Home e fixes de produção
+
+- **Abas renomeadas**: "Encontrar rolês" → **"Encontrar rolê"** e
+  "🎉 Seu rolê" → **"Criar meu rolê"** (sem emojis nos rótulos)
+- **Aba Encontrar rolê reorganizada**: seções "Bate-papos rolando
+  agora / de sites de evento / de previsão pra hoje" nascem recolhidas
+  com hints explicativos sempre visíveis (amarelo = conteúdo externo/
+  eventos). Hero restaurado, cards de evento enxutos, fonte "via {site}"
+  em amarelo. CTA "Não curtiu nenhum? → Criar meu rolê" após as seções
+- **Toque na lista = índice do mapa**: rola até o mapa, voa até o ponto,
+  trava a câmera (navLock + camHold — FitAll não sequestra de volta) e
+  abre o popup do marcador com retry; popup tem Bate-Papo e Ingresso
+  lado a lado, altura útil maior e scrollbar visível
+- **Tipo de rolê**: "Eletrônica" → **"Festa"** (label/tips/prompts;
+  chave `eletronica` preservada no banco)
+- **Login**: rate limit de `/api/auth/*` (40/min) estourava pelo próprio
+  poll de `/api/auth/pending` (~24/min) somando NATs de operadora →
+  alerta falso "muitos logins". `/pending` ganhou balde próprio (240/min)
+  e o client ignora 429. Aviso de lentidão do IntroGate reformulado
+- **Site**: CTAs de download com logo da Play Store, texto "Baixar para
+  Android" em todas as páginas
+- **Radar do login**: eventos em destaque (âmbar, contagem maior) acima
+  de rolês de usuário
+
 ### 10–11/12/2026 — UX da Home, ciclo de vida dos bate-papos e login Android
 
 - **Home em 2 abas**: "🎉 Seu rolê" (criar rolê + mapa compacto dos

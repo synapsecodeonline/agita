@@ -19,10 +19,27 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - GPS: salto de cidade exige maioria dos fixes recentes (≥60%, cooldown 60s); fix de rede não marca posição nem salta cidade enquanto GPS vive <10min; pontos do mapa só renderizam após o zoom terminar (inclui o do próprio usuário)
 - Mapa bloqueado (gestos) durante a barra de progresso de coleta
 - Site institucional reformulado pra lançamento: copy foca em encontrar rolês, seção Live promovendo transmissão ao vivo, CTA final de download, removidos textos de fase de testes e waitlist
+- Home, aba Encontrar rolê: seções com título "Bate-papos ..." (rolando agora / de sites de evento / de previsão pra hoje), hints explicativos sempre visíveis, nascem recolhidas
+- Home: tocar num item da lista rola até o mapa, voa até o ponto, trava a câmera (navLock + camHold, sem "passear") e abre o popup do marcador com retry; botões do popup lado a lado (Bate-Papo + Ingresso/link)
+- Home: CTA "Não curtiu nenhum? [Criar meu rolê]" depois de todas as seções da aba Encontrar rolê
+- Home: aba "Faça seu rolê" renomeada pra **"Criar meu rolê"**, hero com subtítulo em amarelo ("pode ser de última hora ou já programado, o bate-papo nasce na hora")
+- Site: CTAs de download com logo da Play Store e texto "Baixar para Android" (nav + botões do index, todas as páginas)
+- IntroGate: radar do login hierarquiza eventos (âmbar, maior) acima de rolês de usuário
+
+### Alterado
+- Tipo de rolê **"Eletrônica" → "Festa"** (label, fallback, tips e prompts de IA; chave `eletronica` mantida no banco)
+- Home, aba Encontrar rolê: seção de eventos renomeada pra **"Agenda de sites de evento"** (deixa claro que vem de fontes externas); hints em amarelo explicam origem e que cada item abre bate-papo
+- Home: cards de evento enxutos (horário+categoria / via+venue / logística); fonte "via {site}" em amarelo; "rolês" → "rolê" em todo o app e no site
+- Base `rem` 16→14px e rótulos de seção padronizados — textos ~12% menores
+- Mapa sempre aberto (sem recolher/expandir)
+- IntroGate: aviso de lentidão após 15s não diz mais "muitos logins" (era falso positivo)
 
 ### Corrigido
 - Sair do chat não readicionava mais o participante (túmulo `party_leaves`)
 - Live: botão de parar mostra texto "Parar live"
+- Alerta "muitos logins" na tela de entrada era o **rate limit do próprio poll** `/api/auth/pending` (~24 req/min compartilhando balde de 40/min com login, somando NATs de operadora): `/pending` ganhou balde próprio de 240/min e o client ignora 429
+- `openTab` chamava `setMapOpen` inexistente → trocar de aba lançava ReferenceError em produção
+- Deploy com build quebrado servia bundle antigo com `app:200` (health check não detectava); fluxo passou a verificar conteúdo do bundle servido
 
 ### Removido
 - `ROTEIRO-LANCAMENTO.md`, `ROTEIRO-VIDEO.md`, endpoint `/api/waitlist` + tabela `waitlist`, `ROLEBOM_CITIES` (dead code), `scripts/apk-build.log`
