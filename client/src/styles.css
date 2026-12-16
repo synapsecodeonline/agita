@@ -1334,13 +1334,13 @@ textarea.text-input { resize: vertical; min-height: 44px; }
    dos chips de seção (.sec-head), só que sem clique de expandir */
 .sec-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 22px 0 0; padding: 10px 12px;
-  border: 1px solid var(--border); border-radius: 14px;
+  margin: 14px 0 0; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface);
 }
 .sec-cta-text {
-  font-size: 1rem; font-weight: 800; text-transform: uppercase;
-  letter-spacing: .6px; color: var(--text);
+  font-size: .82rem; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--text);
 }
 /* fonte do evento no card ("via Sympla") — amarelo, mesmo do hint da seção */
 .ev-src { color: #fbbf24; font-weight: 600; }

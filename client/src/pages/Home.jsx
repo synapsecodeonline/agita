@@ -1843,7 +1843,7 @@ export default function Home() {
           /* CTA depois de todas as seções: não achou nada que preste →
              cria o próprio rolê em vez de sair de mãos vazias */
           <div className="sec-cta" data-tour="sec-cta">
-            <span className="sec-cta-text">Não achou seu rolê?</span>
+            <span className="sec-cta-text">Não se interessou?</span>
             <button type="button" className="btn-primary btn-sm"
               onClick={() => openTab('mine')}>
               Criar meu rolê
