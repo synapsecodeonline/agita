@@ -1757,7 +1757,7 @@ export default function Home() {
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
             <SecHead k="live" title="Rolê agora" count={othersParties.length} acc="#f87171"
-              hint="Bate-papo de rolê criado por usuário do app, rolando por perto. Toca pra entrar."
+              hint="Bate-papos de rolê criado por usuário do app, rolando por perto. Toca pra entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
@@ -1767,7 +1767,7 @@ export default function Home() {
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
             <SecHead k="events" title="Agenda de sites de evento" count={mapEvents.length} acc="#818cf8"
-              hint="Bate-papos dos eventos de hoje, vêm de fontes externas, não de usuários. Toca pra entrar no bate-papo."
+              hint="Bate-papos dos eventos de hoje, vêm de fontes externas, não de usuários. Toca pra entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.events && <div className="sec-body">{[...mapEvents]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
