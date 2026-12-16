@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { api, getDeviceId, loginPopup, closeLoginPopup, isTouchMobile, requestNativeGeoPermission, requestNotifPermissionOnly } from '../api.js';
+import { getGeo } from '../geo.js';
 
 // Tela de entrada obrigatória: vídeo de intro + login Google.
 // Não existe mais modo anônimo, sem conta o app não abre o mapa nem os rolês.
 export default function IntroGate() {
   const [googleReady, setGoogleReady] = useState(false);
+  // prova social ao vivo: contagens reais do /api/hook (público, só
+  // números agregados) — "hoje tem X rolês perto de você" antes do login
+  const [hook, setHook] = useState(null);
   // vídeo só aparece quando o play real começa, antes disso o WebView do
   // Android mostra o poster/1º frame (a arte do logo com cara de "play")
   // por um instante na abertura do app
@@ -20,6 +24,12 @@ export default function IntroGate() {
     api('/config').then(r => {
       if (r.ok && r.data.googleClientId) setGoogleReady(true);
     }).catch(() => {});
+    // posição do cache (sessões anteriores) → contagens da região real;
+    // sem cache o server cai pro IP (~cidade) — sempre tem número pra mostrar
+    const g = getGeo(7 * 86400000);
+    api('/hook' + (g ? `?lat=${g.lat}&lon=${g.lng}` : ''))
+      .then(r => { if (r.ok && r.data?.ok) setHook(r.data); })
+      .catch(() => {});
   }, []);
 
   // APK: pede os 2 diálogos de permissão ANTES do login, localização e
@@ -92,6 +102,28 @@ export default function IntroGate() {
           Os rolês rolando perto de você, mapa ao vivo, bate-papo, fotos e paquera.
           Entra pra ver quem tá na festa e chamar a galera.
         </p>
+        {hook && (hook.parties > 0 || hook.events > 0) && (
+          <div className="intro-hook">
+            <div className="intro-hook-radar" aria-hidden="true">
+              <i className="intro-hook-ring" />
+              <i className="intro-hook-ring" />
+              <i className="intro-hook-sweep" />
+              <span className="intro-hook-dot d1" />
+              <span className="intro-hook-dot d2" />
+              <span className="intro-hook-dot d3" />
+            </div>
+            <div className="intro-hook-text">
+              {hook.live > 0 && (
+                <b className="intro-hook-live"><i className="intro-hook-pulse" />{hook.live} rolê{hook.live !== 1 ? 's' : ''} ao vivo agora</b>
+              )}
+              <b>{hook.parties} rolê{hook.parties !== 1 ? 's' : ''} rolando{hook.located ? ' perto de você' : ''}</b>
+              <span>
+                {hook.people > 0 ? `${hook.people} pessoas na galera · ` : ''}
+                {hook.events} evento{hook.events !== 1 ? 's' : ''} hoje
+              </span>
+            </div>
+          </div>
+        )}
         {googleReady ? (
           <button type="button" className="btn-google intro-login" onClick={googleLogin}>
             <svg className="google-g" viewBox="0 0 48 48" aria-hidden="true">

@@ -1234,7 +1234,7 @@ export default function Home() {
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-            {' '}· {p.people || 0} no rolê · rolê de usuário
+            {' '}· {p.people || 0} no rolê{p.live_by ? ' · 📡 live' : ''} · rolê de usuário
             {pos ? ` · a ${haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
@@ -1471,6 +1471,7 @@ export default function Home() {
                       ? <img src={p.creator_photo} alt="" referrerPolicy="no-referrer" />
                       : '👤'} criado por {p.creator_name}</small></> : null}
                     {p.present_names ? <><br /><small>👥 {p.present_names}</small></> : null}
+                    {p.live_by ? <><br /><small>📡 live rolando agora</small></> : null}
                     <><br /><small>🏠 rolê criado por usuário</small></>
                     {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
                     {pos ? <><br />a {haversineKm(pos[0], pos[1], p.lat, p.lng).toFixed(1)} km</> : null}

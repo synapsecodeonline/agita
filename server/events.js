@@ -540,7 +540,7 @@ function eventStillOn(e, now = Date.now()) {
 }
 
 // "hoje" no fuso de Brasília (SP não tem mais horário de verão → -03:00 fixo)
-function todaySP() {
+export function todaySP() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
   }).formatToParts(new Date());

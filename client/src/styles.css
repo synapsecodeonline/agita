@@ -1826,6 +1826,68 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .intro-legal { margin: 4px 0 0; font-size: .75rem; color: rgba(255,255,255,.6); }
 .intro-legal a { color: rgba(255,255,255,.75); }
 
+/* card "mapa vivo" do onboarding: radar com pontos pulsando + contagens
+   reais do /api/hook — prova de que tem rolê rolando ANTES do login */
+.intro-hook {
+  display: flex; align-items: center; gap: 14px;
+  margin-top: 6px; padding: 12px 16px;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 16px;
+  backdrop-filter: blur(6px);
+  animation: introIn .7s .25s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.intro-hook-radar {
+  position: relative; width: 58px; height: 58px; flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(124,58,237,.35), rgba(124,58,237,.08) 70%);
+  border: 1px solid rgba(167,139,250,.45);
+  overflow: hidden;
+}
+.intro-hook-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 1px solid rgba(167,139,250,.35);
+}
+.intro-hook-ring:nth-child(2) { inset: 9px; border-color: rgba(167,139,250,.25); }
+.intro-hook-sweep {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(52,211,153,.5), transparent 70deg, transparent);
+  animation: radarSpin 2.6s linear infinite;
+}
+@keyframes radarSpin { to { transform: rotate(360deg); } }
+.intro-hook-dot {
+  position: absolute; width: 6px; height: 6px; border-radius: 50%;
+  background: #34d399; box-shadow: 0 0 8px #34d399;
+  animation: hookDot 1.8s ease-in-out infinite;
+}
+.intro-hook-dot.d1 { top: 30%; left: 62%; }
+.intro-hook-dot.d2 { top: 58%; left: 34%; animation-delay: .5s; background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+.intro-hook-dot.d3 { top: 22%; left: 30%; animation-delay: 1s; }
+@keyframes hookDot { 0%,100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+.intro-hook-text { display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.intro-hook-text b { color: #fff; font-size: .92rem; }
+.intro-hook-text span { color: rgba(255,255,255,.65); font-size: .78rem; }
+.intro-hook-live { color: #34d399 !important; display: flex; align-items: center; gap: 6px; }
+.intro-hook-pulse {
+  width: 8px; height: 8px; border-radius: 50%; background: #34d399;
+  animation: hookDot 1.2s ease-in-out infinite;
+}
+
+/* aviso "você pode estar sendo transmitido" dentro do rolê com live */
+.live-warn {
+  display: flex; align-items: center; gap: 8px;
+  margin: 8px 12px 0; padding: 9px 12px;
+  background: rgba(245,158,11,.12);
+  border: 1px solid rgba(245,158,11,.4);
+  border-radius: 12px;
+  font-size: .8rem; color: #fde68a; line-height: 1.35;
+}
+.live-warn button {
+  margin-left: auto; flex-shrink: 0;
+  background: none; border: none; color: rgba(253,230,138,.6);
+  font-size: .9rem; padding: 2px 6px; cursor: pointer;
+}
+
 /* barra "atualizando eventos" — topo da aba Encontrar enquanto a
    coleta da cidade roda nos sites de festa */
 .ev-sync {

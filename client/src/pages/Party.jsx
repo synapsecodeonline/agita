@@ -376,6 +376,7 @@ export default function Party() {
   const liveImgRef = useRef(null);
   const [liveOpen, setLiveOpen] = useState(false);
   const [liveAsk, setLiveAsk] = useState(false); // confirma antes de começar a live
+  const [liveWarnOff, setLiveWarnOff] = useState(null); // chave da live cujo aviso foi dispensado
   const rtcPeers = useRef(new Map());   // transmissor: viewerId -> RTCPeerConnection
   const myRtc = useRef(null);           // viewer: minha conexão com o transmissor
   const viewerStream = useRef(null);    // MediaStream montada track a track (replaceTrack não preenche e.streams)
@@ -2242,6 +2243,12 @@ export default function Party() {
     const p = peopleList.find(x => x.id === b.id);
     return p ? { ...b, display_name: b.display_name || p.display_name, avatar: b.avatar || p.avatar } : b;
   })();
+  // aviso "você pode estar sendo transmitido": aparece pra quem NÃO é o
+  // transmissor e está dentro do raio do rolê (inRange). A chave inclui
+  // quem transmite + quando começou, então uma live NOVA reavisa mesmo
+  // se a pessoa já tinha dispensado a anterior
+  const liveWarnKey = live && !live.is_me ? `${live.by?.id || '?'}:${live.started || ''}` : null;
+  const showLiveWarn = !!(liveWarnKey && liveWarnOff !== liveWarnKey && active && inRange);
 
   function onChatScroll() {
     const el = chatRef.current; if (!el) return;
@@ -2444,6 +2451,13 @@ export default function Party() {
           }}>
             {geoState === 'denied' ? '🔓 Liberar' : geoState === 'pending' ? '📍 Tentar de novo' : '📍 Ativar'}
           </button>
+        </div>
+      )}
+
+      {showLiveWarn && (
+        <div className="live-warn">
+          <span>📡 Tem live rolando — quem tá no rolê pode estar sendo filmado. Não curtiu? Sai do rolê ou pede pro DJ desligar.</span>
+          <button onClick={() => setLiveWarnOff(liveWarnKey)} aria-label="Dispensar aviso">✕</button>
         </div>
       )}
 

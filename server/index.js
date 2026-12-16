@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP } from './events.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -417,6 +417,57 @@ app.get('/api/config', (req, res) => res.json({
   partyTypes: Object.fromEntries(Object.entries(PARTY_TYPES).map(([k, v]) => [k, { label: v.label, icon: v.icon, desc: v.desc, prompts: v.prompts }])),
   eventCategories: Object.fromEntries(Object.entries(EVENT_CATEGORIES).map(([k, v]) => [k, { label: v.label, icon: v.icon, color: v.color, desc: v.desc }]))
 }));
+
+// hook público do onboarding: contagens agregadas do que está rolando
+// AGORA na região do usuário (GPS ou IP). Só números — nenhum dado
+// pessoal — pra tela de entrada vender o app antes do login
+// ("hoje tem X rolês perto de você"). Sem auth de propósito.
+app.get('/api/hook', async (req, res) => {
+  try {
+    const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon ?? req.query.lng);
+    const pos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
+    const near = (la, ln) => !pos || haversineM(la, ln, pos[0], pos[1]) <= 80000;
+
+    // rolês orgânicos ativos: fora privados e bate-papos de evento.
+    // people = sinal fresco (45min), mesma régua do /api/parties
+    const parties = (await db.prepare(`
+      SELECT p.lat, p.lng, p.status,
+        (SELECT COUNT(DISTINCT c.user_id) FROM checkins c
+         WHERE c.party_id = p.id AND c.last_seen > datetime('now','-45 minutes')) people
+      FROM parties p
+      WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.is_private = 0 AND p.event_id IS NULL
+    `).all()).filter(p => near(p.lat, p.lng));
+
+    // eventos de hoje: mesma régua do /api/events — janela do dia em SP,
+    // categoria reclassificada, veto de mapa, geo verificado, raio 80km
+    const t = todaySP();
+    const dayStart = new Date(`${t.y}-${t.m}-${t.d}T00:00:00-03:00`).getTime();
+    const dayEnd = dayStart + 86400e3;
+    const nowMs = Date.now();
+    const events = (await db.prepare(`
+      SELECT name, description, venue, category, lat, lng, starts_at, ends_at, geo_fallback
+      FROM scheduled_events
+    `).all())
+      .map(e => ({ ...e, category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`) }))
+      .filter(e => {
+        const s = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
+        const en = e.ends_at ? new Date(e.ends_at).getTime() : (isFinite(s) ? s + 6 * 3600e3 : NaN);
+        // sem data: a coleta só grava eventos de hoje (mesma regra do /api/events)
+        if (!isFinite(s)) return !isFinite(en) || en >= nowMs;
+        if (s >= dayEnd || en <= dayStart || en < nowMs) return false;
+        if (e.geo_fallback || isCentroidCoord(e.lat, e.lng)) return false;
+        return mapEventVisible(e) && near(e.lat, e.lng);
+      }).length;
+
+    res.json({
+      ok: true, located: !!pos,
+      parties: parties.length,
+      live: parties.filter(p => p.status === 'LIVE').length,
+      people: parties.reduce((a, p) => a + (p.people || 0), 0),
+      events,
+    });
+  } catch { res.json({ ok: false }); }
+});
 
 // ---------- prompt do dado via IA ----------
 // gera frase quebra-gelo coerente com o contexto real da festa (tipo, horário, estilos, som)
