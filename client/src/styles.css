@@ -148,7 +148,7 @@ body.chat-fs .app { max-width: none; }
   position: relative;
   margin: 0 16px 20px; border-radius: var(--radius); overflow: hidden;
   border: 1px solid var(--border);
-  height: clamp(240px, 38dvh, 340px);
+  height: clamp(190px, 30dvh, 260px);
 }
 /* aba "Seu rolê": só os próprios rolês no mapa — versão compacta */
 .map-wrap.small { height: clamp(140px, 20dvh, 190px); }

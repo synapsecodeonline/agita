@@ -429,16 +429,7 @@ export default function Home() {
   const [parties, setParties] = useState([]);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState('explore'); // 'mine' = Faça seu rolê · 'explore' = Encontre seu rolê (abre primeiro)
-  // mapa recolhido na 1ª vez (chave nova zera preferências antigas);
-  // depois lembra a última escolha do usuário
-  const [mapOpen, setMapOpen] = useState(() => {
-    try { return localStorage.getItem('agita-map-open-v2') === '1'; } catch { return false; }
-  });
-  const toggleMap = () => setMapOpen(o => {
-    const v = !o;
-    try { localStorage.setItem('agita-map-open-v2', v ? '1' : '0'); } catch {}
-    return v;
-  });
+  // mapa sempre aberto na aba Encontrar rolês (sem recolher)
   const [secretInfo, setSecretInfo] = useState(false);
   const [typeWarn, setTypeWarn] = useState(false);
   const [events, setEvents] = useState([]);
@@ -1225,23 +1216,9 @@ export default function Home() {
   // de progresso roda por cima e os pontos novos só entram quando a
   // coleta publica (o usuário nunca fica olhando mapa vazio)
   const syncing = !!evSync;
-  // durante a coleta de eventos o mapa RECOLHE e fica desativado; ao
-  // terminar volta ao estado de antes (aberto se estava aberto). O
-  // ref guarda a preferência sem tocar no localStorage - a escolha
-  // salva do usuário não é sobrescrita pelo recolher automático
-  const mapOpenBeforeSync = useRef(null);
-  useEffect(() => {
-    if (syncing) {
-      if (mapOpenBeforeSync.current === null) {
-        mapOpenBeforeSync.current = mapOpen;
-        if (mapOpen) setMapOpen(false);
-      }
-    } else if (mapOpenBeforeSync.current !== null) {
-      const was = mapOpenBeforeSync.current;
-      mapOpenBeforeSync.current = null;
-      setMapOpen(was);
-    }
-  }, [syncing, mapOpen]);
+  // durante a coleta o mapa fica TRAVADO visualmente (map-sync-lock por
+  // cima bloqueia todo gesto) mas continua aberto - os pontos novos só
+  // entram quando a coleta publica
   const mapEvents = useMemo(() => {
     const list = todayEvents.filter(e => evCatActive === 'all' || normEvCat(e.category) === evCatActive);
     // fonte sem endereço do venue pin o evento no CENTROIDE da cidade -
@@ -1481,30 +1458,7 @@ export default function Home() {
           <div className="ev-sync-bar"><i style={{ width: `${evSync.pct}%` }} /></div>
         </div>
       )}
-      {/* toggle do mapa - MESMO lugar nos dois estados: mapa aberto
-          mostra "✕ Fechar mapa", fechado mostra "🗺️ Mapa de eventos" com
-          a contagem do que tem dentro; tocar alterna e lembra a escolha */}
-      <div className="map-bar">
-        {mapOpen ? (<>
-          <span className="map-bar-title">🗺️ Mapa de eventos</span>
-          <button className="map-collapse-btn" title="Fechar mapa" onClick={toggleMap}>✕ Fechar mapa</button>
-        </>) : (
-          <button className="map-collapsed" onClick={toggleMap}>
-            <span className="map-collapsed-icon">🗺️</span>
-            <span className="map-collapsed-text">
-              <b>Mapa de eventos</b>
-              <small>
-                {[
-                  mapEvents.length > 0 ? `${mapEvents.length} evento${mapEvents.length !== 1 ? 's' : ''}` : null,
-                  mapParties.length > 0 ? `${mapParties.length} rolê${mapParties.length !== 1 ? 's' : ''}` : null,
-                ].filter(Boolean).join(' · ') || 'toque pra ver'}
-              </small>
-            </span>
-            <span className="map-collapsed-chev">▾</span>
-          </button>
-        )}
-      </div>
-      {mapOpen && (<>
+      <>
       <div className="map-wrap">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
@@ -1713,7 +1667,7 @@ export default function Home() {
             clicar em marcador ou botão do mapa até a atualização acabar */}
         {syncing && <div className="map-sync-lock" />}
       </div>
-      </>)}
+      </>
       </>
       )}
 
