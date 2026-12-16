@@ -1775,21 +1775,16 @@ export default function Home() {
                 const ci = evCatInfo(normEvCat(ev.category));
                 const hrs = evHours(ev);
                 return (
-                  <button key={ev.id} className="chat-row" onClick={() => focusEvent(ev)}>
+                  <button key={ev.id} className="chat-row ev-row" onClick={() => focusEvent(ev)}>
                     <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
                     <span className="chat-main">
                       <span className="chat-top">
                         <b>{ev.name}</b>
                       </span>
-                      <span className="chat-preview">
-                        {[hrs, ci.label].filter(Boolean).join(' · ')}
-                      </span>
-                      {(evSource(ev.source) || ev.venue) && (
-                      <span className="chat-preview">
-                        {evSource(ev.source) && <span className="ev-src">via {evSource(ev.source)}</span>}
-                        {evSource(ev.source) && ev.venue ? ' · ' : ''}
-                        {ev.venue || ''}
-                      </span>)}
+                      {hrs && <span className="chat-preview">{hrs}</span>}
+                      {ci.label && <span className="chat-preview">{ci.label}</span>}
+                      {evSource(ev.source) && <span className="chat-preview"><span className="ev-src">via {evSource(ev.source)}</span></span>}
+                      {ev.venue && <span className="chat-preview">{ev.venue}</span>}
                       <span className="chat-meta">
                         {[
                           legInfo(pos, ev.lat, ev.lng, ev),
