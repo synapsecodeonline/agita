@@ -77,7 +77,7 @@ img { max-width: 100%; }
 /* ---------- hero ---------- */
 .hero {
   text-align: center;
-  padding: 84px 20px 36px;
+  padding: 72px 20px 28px;
   background:
     radial-gradient(600px 300px at 50% -80px, rgba(139, 92, 246, 0.28), transparent 70%),
     radial-gradient(500px 260px at 85% 10%, rgba(255, 107, 74, 0.14), transparent 70%);
@@ -120,7 +120,7 @@ img { max-width: 100%; }
 .hero-note { margin-top: 18px; font-size: .85rem; color: var(--muted); }
 
 /* ---------- seções ---------- */
-section { padding: 72px 0; }
+section { padding: 56px 0; }
 .section-alt { background: var(--surface); }
 .eyebrow {
   text-align: center; color: var(--accent-2);
@@ -412,7 +412,7 @@ footer {
   .nav-inner { padding: 12px 16px; }
   .brand { font-size: 1.3rem; }
   .nav-links { gap: 8px; }
-  .hero { padding: 48px 20px 28px; }
+  .hero { padding: 44px 20px 24px; }
   .app-banner { padding: 30px 24px; text-align: center; justify-content: center; }
-  section { padding: 52px 0; }
+  section { padding: 44px 0; }
 }
