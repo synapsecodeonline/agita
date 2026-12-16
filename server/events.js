@@ -1598,12 +1598,16 @@ async function upsertScheduled(e) {
 // no catálogo.
 async function publishCityRows(cityKey, rows) {
   const seen = new Set();
-  const uniq = rows.filter(e => {
-    const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
-    if (!e.name || seen.has(key)) return false;
-    seen.add(key); return true;
-  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
-    .filter(e => eventStillOn(e));
+  // mesma ordem do publishScheduled: visibilidade antes do dedupe —
+  // duplicata mal-classificada não pode derrubar a versão válida
+  const uniq = rows
+    .filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
+    .filter(e => eventStillOn(e))
+    .filter(e => {
+      const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
+      if (!e.name || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
   for (const e of uniq) await upsertScheduled(e);
   if (uniq.length) {
     const ph = uniq.map(() => '?').join(',');
@@ -1633,12 +1637,19 @@ async function publishCityRows(cityKey, rows) {
 // falharam e o catálogo de outras regiões ficam intactos.
 async function publishScheduled(all, prune, collectedCities = new Set()) {
   const seen = new Set();
-  const uniq = all.filter(e => {
-    const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
-    if (!e.name || seen.has(key)) return false;
-    seen.add(key); return true;
-  }).filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue))).filter(mapEventVisible)
-    .filter(e => eventStillOn(e));
+  // visibilidade ANTES do dedupe: se a versão Rolebom de um evento vem
+  // mal-classificada ('outros') e a do catálogo vem certa ('shows'),
+  // deduplicar primeiro mataria as duas — o dedupe tem que escolher
+  // entre os que SOBREVIVEM aos filtros, não antes deles.
+  const uniq = all
+    .filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue)))
+    .filter(mapEventVisible)
+    .filter(eventStillOn)
+    .filter(e => {
+      const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
+      if (!e.name || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
 
   for (const e of uniq) await upsertScheduled(e);
   if (prune) {
