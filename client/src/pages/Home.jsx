@@ -1757,7 +1757,7 @@ export default function Home() {
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
             <SecHead k="live" title="Rolê agora" count={othersParties.length} acc="#f87171"
-              hint="Rolês criados por usuários, rolando por perto. Toca pra entrar no bate-papo."
+              hint="Bate-papo de rolê criado por usuário do app, rolando por perto. Toca pra entrar."
               hintCls="sec-hint-warn" />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
