@@ -1461,7 +1461,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-top">
           <h1>Sem rolê?</h1>
-          <p>Faça seu rolê com bate-papo e chame seus amigos. É nele que tudo acontece.</p>
+          <p className="hero-sub">Faça seu rolê com bate-papo e chame seus amigos. Serve pro rolê de última hora ou já programado, dá pra chamar a galera antes.</p>
         </div>
         <div className="hero-actions">
           <button className="btn-primary big" onClick={() => checkin(false)} disabled={!pos || checking}>
@@ -1477,7 +1477,6 @@ export default function Home() {
               setSecretInfo(true);
             }}>🔒 Rolê secreto</button>
         </div>
-        <p className="hint hero-note">Vale pro rolê de última hora ou já programado — dá pra chamar a galera antes e ir montando a lista de quem vem.</p>
         {myParties.length === 0 && (<>
         <h2 className="picker-title">Que tipo de rolê?</h2>
         <div className={`type-picker ${pickerEdges.left ? 'fade-l' : ''} ${pickerEdges.right ? 'fade-r' : ''}`} ref={pickerRef}
@@ -1754,12 +1753,12 @@ export default function Home() {
           <p className="empty">Cada rolê começa como um bate-papo, crie o seu pra organizar o encontro.</p>
         )}
         {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
-          <p className="empty">Nada rolando por aqui agora — crie o seu na aba <b>Faça seu rolê</b>.</p>
+          <p className="empty">Nada rolando por aqui agora, crie o seu na aba <b>Faça seu rolê</b>.</p>
         )}
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
             <SecHead k="live" title="Rolê agora" count={othersParties.length} acc="#f87171"
-              hint="Criados por usuários, rolando por perto — do mais perto pro mais longe." />
+              hint="Criados por usuários, rolando por perto, do mais perto pro mais longe." />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(p => partyRow(p, isMine(p), () => focusParty(p)))}</div>}
@@ -1768,7 +1767,7 @@ export default function Home() {
         {tab === 'explore' && mapEvents.length > 0 && (
           <>
             <SecHead k="events" title="Programados para hoje" count={mapEvents.length} acc="#818cf8"
-              hint="Bate-papos dos eventos de hoje — vêm de fontes externas, não de usuários."
+              hint="Bate-papos dos eventos de hoje, vêm de fontes externas, não de usuários."
               hintCls="sec-hint-warn" />
             {!secClosed.events && <div className="sec-body">{[...mapEvents]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
@@ -1814,7 +1813,7 @@ export default function Home() {
         {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
           <>
             <SecHead k="busy" title="Previsão de rolê hoje" count={busyVenues.length} acc="#fb923c"
-              hint="Locais com movimento previsto entre 20h e 23h — abre o bate-papo antes de chegar." />
+              hint="Locais com movimento previsto entre 20h e 23h, abre o bate-papo antes de chegar." />
             {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
               <div key={v.id} className="chat-row busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
@@ -1862,7 +1861,7 @@ export default function Home() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setTypeWarn(false)}>✕</button>
             <h2>🎉 Qual o tipo do rolê?</h2>
-            <p>Escolhe um tipo acima pra criar o rolê — cada um tem raio, clima e dicas próprias.</p>
+            <p>Escolhe um tipo acima pra criar o rolê, cada um tem raio, clima e dicas próprias.</p>
             <div className="confirm-actions">
               <button className="btn-primary" onClick={() => setTypeWarn(false)}>Escolher tipo</button>
             </div>
