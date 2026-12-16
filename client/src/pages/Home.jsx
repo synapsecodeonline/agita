@@ -1082,12 +1082,19 @@ export default function Home() {
     }
   }
 
+  // sobe a tela até o mapa antes do voo - o item da lista fica embaixo,
+  // sem isso o popup abria fora da área visível
+  function scrollToMap() {
+    try { document.querySelector('.map-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
+  }
+
   // toque no card da lista: voa o mapa até o ponto do evento e abre o
   // popup do marcador (que tem o "Entrar no bate-papo") — a lista vira
   // índice do mapa em vez de navegar direto pro chat/página
   function focusEvent(ev) {
     const ll = [ev._mlat ?? ev.lat, ev._mlng ?? ev.lng];
     if (ll[0] == null || ll[1] == null) { openEvent(ev); return; }
+    scrollToMap();
     const map = mapRef.current;
     autoCamUntilRef.current = Date.now() + 2500; // flyTo + popup não conta como gesto do usuário
     if (map) map.flyTo(ll, Math.max(map.getZoom(), 15), { duration: 0.7 });
@@ -1099,6 +1106,7 @@ export default function Home() {
   // cai direto na página do rolê como antes
   function focusParty(p) {
     if (p.lat == null || p.lng == null) { openParty(p); return; }
+    scrollToMap();
     const map = mapRef.current;
     autoCamUntilRef.current = Date.now() + 2500;
     if (map) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 0.7 });

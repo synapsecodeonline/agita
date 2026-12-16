@@ -300,7 +300,9 @@ body.chat-fs .app { max-width: none; }
 .ev-popup .ev-popup-clip {
   position: relative;
   display: flex; flex-direction: column;
-  max-height: 44vh;
+  /* mais alto que antes: descrições longas aparecem quase inteiras,
+     o scroll cobre o resto */
+  max-height: min(62vh, 540px);
 }
 .ev-popup .ev-popup-body {
   flex: 0 1 auto; min-height: 0;
@@ -318,18 +320,18 @@ body.chat-fs .app { max-width: none; }
 /* trilha sutil sempre visível na borda direita do popup - fica
    FORA do scroller, não rola junto */
 .ev-popup .ev-scroll {
-  position: absolute; top: 0; bottom: 0; right: 4px; width: 4px;
+  position: absolute; top: 0; bottom: 0; right: 4px; width: 5px;
   border-radius: 999px;
-  background: rgba(255,255,255,.05);
+  background: rgba(255,255,255,.08);
   /* auto (não none): a trilha é clicável - toque fora do polegar
      pula pra posição proporcional, como scrollbar nativa */
   pointer-events: auto;
   touch-action: none;
 }
 .ev-popup .ev-scroll-thumb {
-  position: absolute; left: 0; right: 0; top: 0; min-height: 24px;
+  position: absolute; left: 0; right: 0; top: 0; min-height: 28px;
   border-radius: 999px;
-  background: rgba(255,255,255,.38);
+  background: rgba(255,255,255,.5);
   pointer-events: auto; cursor: pointer; touch-action: none;
 }
 .ev-popup .ev-scroll-thumb:active { background: rgba(255,255,255,.55); }
