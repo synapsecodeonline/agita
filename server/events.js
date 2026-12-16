@@ -1315,8 +1315,10 @@ export async function refreshCatalog() {
       e.geo_fallback || 0, e.trusted ? 1 : 0);
   }
   // limpa eventos passados do catálogo (mantém os que ainda não começaram
-  // ou que estão acontecendo agora)
-  await db.prepare(`DELETE FROM event_catalog WHERE start_at IS NOT NULL AND start_at < datetime('now','-2 days')`).run();
+  // ou que estão acontecendo agora). Critério pelo FIM: festival
+  // multi-dia que começou há 3 dias mas segue hoje NÃO pode morrer —
+  // start_at <-2d apagava ele no meio do evento.
+  await db.prepare(`DELETE FROM event_catalog WHERE COALESCE(end_at, start_at) < datetime('now','-2 days')`).run();
   console.log(`📅 catálogo: ${all.length} eventos multi-dia atualizados${skippedForeign ? ` (${skippedForeign} fora do DF ignorados)` : ''}`);
 }
 
@@ -1767,6 +1769,52 @@ function msToMidnightSP() {
   return next.getTime() - Date.now();
 }
 
+// ---------- limpeza diária (roda na rotina das 0h) ----------
+// caches e sistema: apaga sem dó. conteúdo de usuário: só o que já
+// está morto há tempo suficiente pra ninguém sentir falta.
+async function dailyCleanup() {
+  const t0 = Date.now();
+  let total = 0;
+  const run = async (label, sql, args = []) => {
+    try {
+      const r = await db.prepare(sql).run(...args);
+      const n = r.changes || 0;
+      if (n) console.log(`🧹 cleanup ${label}: ${n} linhas`);
+      total += n;
+    } catch (e) { console.error(`cleanup ${label}:`, e.message); }
+  };
+  // sessões mortas (token expirado não serve pra nada)
+  await run('sessions', `DELETE FROM sessions WHERE expires_at < datetime('now','-1 day')`);
+  // cache de páginas de evento >30d — evento é one-off, a página nunca
+  // é relida; sem isso event_detail cresce ~100KB por evento pra sempre
+  await run('event_detail', `DELETE FROM event_detail WHERE fetched_at < datetime('now','-30 days')`);
+  // geocode cache >180d (ts = epoch ms)
+  await run('geo_cache', `DELETE FROM geo_cache WHERE ts < ?`, [Date.now() - 180 * 86400e3]);
+  // eventos que já acabaram (scheduled_events e catálogo) — sem ends_at
+  // da fonte, o starts_at manda. retained 2d pra transição suave.
+  await run('scheduled_events', `DELETE FROM scheduled_events WHERE COALESCE(ends_at, starts_at) < datetime('now','-2 days')`);
+  await run('event_catalog', `DELETE FROM event_catalog WHERE COALESCE(end_at, start_at) < datetime('now','-2 days')`);
+  // check-ins parados há 7d — heartbeat morto não é presença
+  await run('checkins', `DELETE FROM checkins WHERE last_seen < datetime('now','-7 days')`);
+  // pedidos de confirmação e claims velhos — são transitórios por natureza
+  await run('confirm_requests', `DELETE FROM confirm_requests WHERE created_at < datetime('now','-30 days')`);
+  await run('claim_tokens', `DELETE FROM claim_tokens WHERE created_at < datetime('now','-30 days')`);
+  // rolês mortos há 14d+ (ENDED/ARCHIVED) — cascade limpa messages,
+  // checkins, snapshots, rides, party_access... Graca de 2 semanas
+  // cobre "rolê de sábado" revisitado na semana seguinte.
+  await run('parties', `DELETE FROM parties WHERE status IN ('ENDED','ARCHIVED') AND COALESCE(ended_at, created_at) < datetime('now','-14 days')`);
+  // VACUUM só quando a freelist é grande — reclaim de espaço sem
+  // travar o banco todo dia por migalha
+  try {
+    const fl = (await db.prepare('PRAGMA freelist_count').get())?.freelist_count || 0;
+    if (fl > 50000) { // ~200MB em páginas liberadas
+      await db.exec('VACUUM');
+      console.log(`🧹 cleanup vacuum: ${fl} páginas liberadas`);
+    }
+  } catch (e) { console.error('cleanup vacuum:', e.message); }
+  console.log(`🧹 cleanup diário: ${total} linhas removidas em ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
 export function startEventCollector() {
   const run = async () => {
     try { await collectEvents(); }
@@ -1809,6 +1857,8 @@ export function startEventCollector() {
       lastCatalogRun = 0;
       try { await collectEvents(); }
       catch (e) { console.error('events midnight:', e.message); }
+      try { await dailyCleanup(); }
+      catch (e) { console.error('daily cleanup:', e.message); }
       scheduleMidnight();
     }, Math.max(msToMidnightSP(), 60000));
   };
