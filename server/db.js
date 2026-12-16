@@ -362,6 +362,11 @@ if (!userCols.includes('migrating_at')) await db.exec('ALTER TABLE users ADD COL
 if (!userCols.includes('google_purchase_token')) await db.exec('ALTER TABLE users ADD COLUMN google_purchase_token TEXT');
 if (!userCols.includes('google_product_id')) await db.exec('ALTER TABLE users ADD COLUMN google_product_id TEXT');
 if (!userCols.includes('google_expiry_at')) await db.exec('ALTER TABLE users ADD COLUMN google_expiry_at TEXT');
+// última posição conhecida do usuário (check-in/eventos com GPS) — base
+// dos pushes personalizados ("live perto de você", digest das 18h)
+if (!userCols.includes('last_lat')) await db.exec('ALTER TABLE users ADD COLUMN last_lat REAL');
+if (!userCols.includes('last_lng')) await db.exec('ALTER TABLE users ADD COLUMN last_lng REAL');
+if (!userCols.includes('last_geo_at')) await db.exec('ALTER TABLE users ADD COLUMN last_geo_at TEXT');
 
 // bloqueio mútuo de chat (moderação UGC — exigência do Google Play)
 await db.exec(`

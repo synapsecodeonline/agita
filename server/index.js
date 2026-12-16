@@ -259,7 +259,7 @@ async function sendFcmToAll(data, notification) {
   });
 }
 
-async function sendFcmToUser(userId, data) {
+async function sendFcmToUser(userId, data, notification) {
   if (!fcmMessaging) return;
   const tokens = (await db.prepare('SELECT token FROM fcm_tokens WHERE user_id = ?').all(userId)).map(t => t.token);
   if (!tokens.length) return;
@@ -267,6 +267,9 @@ async function sendFcmToUser(userId, data) {
   const res = await fcmMessaging.sendEachForMulticast({
     tokens,
     data: payload,
+    // notification = push que APARECE com o app morto (digest/live perto).
+    // Sem ela, data-only depende do processo do app estar vivo.
+    ...(notification ? { notification } : {}),
     android: { priority: 'high' }
   }).catch(() => null);
   if (!res) return;
@@ -275,6 +278,20 @@ async function sendFcmToUser(userId, data) {
     if (!r.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code))
       await db.prepare('DELETE FROM fcm_tokens WHERE token=?').run(tokens[i]);
   });
+}
+
+// última posição conhecida por usuário (users.last_lat/lng/geo_at) —
+// base dos pushes personalizados ("live perto de você", digest das 18h).
+// Escreve no máx 1x/10min por usuário OU se moveu >2km — o Home chama
+// /api/events a cada 15s, sem throttle isso seria um UPDATE por poll.
+const userPosCache = new Map(); // userId -> {lat,lng,at}
+async function touchUserPos(userId, lat, lng) {
+  if (!userId || !isFinite(lat) || !isFinite(lng)) return;
+  const c = userPosCache.get(userId);
+  if (c && Date.now() - c.at < 10 * 60e3 && haversineM(c.lat, c.lng, lat, lng) < 2000) return;
+  userPosCache.set(userId, { lat, lng, at: Date.now() });
+  db.prepare(`UPDATE users SET last_lat=?, last_lng=?, last_geo_at=datetime('now') WHERE id=?`)
+    .run(lat, lng, userId).catch(() => {});
 }
 
 // push FCM pra quem tá no rolê (check-in ativo), exceto o autor
@@ -418,6 +435,51 @@ app.get('/api/config', (req, res) => res.json({
   eventCategories: Object.fromEntries(Object.entries(EVENT_CATEGORIES).map(([k, v]) => [k, { label: v.label, icon: v.icon, color: v.color, desc: v.desc }]))
 }));
 
+// contagens agregadas do que está rolando AGORA numa posição (ou sem
+// posição = tudo que existe). Compartilhado pelo /api/hook (onboarding)
+// e pelo digest das 18h — só números, nenhum dado pessoal.
+async function regionStats(pos) {
+  const near = (la, ln) => !pos || haversineM(la, ln, pos[0], pos[1]) <= 80000;
+
+  // rolês orgânicos ativos: fora privados e bate-papos de evento.
+  // people = sinal fresco (45min), mesma régua do /api/parties
+  const parties = (await db.prepare(`
+    SELECT p.lat, p.lng, p.status,
+      (SELECT COUNT(DISTINCT c.user_id) FROM checkins c
+       WHERE c.party_id = p.id AND c.last_seen > datetime('now','-45 minutes')) people
+    FROM parties p
+    WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.is_private = 0 AND p.event_id IS NULL
+  `).all()).filter(p => near(p.lat, p.lng));
+
+  // eventos de hoje: mesma régua do /api/events — janela do dia em SP,
+  // categoria reclassificada, veto de mapa, geo verificado, raio 80km
+  const t = todaySP();
+  const dayStart = new Date(`${t.y}-${t.m}-${t.d}T00:00:00-03:00`).getTime();
+  const dayEnd = dayStart + 86400e3;
+  const nowMs = Date.now();
+  const events = (await db.prepare(`
+    SELECT name, description, venue, category, lat, lng, starts_at, ends_at, geo_fallback
+    FROM scheduled_events
+  `).all())
+    .map(e => ({ ...e, category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`) }))
+    .filter(e => {
+      const s = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
+      const en = e.ends_at ? new Date(e.ends_at).getTime() : (isFinite(s) ? s + 6 * 3600e3 : NaN);
+      // sem data: a coleta só grava eventos de hoje (mesma regra do /api/events)
+      if (!isFinite(s)) return !isFinite(en) || en >= nowMs;
+      if (s >= dayEnd || en <= dayStart || en < nowMs) return false;
+      if (e.geo_fallback || isCentroidCoord(e.lat, e.lng)) return false;
+      return mapEventVisible(e) && near(e.lat, e.lng);
+    }).length;
+
+  return {
+    parties: parties.length,
+    live: parties.filter(p => p.status === 'LIVE').length,
+    people: parties.reduce((a, p) => a + (p.people || 0), 0),
+    events,
+  };
+}
+
 // hook público do onboarding: contagens agregadas do que está rolando
 // AGORA na região do usuário (GPS ou IP). Só números — nenhum dado
 // pessoal — pra tela de entrada vender o app antes do login
@@ -426,46 +488,8 @@ app.get('/api/hook', async (req, res) => {
   try {
     const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon ?? req.query.lng);
     const pos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
-    const near = (la, ln) => !pos || haversineM(la, ln, pos[0], pos[1]) <= 80000;
-
-    // rolês orgânicos ativos: fora privados e bate-papos de evento.
-    // people = sinal fresco (45min), mesma régua do /api/parties
-    const parties = (await db.prepare(`
-      SELECT p.lat, p.lng, p.status,
-        (SELECT COUNT(DISTINCT c.user_id) FROM checkins c
-         WHERE c.party_id = p.id AND c.last_seen > datetime('now','-45 minutes')) people
-      FROM parties p
-      WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.is_private = 0 AND p.event_id IS NULL
-    `).all()).filter(p => near(p.lat, p.lng));
-
-    // eventos de hoje: mesma régua do /api/events — janela do dia em SP,
-    // categoria reclassificada, veto de mapa, geo verificado, raio 80km
-    const t = todaySP();
-    const dayStart = new Date(`${t.y}-${t.m}-${t.d}T00:00:00-03:00`).getTime();
-    const dayEnd = dayStart + 86400e3;
-    const nowMs = Date.now();
-    const events = (await db.prepare(`
-      SELECT name, description, venue, category, lat, lng, starts_at, ends_at, geo_fallback
-      FROM scheduled_events
-    `).all())
-      .map(e => ({ ...e, category: eventCategory(`${e.name || ''} ${e.description || ''} ${e.venue || ''}`) }))
-      .filter(e => {
-        const s = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
-        const en = e.ends_at ? new Date(e.ends_at).getTime() : (isFinite(s) ? s + 6 * 3600e3 : NaN);
-        // sem data: a coleta só grava eventos de hoje (mesma regra do /api/events)
-        if (!isFinite(s)) return !isFinite(en) || en >= nowMs;
-        if (s >= dayEnd || en <= dayStart || en < nowMs) return false;
-        if (e.geo_fallback || isCentroidCoord(e.lat, e.lng)) return false;
-        return mapEventVisible(e) && near(e.lat, e.lng);
-      }).length;
-
-    res.json({
-      ok: true, located: !!pos,
-      parties: parties.length,
-      live: parties.filter(p => p.status === 'LIVE').length,
-      people: parties.reduce((a, p) => a + (p.people || 0), 0),
-      events,
-    });
+    const stats = await regionStats(pos);
+    res.json({ ok: true, located: !!pos, ...stats });
   } catch { res.json({ ok: false }); }
 });
 
@@ -989,6 +1013,7 @@ app.post('/api/checkin', auth, async (req, res) => {
   // coordenada impossível é rejeitada na entrada
   if (hasCoords && !inBrazil(lat, lng))
     return res.status(400).json({ error: 'localização inválida' });
+  if (hasCoords) touchUserPos(req.user.id, lat, lng);
   if (!hasCoords && !party_id && !event_id)
     return res.status(400).json({ error: 'lat/lng obrigatórios' });
   if (isPrivate && !req.user.is_premium)
@@ -1251,6 +1276,7 @@ app.get('/api/parties', auth, async (req, res) => {
 app.get('/api/local-events', auth, async (req, res) => {
   const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon ?? req.query.lng);
   if (!isFinite(lat) || !isFinite(lon)) return res.json({ ok: false });
+  touchUserPos(req.user.id, lat, lon);
   try { res.json(await localEventsFor(lat, lon)); }
   catch { res.json({ ok: false }); }
 });
@@ -1321,6 +1347,9 @@ app.get('/api/events', auth, async (req, res) => {
   // tomtomEta torna o refetch barato. Sem GPS, cai na posição do IP
   // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
+  // posição explícita do GPS (não o fallback de IP) atualiza o "onde o
+  // usuário está" usado pelos pushes personalizados
+  if (isFinite(latQ) && isFinite(lonQ)) touchUserPos(req.user.id, latQ, lonQ);
   const userPos = isFinite(latQ) && isFinite(lonQ) ? [latQ, lonQ] : await ipGeo(req.ip);
   // clat/clon = centro do MAPA que o usuário está vendo — o raio de 80km
   // passa a seguir a vista (arrastou o mapa, atualiza pros eventos dali).
@@ -2500,6 +2529,37 @@ try {
   }
 } catch {}
 
+// ---------- live perto de você (push) ----------
+// quem tem posição conhecida a <2km do rolê e NÃO tá nele recebe aviso
+// quando a live começa — quem já tá dentro vê a live-bar sozinho.
+// Dedupe por party: cada /live/start zera o set, 1 push por user por live.
+const liveNearPinged = new Map(); // party_id -> Set<user_id>
+async function liveNearPing(party, broadcasterId, broadcasterName) {
+  try {
+    liveNearPinged.set(party.id, new Set());
+    const uids = (await db.prepare(`
+      SELECT u.id, u.last_lat, u.last_lng FROM users u
+      JOIN fcm_tokens f ON f.user_id = u.id
+      WHERE u.last_lat IS NOT NULL AND u.last_lng IS NOT NULL
+        AND u.last_geo_at > datetime('now','-48 hours')
+        AND u.id != ?
+        AND NOT EXISTS (SELECT 1 FROM checkins c WHERE c.party_id=? AND c.user_id=u.id
+          AND c.last_seen > datetime('now','-45 minutes'))
+    `).all(broadcasterId, party.id));
+    const seen = liveNearPinged.get(party.id);
+    const url = '/festa/' + party.id;
+    const title = '🔴 Live rolando perto de você';
+    const body = `${broadcasterName || 'Alguém'} tá transmitindo ao vivo em ${party.name}`;
+    for (const u of uids) {
+      if (haversineM(u.last_lat, u.last_lng, party.lat, party.lng) > 2000) continue;
+      if (seen.has(u.id)) continue;
+      seen.add(u.id);
+      sendFcmToUser(u.id, { title, body, url }, { title, body }).catch(() => {});
+    }
+    if (liveNearPinged.size > 500) liveNearPinged.clear();
+  } catch {}
+}
+
 // live que morreu abrupta (app do transmissor fechou/travou/reiniciou):
 // os frames param → live_started expira → sem esse sweeper a live só
 // "sumia" da tela e o recap nunca era postado. A cada 60s varre lives
@@ -2518,6 +2578,56 @@ setInterval(async () => {
     }
   } catch (e) { console.warn('[live] sweeper falhou:', e.message); }
 }, 60000);
+
+// ---------- digest das 18h (horário de Brasília) ----------
+// push personalizado por usuário: "hoje tem X rolês rolando perto de
+// você". Só pra quem tem posição conhecida recente (<36h) E conteúdo
+// real na região — digest vazio é spam e queima o canal de notificação.
+function spHM() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(new Date());
+  const g = t => parts.find(p => p.type === t)?.value;
+  return `${g('hour')}:${g('minute')}`;
+}
+function spDayKey() {
+  const t = todaySP();
+  return `${t.y}-${t.m}-${t.d}`;
+}
+async function eveningDigest() {
+  const users = await db.prepare(`
+    SELECT DISTINCT u.id, u.last_lat, u.last_lng FROM users u
+    JOIN fcm_tokens f ON f.user_id = u.id
+    WHERE u.last_lat IS NOT NULL AND u.last_lng IS NOT NULL
+      AND u.last_geo_at > datetime('now','-36 hours')
+  `).all();
+  let sent = 0;
+  for (const u of users) {
+    const s = await regionStats([u.last_lat, u.last_lng]);
+    if (!s.parties && !s.events) continue;
+    const bits = [];
+    if (s.parties) bits.push(`${s.parties} rolê${s.parties !== 1 ? 's' : ''} rolando${s.live ? ` (${s.live} ao vivo)` : ''}`);
+    if (s.events) bits.push(`${s.events} evento${s.events !== 1 ? 's' : ''} hoje`);
+    const title = '🌙 Hoje à noite no Agita';
+    const body = bits.join(' · ') + ' — bora?';
+    sendFcmToUser(u.id, { title, body, url: '/' }, { title, body }).catch(() => {});
+    sent++;
+  }
+  console.log(`🌙 digest 18h: ${sent}/${users.length} pushes enviados`);
+}
+let lastDigestDay = '';
+setInterval(() => {
+  try {
+    // janela de 2min (18:00-18:01 SP): tick de 60s pode cair fora da hora
+    // exata se o server estiver ocupado — melhor 1min atrasado que nunca
+    const hm = spHM();
+    if (hm !== '18:00' && hm !== '18:01') return;
+    const day = spDayKey();
+    if (lastDigestDay === day) return;
+    lastDigestDay = day;
+    eveningDigest().catch(e => console.warn('digest 18h falhou:', e.message));
+  } catch {}
+}, 60000).unref();
 
 app.post('/api/parties/:id/live/start', auth, async (req, res) => {
   const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
@@ -2575,6 +2685,8 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
       }).catch(() => {});
     }
   }
+  // quem NÃO tá no rolê mas está a <2km recebe "live perto de você"
+  liveNearPing(party, req.user.id, req.user.display_name).catch(() => {});
   res.json({ ok: true });
 });
 
