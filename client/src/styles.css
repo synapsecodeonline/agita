@@ -335,6 +335,12 @@ body.chat-fs .app { max-width: none; }
   pointer-events: auto; cursor: pointer; touch-action: none;
 }
 .ev-popup .ev-scroll-thumb:active { background: rgba(255,255,255,.55); }
+/* ações do popup lado a lado: bate-papo + ingresso/link dividem a linha */
+.ev-popup .ev-popup-actions { display: flex; gap: 8px; margin-top: 2px; }
+.ev-popup .ev-popup-actions button {
+  flex: 1; min-width: 0; padding: 11px 8px;
+  font-size: .82rem; white-space: nowrap;
+}
 /* fotinha do criador do rolê no popup */
 .ev-popup .ev-creator img {
   width: 16px; height: 16px; border-radius: 50%;

@@ -1616,34 +1616,36 @@ export default function Home() {
                     </details>
                   ) : null}
                   <br />
-                  <button className="btn-primary"
-                    onClick={() => openEvent(ev)}>
-                    💬 Entrar no bate-papo
-                  </button>
-                  {ev.url && (
-                    <button className="btn-secondary ev-ticket-btn"
-                      onClick={e => {
-                        e.stopPropagation();
-                        openExternal(ev.url);
-                      }}>
-                      🎟️ Ir para o ingresso
+                  <div className="ev-popup-actions">
+                    <button className="btn-primary"
+                      onClick={() => openEvent(ev)}>
+                      💬 Entrar no bate-papo
                     </button>
-                  )}
-                  {/* link do rolê só quando NÃO tem ingresso - evento com
-                      url mostra só "Ir para o ingresso" (menos botões) */}
-                  {ev.linked_party_id && !ev.url && (
-                    <button className="btn-secondary ev-link-btn"
-                      onClick={e => {
-                        e.stopPropagation();
-                        const url = window.location.origin + '/app/festa/' + ev.linked_party_id;
-                        navigator.clipboard?.writeText(url).then(() => {
-                          setCopiedLink(ev.id);
-                          setTimeout(() => setCopiedLink(c => c === ev.id ? null : c), 2000);
-                        }).catch(() => {});
-                      }}>
-                      {copiedLink === ev.id ? '✅ link copiado!' : '🔗 link do rolê'}
-                    </button>
-                  )}
+                    {ev.url && (
+                      <button className="btn-secondary ev-ticket-btn"
+                        onClick={e => {
+                          e.stopPropagation();
+                          openExternal(ev.url);
+                        }}>
+                        🎟️ Ingresso
+                      </button>
+                    )}
+                    {/* link do rolê só quando NÃO tem ingresso - evento com
+                        url mostra só "Ir para o ingresso" (menos botões) */}
+                    {ev.linked_party_id && !ev.url && (
+                      <button className="btn-secondary ev-link-btn"
+                        onClick={e => {
+                          e.stopPropagation();
+                          const url = window.location.origin + '/app/festa/' + ev.linked_party_id;
+                          navigator.clipboard?.writeText(url).then(() => {
+                            setCopiedLink(ev.id);
+                            setTimeout(() => setCopiedLink(c => c === ev.id ? null : c), 2000);
+                          }).catch(() => {});
+                        }}>
+                        {copiedLink === ev.id ? '✅ copiado' : '🔗 link'}
+                      </button>
+                    )}
+                  </div>
                   </ScrollBody>
                 </Popup>
               </Marker>
