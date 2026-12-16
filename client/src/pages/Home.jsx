@@ -1397,15 +1397,13 @@ export default function Home() {
     if (dirty) { try { localStorage.setItem('agita_party_ping', JSON.stringify(pings)); } catch {} }
   }
 
-  // seções nascem recolhidas, exceto "Agenda de sites de evento" que abre
-  // expandida: é a vitrine do app. A cada troca de aba reseta o estado.
-  // Nada de localStorage — o usuário pediu explicitamente que abrir a
-  // aba "Encontrar rolê" mostre só os títulos das seções.
-  const [secClosed, setSecClosed] = useState({ busy: true, live: true, events: false, mine: true });
+  // seções nascem expandidas na aba Encontrar rolê; a cada troca de aba
+  // reseta o estado. Nada de localStorage.
+  const [secClosed, setSecClosed] = useState({ busy: false, live: false, events: false, mine: false });
   const toggleSec = (k) => setSecClosed(s => ({ ...s, [k]: !s[k] }));
   const openTab = (t) => {
     setTab(t);
-    setSecClosed({ busy: true, live: true, events: false, mine: true });
+    setSecClosed({ busy: false, live: false, events: false, mine: false });
   };
   // cabeçalho de seção clicável: título + contagem + badge semântico
   // ("agora"/"previsão"/"programado") + chevron de recolher
@@ -1759,7 +1757,8 @@ export default function Home() {
         {tab === 'explore' && !catFiltered && othersParties.length > 0 && (
           <>
             <SecHead k="live" title="Rolê agora" count={othersParties.length} acc="#f87171"
-              hint="Rolês criados por usuários, rolando por perto. Toca pra entrar no bate-papo." />
+              hint="Rolês criados por usuários, rolando por perto. Toca pra entrar no bate-papo."
+              hintCls="sec-hint-warn" />
             {!secClosed.live && <div className="sec-body">{[...othersParties]
               .sort((a, b) => (pos && a.lat != null ? haversineKm(pos[0], pos[1], a.lat, a.lng) : 0) - (pos && b.lat != null ? haversineKm(pos[0], pos[1], b.lat, b.lng) : 0))
               .map(p => partyRow(p, isMine(p), () => focusParty(p)))}</div>}
