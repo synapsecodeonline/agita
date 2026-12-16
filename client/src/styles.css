@@ -338,7 +338,7 @@ body.chat-fs .app { max-width: none; }
 /* ações do popup lado a lado: bate-papo + ingresso/link dividem a linha */
 .ev-popup .ev-popup-actions { display: flex; gap: 8px; margin-top: 2px; }
 .ev-popup .ev-popup-actions button {
-  flex: 1; min-width: 0; padding: 11px 8px;
+  flex: 1; min-width: 0; padding: 11px 8px; margin-top: 0;
   font-size: .82rem; white-space: nowrap;
 }
 /* fotinha do criador do rolê no popup */
@@ -358,12 +358,8 @@ body.chat-fs .app { max-width: none; }
 .ev-popup .ev-desc summary::after { content: ' ▸'; }
 .ev-popup .ev-desc[open] summary::after { content: ' ▾'; }
 .ev-popup .ev-desc small { display: block; margin-top: 4px; }
-/* botões do popup do evento — link do rolê e ingresso ficam empilhados */
-.ev-popup .ev-link-btn,
-.ev-popup .ev-ticket-btn {
-  display: block; width: 100%; margin-top: 8px;
-  padding: 8px 10px; font-size: .8rem;
-}
+/* ações do popup do evento ficam em .ev-popup-actions (fileira flex
+   com Bate-Papo + Ingresso/Link do mesmo tamanho) — definida acima */
 .leaflet-control-attribution { font-size: 9px !important; }
 
 .party-list { padding: 0 16px; }
