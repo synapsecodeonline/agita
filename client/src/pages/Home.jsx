@@ -470,6 +470,7 @@ export default function Home() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const mapRef = useRef(null);
+  const evMarkers = useRef({}); // id do evento → marker do Leaflet (abre popup ao tocar na lista)
   const navLockRef = useRef(0); // ts do último comando manual de câmera - FitAll não re-voa em cima
   const camHoldRef = useRef(false); // usuário arrastou o mapa - FitAll nunca mais re-enquadra até apertar 📍
   const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
@@ -1080,6 +1081,18 @@ export default function Home() {
     }
   }
 
+  // toque no card da lista: voa o mapa até o ponto do evento e abre o
+  // popup do marcador (que tem o "Entrar no bate-papo") — a lista vira
+  // índice do mapa em vez de navegar direto pro chat/página
+  function focusEvent(ev) {
+    const ll = [ev._mlat ?? ev.lat, ev._mlng ?? ev.lng];
+    if (ll[0] == null || ll[1] == null) { openEvent(ev); return; }
+    const map = mapRef.current;
+    autoCamUntilRef.current = Date.now() + 2500; // flyTo + popup não conta como gesto do usuário
+    if (map) map.flyTo(ll, Math.max(map.getZoom(), 15), { duration: 0.7 });
+    setTimeout(() => { try { evMarkers.current[ev.id]?.openPopup?.(); } catch {} }, 750);
+  }
+
   // evento agendado: se já tem rolê criado, entra direto; senão abre a
   // página do evento, o bate-papo SÓ nasce quando a pessoa toca em
   // "Entrar" lá (antes o toque na lista já criava o rolê + push pra
@@ -1535,6 +1548,7 @@ export default function Home() {
               <Circle center={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]} radius={ev.radius_m || 400}
                 pathOptions={{ color: ec, weight: 1, dashArray: '2 6', fillOpacity: 0.05 }} />
               <Marker position={[ev._mlat ?? ev.lat, ev._mlng ?? ev.lng]}
+                ref={(m) => { if (m) evMarkers.current[ev.id] = m; else delete evMarkers.current[ev.id]; }}
                 icon={divIcon({ className: 'map-dot-wrap', html: `<span class="map-emoji">${ci.icon}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] })}>
                 {ev.party_status === 'LIVE' && ev.people > 0 && (
                   <Tooltip direction="top" offset={[0, -8]}>{ev.people} no rolê</Tooltip>
@@ -1714,7 +1728,7 @@ export default function Home() {
                 const ci = evCatInfo(normEvCat(ev.category));
                 const hrs = evHours(ev);
                 return (
-                  <button key={ev.id} className="chat-row" onClick={() => openEvent(ev)}>
+                  <button key={ev.id} className="chat-row" onClick={() => focusEvent(ev)}>
                     <span className="chat-avatar" style={{ background: ci.color }}>{ci.icon}</span>
                     <span className="chat-main">
                       <span className="chat-top">
