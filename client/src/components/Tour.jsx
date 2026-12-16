@@ -87,13 +87,24 @@ function cardPos(rect, cardW, cardH, vw, vh, prefer) {
         !(c.left < r && c.left + W > l && c.top < b && c.top + cardH > t),
   }));
 
+  const overlap = c => {
+    const ox = Math.max(0, Math.min(c.left + W, r) - Math.max(c.left, l));
+    const oy = Math.max(0, Math.min(c.top + cardH, b) - Math.max(c.top, t));
+    return ox * oy;
+  };
+
   const ok = cands.filter(c => c.ok);
-  if (prefer) {
-    const p = ok.find(c => c.dir === prefer);
-    if (p) return p;
+  if (ok.length) {
+    if (prefer) {
+      const p = ok.find(c => c.dir === prefer);
+      if (p) return p;
+    }
+    return ok.sort((a, b2) => b2.space - a.space)[0];
   }
-  const sorted = ok.sort((a, b2) => b2.space - a.space);
-  return sorted[0] || cands.sort((a, b2) => b2.space - a.space)[0];
+  // nenhum lado coube limpo: escolhe o que menos cobre o alvo explicado
+  return cands
+    .map(c => ({ ...c, ov: overlap(c) }))
+    .sort((a, b2) => a.ov - b2.ov || b2.space - a.space)[0];
 }
 
 const rectOf = el => {
