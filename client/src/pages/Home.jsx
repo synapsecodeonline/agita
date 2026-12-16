@@ -1326,11 +1326,11 @@ export default function Home() {
             <span className="chat-time">{msgTime(p.last_msg?.created_at)}</span>
           </span>
           <span className="chat-preview">
-            {p.creator_name ? `por ${p.creator_name}` : 'rolê de usuário'}
+            {p.creator_name ? `por ${p.creator_name}` : typeInfo(p.party_type).label}
           </span>
           <span className="chat-meta">
             <span style={{ color: st.color }}>● {partyLabel(p, st)}</span>
-            {' '}· {p.people || 0} no rolê{p.live_by ? ' · 📡 live' : ''} · rolê de usuário
+            {' '}· {p.people || 0} no rolê{p.live_by ? ' · 📡 live' : ''}
             {pos && p.lat != null ? ` · ${legInfo(pos, p.lat, p.lng)}` : ''}
             {partyFar(p) ? ' · longe' : ''}
           </span>
@@ -1511,14 +1511,7 @@ export default function Home() {
           <p className="hint">📍 Atualizando localização… já já volta</p>
         )}
       </div>
-      ) : (
-      <div className="hero">
-        <div className="hero-top">
-          <h1>Encontre seu rolê.</h1>
-          <p>Toque nos eventos exibidos no mapa para ver mais informações e também acessar o bate-papo.</p>
-        </div>
-      </div>
-      )}
+      ) : null}
 
       {tab === 'explore' && (
       <>
@@ -1781,12 +1774,15 @@ export default function Home() {
                       <span className="chat-top">
                         <b>{ev.name}</b>
                       </span>
-                      {hrs && <span className="chat-preview">{hrs}</span>}
                       <span className="chat-preview">
-                        {ci.label}
-                        {evSource(ev.source) && <> · <span className="ev-src">via {evSource(ev.source)}</span></>}
-                        {ev.venue ? ` · ${ev.venue}` : ''}
+                        {[hrs, ci.label].filter(Boolean).join(' · ')}
                       </span>
+                      {(evSource(ev.source) || ev.venue) && (
+                      <span className="chat-preview">
+                        {evSource(ev.source) && <span className="ev-src">via {evSource(ev.source)}</span>}
+                        {evSource(ev.source) && ev.venue ? ' · ' : ''}
+                        {ev.venue || ''}
+                      </span>)}
                       <span className="chat-meta">
                         {[
                           legInfo(pos, ev.lat, ev.lng, ev),
