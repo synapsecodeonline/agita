@@ -14,6 +14,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 
 ### Adicionado
 - Rolê encerrado/arquivado vira **histórico só-leitura**: sem engrenagem/sair/participantes/campo de mensagem; abas de paquera e carona mostram histórico pra quem tem check-in; servidor rejeita mensagens de usuário em ENDED/ARCHIVED
+- **Tour guiado completo com dados fake** (`client/src/demoTour.js` + `DemoParty.jsx`): enquanto o tour roda, as seções da home mostram exemplos fictícios de Brasília (rolês rolando, eventos, lugares quentes, encerradas) — dados reais ficam de fora e tudo some quando o tour termina; tocar num item fake mostra toast "🎬 Isso é um exemplo do tour"
+- Fluxo encadeado do tour: Encontrar rolê (9 passos) → **entra num bate-papo fake** (`/festa/demo-*`, 4 passos: abas, mensagens, composer com fileira de mídia, live) → Encerradas (cards fake) → volta pra Encontrar rolê; etapas já vistas são puladas na cadeia
+- Cada card do tour tem 2 botões: **Encerrar** (termina na hora e volta pra Encontrar rolê, apagando os dados fake) e **Próximo**/**Entendi** (avança funcionalidade por funcionalidade)
+- Site: seção **Notificações** no menu (na ordem das seções) com os avisos reais do app — menções, paquera, carona, live, proximidade e resumo das 18h
 - `POST /leave` encerra na hora rolê orgânico que ficou sem ninguém
 - Eventos: `ends_at` vencido some do mapa (filtro na coleta, leitura e client); eletrônica conta como festa; geocoder prioriza `venue + cidade` e desmascara pin de centróide
 - GPS: salto de cidade exige maioria dos fixes recentes (≥60%, cooldown 60s); fix de rede não marca posição nem salta cidade enquanto GPS vive <10min; pontos do mapa só renderizam após o zoom terminar (inclui o do próprio usuário)
@@ -35,6 +39,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - IntroGate: aviso de lentidão após 15s não diz mais "muitos logins" (era falso positivo)
 
 ### Corrigido
+- Tour: spotlight do card era cortado na borda inferior da tela em elementos colados no pé (composer do chat) — retângulo agora é grampeado na viewport e circunda o elemento inteiro
+- Tour: card do passo do campo de mensagem caía sempre embaixo da tela cobrindo o input (`rectOf` não retornava `right`/`bottom` → cálculo de espaço livre virava `NaN`)
+- Tour: passos opcionais esperavam ~1s com a tela escura parada (sensação de "delay" antes de algumas seções) — agora desistem em ~450ms; transições entre passos/seções ~2× mais rápidas
+- Tour: barra de progresso "Atualizando eventos" e lock do mapa não aparecem durante o tour (dados são fake)
+- Bilheteria Digital: eventos sem horário de fim vinham com `ends_at = início + 12h` (evento das 19h "terminava" às 7h) — agora `ends_at` vai `null` e o app aplica o padrão de +6h
 - Sair do chat não readicionava mais o participante (túmulo `party_leaves`)
 - Live: botão de parar mostra texto "Parar live"
 - Alerta "muitos logins" na tela de entrada era o **rate limit do próprio poll** `/api/auth/pending` (~24 req/min compartilhando balde de 40/min com login, somando NATs de operadora): `/pending` ganhou balde próprio de 240/min e o client ignora 429
@@ -42,6 +51,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - Deploy com build quebrado servia bundle antigo com `app:200` (health check não detectava); fluxo passou a verificar conteúdo do bundle servido
 
 ### Removido
+- Site: seção "O app em ação" com GIFs e celular/iPhone flutuante (adicionado e iterado, depois descartado a pedido)
+- Tour: passo "Não se interessou?" (seção continua no app, só saiu do roteiro)
 - `ROTEIRO-LANCAMENTO.md`, `ROTEIRO-VIDEO.md`, endpoint `/api/waitlist` + tabela `waitlist`, `ROLEBOM_CITIES` (dead code), `scripts/apk-build.log`
 
 ---

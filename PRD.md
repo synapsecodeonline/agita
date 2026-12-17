@@ -328,6 +328,26 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 - **Radar do login**: eventos em destaque (âmbar, contagem maior) acima
   de rolês de usuário
 
+### 17/12/2026 — Tour guiado com dados fake e reset de produção
+
+- **Tour completo encadeado**: Encontrar rolê → bate-papo fake
+  (`/festa/demo-*`) → Encerradas → volta pra Encontrar rolê. Cada card
+  tem **Encerrar** (sai na hora, apaga os fake) e **Próximo/Entendi**
+- **Dados fake só durante o tour** (`demoTour.js` + `DemoParty.jsx`):
+  seções mostram exemplos de Brasília no lugar dos dados reais;
+  `demo:true` bloqueia navegação com toast; flag some ao terminar
+- **Fixes do tour**: spotlight grampeado na viewport (composer do chat
+  não é mais cortado), card não cobre mais o input (`rectOf` sem
+  `right`/`bottom` → `NaN`), passos `opt` desistem em ~450ms, transições
+  ~2× mais rápidas, barra de progresso/mapa-lock ocultos no tour
+- **Bilheteria Digital**: `ends_at` inventado (+12h) removido → `null`,
+  app aplica padrão de +6h
+- **Site**: seção Notificações (menu na ordem das seções); seção de
+  GIFs + iPhone flutuante adicionada e depois removida
+- **Reset de produção**: wipe manual no banco (users, parties,
+  messages, checkins, snapshots, fcm_tokens, sessions…) + bump de
+  `state_v`; `event_catalog`/`scheduled_events`/`meta` preservados
+
 ### 10–11/12/2026 — UX da Home, ciclo de vida dos bate-papos e login Android
 
 - **Home em 2 abas**: "🎉 Seu rolê" (criar rolê + mapa compacto dos

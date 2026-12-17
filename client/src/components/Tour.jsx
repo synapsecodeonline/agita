@@ -297,13 +297,21 @@ export default function Tour() {
   if (!step) return null;
   const last = run.idx === tour.steps.length - 1;
 
-  // spotlight com box-shadow gigante; card nunca cobre o alvo
+  // spotlight com box-shadow gigante; card nunca cobre o alvo.
+  // O retângulo é grampeado na viewport: elementos colados na borda
+  // (ex: composer do chat, sempre no pé da tela) tinham o contorno
+  // cortado embaixo e o destaque parecia cobrir só a parte de cima
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const sTop = Math.max(0, rect.top - PAD);
+  const sLeft = Math.max(0, rect.left - PAD);
+  const sRight = Math.min(vw, rect.right + PAD);
+  const sBottom = Math.min(vh, rect.bottom + PAD);
   const spot = {
     position: 'fixed',
-    top: rect.top - PAD,
-    left: rect.left - PAD,
-    width: rect.width + PAD * 2,
-    height: rect.height + PAD * 2,
+    top: sTop,
+    left: sLeft,
+    width: Math.max(0, sRight - sLeft),
+    height: Math.max(0, sBottom - sTop),
     borderRadius: 16,
     boxShadow: '0 0 0 9999px rgba(8,5,16,.68)',
     outline: '2px solid var(--accent)',
