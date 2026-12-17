@@ -34,6 +34,9 @@ for (let i = 0; i < PEOPLE.length; i++) {
 }
 await db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,datetime('now','+30 days'))`)
   .run('demo-token-marina', 'fake-me');
+// Marina premium + dentro do rolê principal: libera 😘 (lista de pretendentes)
+// e 🛻 (carona) nos prints
+await db.prepare(`UPDATE users SET is_premium=1 WHERE id='fake-me'`).run();
 
 // centro de Brasília; espalha ~3km
 const JIT = (lat, lng, m) => [
@@ -109,6 +112,41 @@ const liveComments = ['Essa vista tá absurda 🔥', 'O som tá chedíssimo', 'C
 for (const [i, b] of liveComments.entries()) {
   await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind, in_live, created_at) VALUES (?,?,?, 'text', 1, ?)`)
     .run('fake-p1', uid(2 + i), b, mins(4 + i * 3));
+}
+
+// Marina dentro do rolê principal (check-in depois das parties existirem)
+await db.prepare(`INSERT INTO checkins (user_id, party_id, lat, lng, last_seen) VALUES ('fake-me','fake-p1',-15.786,-47.887,datetime('now'))`).run();
+
+// paquera: flirts mirando a Marina (kind='flirt', body {t,n,line})
+const FLIRTS = [
+  [2, 'Com esse look você roubou a cena hoje 🔥'],
+  [4, 'Se não sair comigo depois do set eu vou ficar triste'],
+  [6, 'A pista tá lotada mas eu só consigo te ver'],
+  [9, ' salva um espaço na roda pra mim? '],
+  [11, 'Amo o que você posta, bora tomar um depois?'],
+];
+for (const [u, line] of FLIRTS) {
+  const name = PEOPLE[u - 1][0];
+  await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind, created_at) VALUES (?,?,?, 'flirt', ?)`)
+    .run('fake-p1', uid(u), JSON.stringify({ t: 'fake-me', n: name, line: line.trim() }), mins(20 + u * 4));
+}
+
+// carona: ofertas e pedidos abertos no rolê
+const RIDES = [
+  ['offer', 'Saindo 23h do Plano Piloto, volto 4h', 3],
+  ['offer', 'Moto até o Setor Norte, mando áudio', 8],
+  ['request', 'Preciso de carona ida e volta, saio do Guará', 5],
+  ['request', 'Alguém vindo do Plano Piloto?', 10],
+  ['offer', 'Carro, aceito dividir a corrida', 12],
+];
+for (const [dir, note, u] of RIDES) {
+  const r = await db.prepare(`INSERT INTO rides (party_id, user_id, direction, note, status, created_at) VALUES (?,?,?,?,'open',?)`)
+    .run('fake-p1', uid(u), dir, note, mins(30 + u * 3));
+  // algumas caronas já com chamada aceita, pra lista parecer movimentada
+  if (u === 3 || u === 8) {
+    await db.prepare(`INSERT INTO ride_calls (ride_id, caller_id, status, created_at) VALUES (?,?,'accepted',?)`)
+      .run(r.lastInsertRowid, uid((u + 2) % PEOPLE.length + 1), mins(15));
+  }
 }
 
 console.log('🌱 seed demo ok:', PARTIES.length, 'rolês,', PEOPLE.length + 1, 'usuários');
