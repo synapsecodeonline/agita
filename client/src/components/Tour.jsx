@@ -31,7 +31,9 @@ const TOURS = {
   archive: {
     next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
     steps: [
-      { sel: '.archive-list', opt: true, title: 'Bate-papos encerrados', text: 'Cada card é um rolê que já aconteceu: data, duração, pico de gente, fotos e a conversa inteira. Toca pra reviver.' },
+      // alvo é o título da página (sempre existe) — se mirasse .archive-list,
+      // usuário free/vazio pulava o passo e ficava preso aqui sem "Entendi"
+      { sel: '.archive .page-title', title: 'Bate-papos encerrados', text: 'Os rolês que já aconteceram ficam guardados aqui: data, duração, fotos e a conversa inteira. Recurso Premium.' },
     ],
   },
   event: {
@@ -169,9 +171,10 @@ export default function Tour() {
   useEffect(() => {
     if (!run) return;
     const steps = TOURS[run.ctx].steps;
-    // passos esgotados sem clique do usuário: só fecha o tour, sem navegar —
-    // voltar pra outra tela só acontece no "Entendi"/fim clicado
-    if (run.idx >= steps.length) { finish(run.ctx, false); return; }
+    // passos esgotados sem clique do usuário: home ainda encadeia pra
+    // Encerradas (fluxo do tour); archive NÃO navega — só volta pra
+    // Encontrar rolê quando o usuário clica "Entendi"
+    if (run.idx >= steps.length) { finish(run.ctx, run.ctx !== 'archive'); return; }
     const step = steps[run.idx];
     const key = `${run.ctx}:${run.idx}`;
     let dead = false;
