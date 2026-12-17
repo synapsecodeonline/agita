@@ -2,7 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { demoSet } from '../demoTour.js';
 
-// passos do bate-papo, compartilhados entre rolê real e o fake do tour
+// passos do bate-papo: o roteiro COMPLETO (rolê real) e o ENCOTADO do
+// tour (bate-papo fake) - no tour só as funcionalidades principais
 const PARTY_STEPS = [
   { sel: '.party-header-info', title: 'Seu rolê', text: 'Nome, tipo e capa do rolê. Na engrenagem ⚙️ das ações ficam as opções de quem organiza.' },
   { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
@@ -11,6 +12,8 @@ const PARTY_STEPS = [
   { sel: '[data-tour="chat-input"]', opt: true, title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
   { sel: '.live-bar', opt: true, title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
 ];
+const DEMO_PARTY_STEPS = PARTY_STEPS.filter(s =>
+  ['.chat-tabs', '.chat', '[data-tour="chat-input"]', '.live-bar'].includes(s.sel));
 
 // act:'click' clica no alvo ao abrir o passo (troca de aba etc.)
 // next aceita string ou lista: o primeiro destino cujo tour ainda não
@@ -38,7 +41,7 @@ const TOURS = {
     next: '/arquivo',
     nextIfPending: true,
     homeFallback: true,
-    steps: PARTY_STEPS,
+    steps: DEMO_PARTY_STEPS,
   },
   archive: {
     next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
@@ -198,7 +201,7 @@ export default function Tour() {
     if ((ctx === 'home' || ctx === 'archive' || ctx === 'demoParty') && !done) demoSet(true);
     else demoSet(false);
     if (done) return;
-    const t = setTimeout(() => { try { localStorage.setItem(`agita_tour_${ctx}`, '1'); } catch {} setRun({ ctx, idx: 0 }); }, 700);
+    const t = setTimeout(() => { try { localStorage.setItem(`agita_tour_${ctx}`, '1'); } catch {} setRun({ ctx, idx: 0 }); }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx]);
@@ -222,7 +225,7 @@ export default function Tour() {
       // não pode deixar a tela escura parada — era o "delay" sentido
       // antes do card "Não se interessou?"
       const tries = step.opt ? 2 : 12;
-      const tick = step.opt ? 220 : 300;
+      const tick = step.opt ? 160 : 220;
       for (let i = 0; i < tries && !dead; i++) {
         const el = document.querySelector(step.sel);
         const r = el && el.getBoundingClientRect();
@@ -235,13 +238,13 @@ export default function Tour() {
             await new Promise(r2 => setTimeout(r2, tick));
             if (dead) return;
           } else {
-            await new Promise(r2 => setTimeout(r2, 60));
+            await new Promise(r2 => setTimeout(r2, 40));
             if (dead) return;
           }
           if (step.act === 'click' && !clickedRef.current[key]) {
             clickedRef.current[key] = 1;
             el.click();
-            await new Promise(r2 => setTimeout(r2, 400));
+            await new Promise(r2 => setTimeout(r2, 280));
             if (dead) return;
           }
           const r2 = el.getBoundingClientRect();

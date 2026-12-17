@@ -1550,7 +1550,10 @@ export default function Home() {
 
       {tab === 'explore' && (
       <>
-      {evSync && (
+      {/* durante o tour a barra de progresso não aparece: o roteiro
+          usa dados fake e uma barra de "atualizando" no meio quebra o
+          fluxo (e o lock do mapa junto) */}
+      {evSync && !demoOn() && (
         <div className="ev-sync">
           <div className="ev-sync-label">
             📡 Atualizando eventos de <b>{evSync.city}</b> · raio de 80 km…
@@ -1768,7 +1771,7 @@ export default function Home() {
         {/* coleta rodando (barra de progresso): mapa fica visualmente
             normal mas TODO gesto é bloqueado, nada de arrastar, pinçar,
             clicar em marcador ou botão do mapa até a atualização acabar */}
-        {syncing && <div className="map-sync-lock" />}
+        {syncing && !demoOn() && <div className="map-sync-lock" />}
       </div>
       </>
       </>
