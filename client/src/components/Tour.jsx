@@ -153,6 +153,14 @@ export default function Tour() {
     else setRun({ ...run, idx: run.idx + 1 });
   };
 
+  // "Encerrar": termina o tour na hora e volta pra Encontrar rolê,
+  // sem passar pelo resto das funcionalidades
+  const quit = () => {
+    if (!run) return;
+    finish(run.ctx, false);
+    navigate('/');
+  };
+
   // (re)inicia o tour do contexto atual se ainda não rodou nele
   useEffect(() => {
     setRun(null);
@@ -290,7 +298,7 @@ export default function Tour() {
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
         <div className="tour-btns">
-          <button type="button" className="tour-skip" onClick={() => finish(run.ctx, false)}>Pular</button>
+          <button type="button" className="tour-skip" onClick={quit}>Encerrar</button>
           <button type="button" className="tour-next" onClick={next}>
             {last ? 'Entendi' : 'Próximo'}
           </button>
