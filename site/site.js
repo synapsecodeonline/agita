@@ -6,26 +6,6 @@ try {
   }
 } catch (e) {}
 
-// celular da seção "app em ação": cada GIF tem 5s, troca quando termina
-(function () {
-  var img = document.getElementById('actionGif');
-  if (!img) return;
-  var gifs = ['mapa', 'criar', 'batepapo', 'paquera', 'carona', 'live', 'premium'];
-  var i = gifs.indexOf('live'); // começa na live (a mais dinâmica)
-  setInterval(function () {
-    i = (i + 1) % gifs.length;
-    img.src = '/site/assets/gifs/' + gifs[i] + '.gif';
-  }, 5200);
-})();
-
-// status bar do iPhone flutuante mostra a hora real
-(function () {
-  var t = document.querySelector('.ios-time');
-  if (!t) return;
-  var d = new Date();
-  t.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-})();
-
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
 // download por links que abrem o app direto no Safari/PWA
 (function () {
