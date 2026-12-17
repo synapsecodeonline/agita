@@ -433,9 +433,18 @@ footer {
   aspect-ratio: 9 / 16;
 }
 .iphone-screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ios-bar {
+  position: absolute; top: 0; left: 0; right: 0; height: 30px; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 24px 0 30px; color: #fff;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+  pointer-events: none;
+}
+.ios-icons { display: inline-flex; align-items: center; gap: 6px; color: #fff; }
 .island {
-  position: absolute; top: 21px; left: 50%; transform: translateX(-50%);
-  width: 88px; height: 24px; background: #000; border-radius: 999px; z-index: 3;
+  position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+  width: 84px; height: 23px; background: #000; border-radius: 999px; z-index: 3;
 }
 .ibtn {
   position: absolute; background: #333336; border-radius: 4px;

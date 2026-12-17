@@ -18,6 +18,14 @@ try {
   }, 5200);
 })();
 
+// status bar do iPhone flutuante mostra a hora real
+(function () {
+  var t = document.querySelector('.ios-time');
+  if (!t) return;
+  var d = new Date();
+  t.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+})();
+
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
 // download por links que abrem o app direto no Safari/PWA
 (function () {
