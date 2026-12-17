@@ -6,6 +6,18 @@ try {
   }
 } catch (e) {}
 
+// celular da seção "app em ação": revezas os GIFs do app a cada 5s
+(function () {
+  var img = document.getElementById('actionGif');
+  if (!img) return;
+  var gifs = ['mapa', 'criar', 'batepapo', 'paquera', 'carona', 'live', 'premium'];
+  var i = gifs.indexOf('live'); // começa na live (a mais dinâmica)
+  setInterval(function () {
+    i = (i + 1) % gifs.length;
+    img.src = '/site/assets/gifs/' + gifs[i] + '.gif';
+  }, 5000);
+})();
+
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
 // download por links que abrem o app direto no Safari/PWA
 (function () {
