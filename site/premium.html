@@ -63,18 +63,18 @@
   <div class="premium-card-site">
     <div class="premium-gem">💎</div>
     <h1>Agita Premium</h1>
-    <p class="premium-tag">Pra quem vive o rolê</p>
+    <p class="premium-tag">Para quem vive o rolê</p>
 
     <div class="premium-price">
       <span class="price-now">R$ 9,90</span>
       <span class="price-per">/mês</span>
     </div>
-    <p class="premium-hint">Cancele quando quiser. Sem fidelidade.</p>
+    <p class="premium-hint">Cancele quando quiser, sem fidelidade.</p>
 
     <ul class="premium-feats">
-      <li><span class="pf-icon">🔒</span><div><b>Rolê secreto com bate-papo</b><p>Cria rolê invisíveis no mapa, só entra quem tem o link.</p></div></li>
-      <li><span class="pf-icon">🕰️</span><div><b>Encerradas</b><p>Reviva cada rolê: quem foi, duração, fotos e estatísticas da noite.</p></div></li>
-      <li><span class="pf-icon">🛻</span><div><b>Carona</b><p>Pede ou oferece carona dentro do rolê e combina na hora.</p></div></li>
+      <li><span class="pf-icon">🔒</span><div><b>Rolê secreto com bate-papo</b><p>Crie rolês invisíveis no mapa — só entra quem tem o link.</p></div></li>
+      <li><span class="pf-icon">🕰️</span><div><b>Encerradas</b><p>Reviva cada rolê: quem foi, quanto durou, fotos e estatísticas da noite.</p></div></li>
+      <li><span class="pf-icon">🛻</span><div><b>Carona</b><p>Peça ou ofereça carona dentro do rolê e combine na hora.</p></div></li>
       <li><span class="pf-icon">😘</span><div><b>Quem te paquerou</b><p>Descubra quem te cantou e mande a cantada com nome.</p></div></li>
     </ul>
 
@@ -136,7 +136,7 @@
     area.innerHTML =
       '<a class="btn btn-primary" style="display:inline-block;padding:13px 26px;text-decoration:none" href="/api/auth/google/start?next=/premium">' +
       'Entrar com Google</a>' +
-      '<p class="premium-note">Login rápido com Google, é a mesma conta que você usa no app.</p>';
+      '<p class="premium-note">Login rápido com Google. É a mesma conta que você usa no app.</p>';
     if (prefillNote) say(prefillNote);
   }
 
@@ -148,11 +148,11 @@
         '<div class="premium-active">✅ Premium ativo</div><br>' +
         '<button class="btn btn-ghost" id="btn-manage">Gerenciar assinatura</button>' +
         '<br><a class="premium-logout" href="#" id="btn-out">Não é você? Sair</a>' +
-        '<p class="premium-note">Vale no app também, é a mesma conta.</p>';
+        '<p class="premium-note">Vale no app também: é a mesma conta.</p>';
       document.getElementById('btn-manage').onclick = function () {
         api('/billing/portal', { method: 'POST', body: '{}' }).then(function (r) {
           if (r.ok && r.data.url) location.href = r.data.url;
-          else say(r.data.error || 'Não consegui abrir o portal de assinatura');
+          else say(r.data.error || 'Não foi possível abrir o portal de assinatura');
         });
       };
       document.getElementById('btn-out').onclick = function (e) {
@@ -173,7 +173,7 @@
         if (r.ok && r.data.url) { location.href = r.data.url; return; }
         b.disabled = false; b.textContent = 'Assinar por R$ 9,90/mês';
         if (r.data && r.data.need_account) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} location.reload(); return; }
-        say(r.data.error || 'Não consegui abrir o pagamento, tenta de novo');
+        say(r.data.error || 'Não foi possível abrir o pagamento. Tente novamente.');
       });
     };
     document.getElementById('btn-out').onclick = function (e) {
@@ -188,7 +188,7 @@
         api('/me').then(function (r) {
           if (r.ok && r.data.user && r.data.user.is_premium) {
             clearInterval(t); location.reload();
-          } else if (++n > 15) { clearInterval(t); say('Pagamento recebido, seu Premium ativa em instantes.'); }
+          } else if (++n > 15) { clearInterval(t); say('Pagamento recebido! Seu Premium será ativado em instantes.'); }
         });
       }, 2500);
     }
@@ -198,7 +198,7 @@
   api('/me').then(function (r) {
     if (r.ok && r.data.user) { renderUser(r.data.user); return; }
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
-    renderLogin('Sua sessão expirou, entra de novo.');
+    renderLogin('Sua sessão expirou. Entre novamente.');
   });
 })();
 </script>
