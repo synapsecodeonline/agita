@@ -6,7 +6,7 @@ try {
   }
 } catch (e) {}
 
-// celular da seção "app em ação": revezas os GIFs do app a cada 5s
+// celular da seção "app em ação": cada GIF tem 5s, troca quando termina
 (function () {
   var img = document.getElementById('actionGif');
   if (!img) return;
@@ -15,7 +15,7 @@ try {
   setInterval(function () {
     i = (i + 1) % gifs.length;
     img.src = '/site/assets/gifs/' + gifs[i] + '.gif';
-  }, 9000);
+  }, 5200);
 })();
 
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
