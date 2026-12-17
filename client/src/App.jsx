@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useRef, createContext, useContext } from 'react';
-import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, NavLink, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { ensureAuth, setToken, getToken, api, claimDevice, claimPending, appOnlyMode, setAppOnlyMode, closeLoginPopup, getDeviceId } from './api.js';
 import Home from './pages/Home.jsx';
 import Party from './pages/Party.jsx';
+import DemoParty from './pages/DemoParty.jsx';
 import Archive from './pages/Archive.jsx';
 import EventPage from './pages/EventPage.jsx';
 import Premium from './pages/Premium.jsx';
@@ -12,6 +13,12 @@ import Tour from './components/Tour.jsx';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
+
+// /festa/demo-* é o bate-papo fake do tour guiado; o resto é rolê real
+function PartyRoute() {
+  const { id } = useParams();
+  return id?.startsWith('demo-') ? <DemoParty /> : <Party />;
+}
 
 // Premium abre como modal por cima do app, ✕ ou clique fora volta pra onde estava
 function PremiumRoute() {
@@ -507,7 +514,7 @@ export default function App() {
         <main>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/festa/:id" element={<Party />} />
+            <Route path="/festa/:id" element={<PartyRoute />} />
             <Route path="/evento/:id" element={<EventPage />} />
             <Route path="/arquivo" element={<Archive />} />
           </Routes>

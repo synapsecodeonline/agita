@@ -2,11 +2,23 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { demoSet } from '../demoTour.js';
 
+// passos do bate-papo, compartilhados entre rolê real e o fake do tour
+const PARTY_STEPS = [
+  { sel: '.party-header-info', title: 'Seu rolê', text: 'Nome, tipo e capa do rolê. Na engrenagem ⚙️ das ações ficam as opções de quem organiza.' },
+  { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
+  { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem te paquerou e 🛻 carona.' },
+  { sel: '.chat', title: 'Mensagens', text: 'A conversa do rolê em tempo real. Mensagens de quem tá longe ou ao vivo vêm marcadas.' },
+  { sel: '[data-tour="chat-input"]', opt: true, title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
+  { sel: '.live-bar', opt: true, title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
+];
+
 // act:'click' clica no alvo ao abrir o passo (troca de aba etc.)
+// next aceita string ou lista: o primeiro destino cujo tour ainda não
+// rodou ganha; homeFallback volta pra home se nenhum pendente
 const TOURS = {
   home: {
-    next: '/arquivo', // tour encadeado: termina em Encerradas
-    nextIfPending: true, // só navega se o tour de Encerradas ainda não rodou
+    next: ['/festa/demo-p2', '/arquivo'], // entra num bate-papo fake e depois Encerradas
+    nextIfPending: true, // só navega se o próximo tour da cadeia ainda não rodou
     steps: [
       { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
@@ -19,15 +31,14 @@ const TOURS = {
       { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Bar, show, festa, praia… o tipo colore o rolê no mapa e filtra as listas.' },
     ],
   },
-  party: {
-    steps: [
-      { sel: '.party-header-info', title: 'Seu rolê', text: 'Nome, tipo e capa do rolê. Na engrenagem ⚙️ das ações ficam as opções de quem organiza.' },
-      { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
-      { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem te paquerou e 🛻 carona.' },
-      { sel: '.chat', title: 'Mensagens', text: 'A conversa do rolê em tempo real. Mensagens de quem tá longe ou ao vivo vêm marcadas.' },
-      { sel: '[data-tour="chat-input"]', opt: true, title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
-      { sel: '.live-bar', opt: true, title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
-    ],
+  party: { steps: PARTY_STEPS },
+  // bate-papo FAKE do tour (/festa/demo-*): mesmo roteiro do rolê real,
+  // mas encadeia pra Encerradas e, se ela já rodou, volta pra home
+  demoParty: {
+    next: '/arquivo',
+    nextIfPending: true,
+    homeFallback: true,
+    steps: PARTY_STEPS,
   },
   archive: {
     next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
@@ -57,6 +68,7 @@ const GAP = 14;
 const MARGIN = 12;
 
 function ctxFor(pathname) {
+  if (pathname.includes('/festa/demo-')) return 'demoParty';
   if (pathname.includes('/festa/')) return 'party';
   if (pathname.includes('/arquivo')) return 'archive';
   if (pathname.includes('/evento/')) return 'event';
@@ -136,18 +148,23 @@ export default function Tour() {
     setPos(null);
     setStepNo(0);
     shownRef.current = 0;
-    const dest = TOURS[c]?.next;
-    let chained = false;
-    if (auto && dest) {
+    // next pode ser lista: vai pro primeiro destino cujo tour ainda não
+    // rodou (pula etapas da cadeia que o usuário já viu)
+    const dests = TOURS[c]?.next ? [].concat(TOURS[c].next) : [];
+    let target = null;
+    for (const d of dests) {
       let pending = true;
       if (TOURS[c].nextIfPending) {
-        const flag = `agita_tour_${ctxFor(dest)}`;
+        const flag = `agita_tour_${ctxFor(d)}`;
         try { pending = !localStorage.getItem(flag); } catch {}
       }
-      if (pending) { navigate(dest); chained = dest === '/arquivo'; }
+      if (pending) { target = d; break; }
     }
-    // dados fake do tour: só sobrevivem na ponte home→Encerradas; em
-    // qualquer outro fim (Entendi final, Encerrar, tour sem cadeia) some
+    if (!target && TOURS[c].homeFallback) target = '/';
+    // dados fake do tour: só sobrevivem dentro da cadeia (bate-papo
+    // fake e Encerradas); qualquer outro fim limpa e o user começa do zero
+    const chained = !!(auto && target && target !== '/');
+    if (auto && target) navigate(target);
     if (!chained) demoSet(false);
   };
 
@@ -175,10 +192,10 @@ export default function Tour() {
     shownRef.current = 0;
     if (!tour) { demoSet(false); return; }
     const done = !!localStorage.getItem(`agita_tour_${ctx}`);
-    // home e Encerradas são os contextos do tour encadeado: ligam os
-    // dados fake pra cada seção ter conteúdo; qualquer outro contexto
-    // (ou tour já rodado) garante que eles estão desligados
-    if ((ctx === 'home' || ctx === 'archive') && !done) demoSet(true);
+    // home, bate-papo fake e Encerradas são os contextos do tour
+    // encadeado: ligam os dados fake pra cada seção ter conteúdo;
+    // qualquer outro contexto (ou tour já rodado) desliga tudo
+    if ((ctx === 'home' || ctx === 'archive' || ctx === 'demoParty') && !done) demoSet(true);
     else demoSet(false);
     if (done) return;
     const t = setTimeout(() => { try { localStorage.setItem(`agita_tour_${ctx}`, '1'); } catch {} setRun({ ctx, idx: 0 }); }, 700);

@@ -524,8 +524,9 @@ export default function Home() {
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
     const anchor = pos;
-    // eventos fake do tour entram junto: seção e marcadores nunca vazios
-    const src = demoOn() ? [...events, ...DEMO_EVENTS] : events;
+    // durante o tour as seções mostram SÓ os exemplos fake (nunca dados
+    // reais misturados): o roteiro é sempre o mesmo, pra qualquer usuário
+    const src = demoOn() ? DEMO_EVENTS : events;
     // en-CA devolve "2026-12-14,  21:00", vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
@@ -1116,8 +1117,8 @@ export default function Home() {
     }, d));
   }
 
-  // locais quentes + exemplos fake do tour (seção de previsão)
-  const busyList = demoOn() ? [...busyVenues, ...DEMO_BUSY] : busyVenues;
+  // locais quentes: durante o tour só os exemplos fake aparecem
+  const busyList = demoOn() ? DEMO_BUSY : busyVenues;
   // toque num item da lista = usuário comandou a câmera: trava o FitAll
   // (navLock 8s + camHold até apertar 📍) senão a próxima atualização de
   // eventos/rolês sequestrava o mapa de volta e ele "passeava"
@@ -1251,9 +1252,10 @@ export default function Home() {
   // e aparece com cadeado 🔒.
   const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
   const STATUS_RANK = { LIVE: 0, COOLING: 1, CANDIDATE: 2 };
-  // rolês fake do tour: só visual (demo:true), nunca são "seus" e os
-  // toques são barrados em openParty/openEvent/openVenueChat
-  const partySrc = demoOn() ? [...parties, ...DEMO_PARTIES] : parties;
+  // rolês fake do tour SUBSTITUEM os reais enquanto ele roda: roteiro
+  // idêntico pra todo mundo e nenhuma lista depende de ter conteúdo.
+  // demo:true → nunca é "seu rolê" e os toques viram toast, sem navegar
+  const partySrc = demoOn() ? DEMO_PARTIES : parties;
   const sortedParties = pos
     ? [...partySrc].sort((a, b) =>
         (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) || partyDist(a) - partyDist(b))
