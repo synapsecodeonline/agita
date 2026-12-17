@@ -418,17 +418,19 @@ footer {
 @media (min-width: 1500px) {
   .site-phone { display: block; }
 }
-/* moldura de iPhone: titânio, Dynamic Island, botões laterais */
+/* iPhone 17 Pro: alumínio, Dynamic Island, action button, bezel preto */
 .iphone {
   position: relative; width: 100%;
-  background: linear-gradient(160deg, #4a4a4e 0%, #2a2a2d 30%, #1a1a1c 60%, #333336 100%);
-  border-radius: 58px; padding: 11px;
+  background: linear-gradient(155deg, #e2e2e6 0%, #a9a9b0 22%, #d4d4d9 45%, #8f8f96 68%, #c6c6cc 100%);
+  border: 1px solid rgba(255, 255, 255, .5);
+  border-radius: 58px; padding: 10px;
   box-shadow: 0 34px 80px rgba(0, 0, 0, .6),
-    0 0 0 1px rgba(255, 255, 255, .07) inset,
-    0 2px 6px rgba(255, 255, 255, .08) inset;
+    0 0 0 1px rgba(0, 0, 0, .35) inset,
+    0 2px 5px rgba(255, 255, 255, .35) inset;
 }
 .iphone-screen {
   position: relative;
+  border: 2px solid #000;
   border-radius: 47px; overflow: hidden; background: #000;
   aspect-ratio: 9 / 16;
 }
@@ -447,13 +449,15 @@ footer {
   width: 84px; height: 23px; background: #000; border-radius: 999px; z-index: 3;
 }
 .ibtn {
-  position: absolute; background: #333336; border-radius: 4px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+  position: absolute; background: linear-gradient(180deg, #8e8e93, #6e6e73);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25);
 }
-.ibtn-mute  { left: -3px; top: 118px; width: 4px; height: 30px; border-radius: 4px 0 0 4px; }
-.ibtn-vup   { left: -3px; top: 170px; width: 4px; height: 58px; border-radius: 4px 0 0 4px; }
-.ibtn-vdown { left: -3px; top: 240px; width: 4px; height: 58px; border-radius: 4px 0 0 4px; }
-.ibtn-power { right: -3px; top: 185px; width: 4px; height: 88px; border-radius: 0 4px 4px 0; }
+.ibtn-action { left: -3px; top: 92px;  width: 4px; height: 26px; border-radius: 4px 0 0 4px; background: linear-gradient(180deg, #f0a35e, #d97f2e); }
+.ibtn-mute   { left: -3px; top: 128px; width: 4px; height: 30px; border-radius: 4px 0 0 4px; }
+.ibtn-vup    { left: -3px; top: 170px; width: 4px; height: 58px; border-radius: 4px 0 0 4px; }
+.ibtn-vdown  { left: -3px; top: 240px; width: 4px; height: 58px; border-radius: 4px 0 0 4px; }
+.ibtn-power  { right: -3px; top: 185px; width: 4px; height: 88px; border-radius: 0 4px 4px 0; }
 
 /* ---------- responsivo ---------- */
 @media (max-width: 1150px) {
