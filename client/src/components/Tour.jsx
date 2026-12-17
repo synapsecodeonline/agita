@@ -144,11 +144,41 @@ export default function Tour() {
   const cardRef = useRef(null);
   const clickedRef = useRef({});
   const shownRef = useRef(0);
+  const liftRef = useRef(null); // elemento com margem temporária do tour
+
+  // Elemento colado na borda da tela (composer do chat fica no pé):
+  // sem espaço em volta o spotlight não consegue circundar com folga —
+  // e no Android a base pode ficar atrás da barra de navegação.
+  // Sobe/desce o elemento alguns px SÓ durante o passo e restaura depois.
+  const unlift = () => {
+    const l = liftRef.current;
+    if (l) {
+      l.el.style.marginTop = l.mt;
+      l.el.style.marginBottom = l.mb;
+      liftRef.current = null;
+    }
+  };
+  const lift = (el) => {
+    unlift();
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const nearBottom = r.bottom > vh - 28;
+    const nearTop = r.top < 12;
+    if (!nearBottom && !nearTop) return;
+    liftRef.current = {
+      el,
+      mt: el.style.marginTop,
+      mb: el.style.marginBottom,
+    };
+    if (nearBottom) el.style.marginBottom = '18px';
+    if (nearTop) el.style.marginTop = '14px';
+  };
 
   // auto=true só quando o usuário chega no fim clicando "Entendi" (ou os
   // passos se esgotam); "Pular" não encadeia pro próximo tour
   const finish = (c, auto) => {
     try { localStorage.setItem(`agita_tour_${c}`, '1'); } catch {}
+    unlift();
     setRun(null);
     setRect(null);
     setPos(null);
@@ -191,6 +221,7 @@ export default function Tour() {
 
   // (re)inicia o tour do contexto atual se ainda não rodou nele
   useEffect(() => {
+    unlift();
     setRun(null);
     setRect(null);
     setPos(null);
@@ -252,6 +283,8 @@ export default function Tour() {
           }
           const r2 = el.getBoundingClientRect();
           if (r2.width > 0) {
+            // colado na borda? afasta o elemento pra spotlight circular tudo
+            lift(el);
             shownRef.current += 1;
             setStepNo(shownRef.current);
             setRect(rectOf(el));
@@ -262,7 +295,7 @@ export default function Tour() {
       }
       if (!dead) setRun(r => (r && r.idx === run.idx ? { ...r, idx: r.idx + 1 } : r));
     })();
-    return () => { dead = true; };
+    return () => { dead = true; unlift(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.ctx, run?.idx]);
 

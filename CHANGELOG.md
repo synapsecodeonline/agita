@@ -39,7 +39,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - IntroGate: aviso de lentidão após 15s não diz mais "muitos logins" (era falso positivo)
 
 ### Corrigido
-- Tour: spotlight do card era cortado na borda inferior da tela em elementos colados no pé (composer do chat) — retângulo agora é grampeado na viewport e circunda o elemento inteiro
+- Tour: spotlight do card era cortado na borda inferior da tela em elementos colados no pé (composer do chat) — retângulo grampeado na viewport e o elemento ganha margem temporária durante o passo pra ser circundado inteiro (fora do alcance da barra de navegação do Android)
 - Tour: card do passo do campo de mensagem caía sempre embaixo da tela cobrindo o input (`rectOf` não retornava `right`/`bottom` → cálculo de espaço livre virava `NaN`)
 - Tour: passos opcionais esperavam ~1s com a tela escura parada (sensação de "delay" antes de algumas seções) — agora desistem em ~450ms; transições entre passos/seções ~2× mais rápidas
 - Tour: barra de progresso "Atualizando eventos" e lock do mapa não aparecem durante o tour (dados são fake)
