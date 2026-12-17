@@ -409,6 +409,10 @@ footer {
 .prose hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
 
 /* ---------- responsivo ---------- */
+@media (max-width: 1150px) {
+  .nav-links { gap: 8px; }
+  .nav-links a { font-size: .8rem; }
+}
 @media (max-width: 900px) {
   .nav-links a:not(.nav-cta) { display: none; }
 }
