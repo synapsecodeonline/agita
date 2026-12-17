@@ -1070,7 +1070,7 @@ export default function Home() {
       });
       if (res.ok) { navigate('/festa/' + res.data.party.id); return; }
       if (res.data?.premium) {
-        notify('🔒 Rolê secreto é premium');
+        notify('🔒 Rolê secreto com bate-papo é premium');
         try { localStorage.setItem('agita_premium_from', '/'); } catch {}
         navigate('/premium');
       }
@@ -1861,7 +1861,7 @@ export default function Home() {
             <p className="hint">Depois de criado, o link fica no topo do bate-papo pra você copiar e mandar no WhatsApp. Recurso premium 🔒</p>
             <div className="confirm-actions">
               <button className="btn-secondary" onClick={() => setSecretInfo(false)}>Agora não</button>
-              <button className="btn-primary" onClick={() => { setSecretInfo(false); checkin(true); }}>🔒 Criar rolê secreto</button>
+              <button className="btn-primary" onClick={() => { setSecretInfo(false); checkin(true); }}>🔒 Criar rolê secreto com bate-papo</button>
             </div>
           </div>
         </div>
