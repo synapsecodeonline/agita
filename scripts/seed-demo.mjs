@@ -15,8 +15,8 @@ const PEOPLE = [
 ];
 const avatar = name => `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(name)}`;
 
-// fotos reais de roda de samba (Wikimedia Commons, sem chave de API)
-const LIVE_FRAME = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/HK_TST_night_%E6%9F%8F%E9%BA%97%E8%B3%BC%E7%89%A9%E5%A4%A7%E9%81%93_Park_Lane_Shopper%27s_Boulevard_%E5%B7%B4%E8%A5%BF_Brasil_%E6%A3%AE%E5%B7%B4%E8%88%9E%E5%A8%98_Samba_female_dancers_Nov-2010_02.JPG/960px-HK_TST_night_%E6%9F%8F%E9%BA%97%E8%B3%BC%E7%89%A9%E5%A4%A7%E9%81%93_Park_Lane_Shopper%27s_Boulevard_%E5%B7%B4%E8%A5%BF_Brasil_%E6%A3%AE%E5%B7%B4%E8%88%9E%E5%A8%98_Samba_female_dancers_Nov-2010_02.JPG';
+// fotos reais de festa/roda de samba (Pexels/Wikimedia, sem chave de API)
+const LIVE_FRAME = 'https://images.pexels.com/photos/7192861/pexels-photo-7192861.jpeg?auto=compress&cs=tinysrgb&w=810&h=1440&fit=crop';
 const RODA_FOTO = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg/960px-Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg';
 
 // limpa seed anterior (cascade apaga checkins/messages/etc.)
