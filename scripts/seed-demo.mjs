@@ -15,9 +15,9 @@ const PEOPLE = [
 ];
 const avatar = name => `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(name)}`;
 
-// fotos reais de festa/roda de samba (Pexels/Wikimedia, sem chave de API)
+// fotos reais de festa eletrônica (Pexels, sem chave de API)
 const LIVE_FRAME = 'https://images.pexels.com/photos/7192861/pexels-photo-7192861.jpeg?auto=compress&cs=tinysrgb&w=810&h=1440&fit=crop';
-const RODA_FOTO = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg/960px-Samba_Arniqueiras_roda_de_samba_aberta_em_aguas_claras%2C_Bras%C3%ADlia%2C_DF.jpg';
+const FESTA_FOTO = 'https://images.pexels.com/photos/7192861/pexels-photo-7192861.jpeg?auto=compress&cs=tinysrgb&w=900&h=700&fit=crop';
 
 // limpa seed anterior (cascade apaga checkins/messages/etc.)
 await db.prepare(`DELETE FROM sessions WHERE token LIKE 'demo-%'`).run();
@@ -42,8 +42,8 @@ const JIT = (lat, lng, m) => [
 ];
 
 const PARTIES = [
-  { id: 'fake-p1', name: 'Samba do Luizinho no Vintão', type: 'openair', lat: -15.7860, lng: -47.8870, status: 'LIVE', live: true,
-    tags: ['samba', 'mpb'], msgs: mainChat() },
+  { id: 'fake-p1', name: 'Festival Neon — Eletrônica no Parque', type: 'rave', lat: -15.7860, lng: -47.8870, status: 'LIVE', live: true,
+    tags: ['techno', 'eletronica'], msgs: mainChat() },
   { id: 'fake-p2', name: 'Rave dos Cosmos — Set 4', type: 'rave', lat: -15.8020, lng: -47.8650, status: 'LIVE', live: true,
     tags: ['techno', 'rave'], msgs: chat2() },
   { id: 'fake-p3', name: 'After do Bloco da Saída', type: 'after', lat: -15.8150, lng: -47.9050, status: 'LIVE',
@@ -119,31 +119,31 @@ function mainChat() {
   const out = [];
   let t = 130;
   const add = (u, b, k, extra = {}) => { out.push({ u, b, k, t: mins(t--), ...extra }); return out.length - 1; };
-  add(3, 'Aquecendo a voz já? Hoje o samba vai pegar fogo');
+  add(3, 'O set do Nexus começou, que energia é essa');
   add(6, 'Tô saindo do Setor Norte, 15 min');
-  add(9, 'Levei a caixinha de som, som bom garante a roda');
-  add(2, 'Confia, o Luizinho toca até as 2h da manhã');
-  add(5, RODA_FOTO, 'photo');
-  add(4, 'JA CHEGUEI, olha esse movimento', 'reply', { refIdx: 4 });
-  add(8, 'Alguém tem isopor? O meu acabou');
-  add(10, 'Tenho 3, te espero no coreto');
-  add(1, 'Bora marcar o ponto de encontro no coreto?');
-  add(6, 'Combinado, eu levo a rede', 'reply', { refIdx: 8 });
-  add(3, 'Samba de raiz é o que faltava em Brasília');
+  add(9, 'Levei a caixinha de som, o grave tá insuportável de bom');
+  add(2, 'O drop das 23h vai ser BRUTO, segura');
+  add(5, FESTA_FOTO, 'photo');
+  add(4, 'JA TO DENTRO, olha o tamanho da pista', 'reply', { refIdx: 4 });
+  add(8, 'Alguém tem gogó? A voz já era');
+  add(10, 'Tenho, te espero no palco principal');
+  add(1, 'Bora marcar o ponto de encontro na entrada leste?');
+  add(6, 'Combinado, eu levo a rede de descanso', 'reply', { refIdx: 8 });
+  add(3, 'House até 1h, techno depois, confia no lineup');
   add(7, 'Alguém sabe se vai chover mais tarde?');
   add(2, 'Confia no homem do tempo candango: não vai');
-  out.push({ u: 1, b: JSON.stringify({ q: 'Qual sambão não pode faltar hoje?', options: [
-    { t: 'Oração ao Caboclo', votes: [uid(1), uid(2), uid(3), uid(5), uid(7), uid(9)] },
-    { t: 'Boca de Siri', votes: [uid(4), uid(8), uid(11)] },
-    { t: 'Berimbau de Ouro', votes: [uid(6), uid(10)] },
-    { t: 'Samba de Martinho', votes: [] }] }), k: 'poll', t: mins(22) });
-  add(5, 'Oração ao Caboclo SEM DISCUSSÃO');
-  add(9, 'Boca de siri é a melhor, briga parada');
+  out.push({ u: 1, b: JSON.stringify({ q: 'Qual gênero não pode faltar hoje?', options: [
+    { t: 'Techno', votes: [uid(1), uid(2), uid(3), uid(5), uid(7), uid(9)] },
+    { t: 'Drum & bass', votes: [uid(4), uid(8), uid(11)] },
+    { t: 'House', votes: [uid(6), uid(10)] },
+    { t: 'Bass', votes: [] }] }), k: 'poll', t: mins(22) });
+  add(5, 'Techno até o sol nascer');
+  add(9, 'Drum & bass é o que salva o after');
   add(11, 'Essa energia tá contagiante 🔥');
-  add(12, 'Manda a localização exata do ponto');
-  add(3, 'Coreto do parque, entra pela entrada sul', 'reply', { refIdx: 17 });
+  add(12, 'Manda a localização exata do palco?');
+  add(3, 'Entrada leste do parque, segue o neon', 'reply', { refIdx: 17 });
   add(8, 'Já tô pronto, só falta o tanque cheio');
-  add(10, 'Alguém pra dividir o táxi depois?');
+  add(10, 'Alguém pra dividir o app de volta?');
   add(4, 'Eu vou de app, mas se alguém quiser junto eu aviso', 'reply', { refIdx: 20 });
   return out;
 }
