@@ -126,7 +126,10 @@ function cardPos(rect, cardW, cardH, vw, vh, prefer) {
 
 const rectOf = el => {
   const r = el.getBoundingClientRect();
-  return { top: r.top, left: r.left, width: r.width, height: r.height };
+  // right/bottom são usados no cálculo de "espaço livre" do cardPos;
+  // sem eles virava NaN e o card caía SEMPRE na posição fixa de baixo,
+  // cobrindo o campo de mensagem do chat
+  return { top: r.top, left: r.left, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
 };
 
 export default function Tour() {
