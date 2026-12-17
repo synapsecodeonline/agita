@@ -178,7 +178,12 @@ export default function Tour() {
     setPos(null);
 
     (async () => {
-      for (let i = 0; i < (step.opt ? 3 : 12) && !dead; i++) {
+      // passos opcionais (opt) desistem rápido: elemento que não existe
+      // não pode deixar a tela escura parada — era o "delay" sentido
+      // antes do card "Não se interessou?"
+      const tries = step.opt ? 2 : 12;
+      const tick = step.opt ? 220 : 300;
+      for (let i = 0; i < tries && !dead; i++) {
         const el = document.querySelector(step.sel);
         const r = el && el.getBoundingClientRect();
         if (el && r && r.width > 0 && r.height > 0) {
@@ -187,7 +192,7 @@ export default function Tour() {
           const inView = r.top >= 0 && r.bottom <= vh && r.left >= 0 && r.right <= vw;
           if (!inView) {
             try { el.scrollIntoView({ block: 'center' }); } catch {}
-            await new Promise(r2 => setTimeout(r2, 300));
+            await new Promise(r2 => setTimeout(r2, tick));
             if (dead) return;
           } else {
             await new Promise(r2 => setTimeout(r2, 60));
@@ -207,7 +212,7 @@ export default function Tour() {
             return;
           }
         }
-        await new Promise(r2 => setTimeout(r2, 300));
+        await new Promise(r2 => setTimeout(r2, tick));
       }
       if (!dead) setRun(r => (r && r.idx === run.idx ? { ...r, idx: r.idx + 1 } : r));
     })();

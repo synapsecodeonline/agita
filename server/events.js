@@ -967,7 +967,7 @@ async function collectBilheteria() {
     return {
       id: `bd-${slug}`, name: name.slice(0, 140), description,
       category: eventCategory(text),
-      start_at, end_at: new Date(new Date(start_at).getTime() + 12 * 3600e3).toISOString(),
+      start_at, end_at: null, // bilheteria não informa fim: leitor assume +6h (regra padrão)
       lat: geo.lat, lng: geo.lng, radius_m: eventRadius(name, description),
       geo_fallback: geo.fallback ? 1 : 0,
       url: `https://www.bilheteriadigital.com/${slug}`,
