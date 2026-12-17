@@ -79,8 +79,16 @@ export default function DemoParty() {
       </div>
 
       <form className="chat-input" data-tour="chat-input" onSubmit={e => e.preventDefault()}>
+        <div className="attach-row">
+          <button type="button" className="btn-attach" title="Foto da galeria">📷</button>
+          <button type="button" className="btn-attach" title="Selfie">🤳</button>
+          <button type="button" className="btn-attach" title="Transmitir ao vivo">📹</button>
+          <button type="button" className="btn-attach" title="Mensagem de voz">🎤</button>
+          <button type="button" className="btn-attach" title="Criar enquete">📊</button>
+          <button type="button" className="btn-attach" title="Marcar ponto de encontro">📍</button>
+        </div>
         <div className="input-row">
-          <input className="text-input" placeholder="Manda no bate-papo..." maxLength={500} />
+          <input className="text-input" placeholder="Joga a energia no bate-papo..." maxLength={500} />
           <button type="submit" className="btn-send">➤</button>
         </div>
       </form>
