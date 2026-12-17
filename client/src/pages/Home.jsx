@@ -8,6 +8,7 @@ import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
 import { getGeo, saveGeo } from '../geo.js';
+import { demoOn, DEMO_PARTIES, DEMO_EVENTS, DEMO_BUSY } from '../demoTour.js';
 import 'leaflet/dist/leaflet.css';
 
 // link externo (ingresso do evento): no APK abre no navegador do sistema,
@@ -477,6 +478,15 @@ export default function Home() {
   const autoCamUntilRef = useRef(0); // ts até quando moveends são de voo automático (ignorar no MapMoveSync)
   const socketRef = useRef(null);
 
+  // tour guiado: enquanto ele roda, dados fake (demoTour.js) aparecem nas
+  // seções pra cada passo ter o que mostrar; ao terminar tudo some
+  const [demoV, setDemoV] = useState(0);
+  useEffect(() => {
+    const f = () => setDemoV(v => v + 1);
+    window.addEventListener('agita-demo', f);
+    return () => window.removeEventListener('agita-demo', f);
+  }, []);
+
   useEffect(() => {
     api('/config').then(r => {
       if (!r.ok) return;
@@ -514,6 +524,8 @@ export default function Home() {
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
     const anchor = pos;
+    // eventos fake do tour entram junto: seção e marcadores nunca vazios
+    const src = demoOn() ? [...events, ...DEMO_EVENTS] : events;
     // en-CA devolve "2026-12-14,  21:00", vírgula + espaço duplo. Sem
     // normalizar, a comparação de string com dayStart/dayEnd (1 espaço)
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
@@ -521,7 +533,7 @@ export default function Home() {
     const nowSP = fmt(Date.now());
     const dayStart = nowSP.slice(0, 10) + ' 00:00';
     const dayEnd = nowSP.slice(0, 10) + ' 23:59';
-    return events.filter(e => {
+    return src.filter(e => {
       const s = e.starts_at ? fmt(e.starts_at) : null;
       const en = e.ends_at ? fmt(e.ends_at) : s;
       if (s && !(s <= dayEnd && (en || s) >= dayStart)) return false;
@@ -536,7 +548,7 @@ export default function Home() {
       if (anchor && e.lat != null && haversineKm(anchor[0], anchor[1], e.lat, e.lng) > 80) return false;
       return true;
     });
-  }, [tab, events, pos]);
+  }, [tab, events, pos, demoV]);
   // contagem por categoria só das que TEM evento hoje no mapa, chip
   // some quando não tem evento daquele tipo (sem filtro morto)
   // 'eletronica' é sinônimo de 'festa', categoria velha/stale nunca
@@ -934,6 +946,7 @@ export default function Home() {
   // abre (ou entra no) o bate-papo ancorado no venue — o server reusa
   // rolê ativo num raio de 350m ou cria um fixed_anchor no ponto
   const openVenueChat = async (v) => {
+    if (v.demo) { notify('🎬 Isso é um exemplo do tour'); return; }
     const res = await api('/party-at', {
       method: 'POST',
       body: JSON.stringify({ lat: v.lat, lng: v.lng, name: v.name })
@@ -1103,6 +1116,8 @@ export default function Home() {
     }, d));
   }
 
+  // locais quentes + exemplos fake do tour (seção de previsão)
+  const busyList = demoOn() ? [...busyVenues, ...DEMO_BUSY] : busyVenues;
   // toque num item da lista = usuário comandou a câmera: trava o FitAll
   // (navLock 8s + camHold até apertar 📍) senão a próxima atualização de
   // eventos/rolês sequestrava o mapa de volta e ele "passeava"
@@ -1142,6 +1157,7 @@ export default function Home() {
   // "Entrar" lá (antes o toque na lista já criava o rolê + push pra
   // todo mundo, e os chats pareciam nascer "do nada")
   function openEvent(ev) {
+    if (ev.demo) { notify('🎬 Isso é um exemplo do tour'); return; }
     if (!ev.linked_party_id) { navigate('/evento/' + ev.id); return; }
     (async () => {
       // sempre garante o check-in: sem ele o usuário via o chat mas não
@@ -1235,10 +1251,13 @@ export default function Home() {
   // e aparece com cadeado 🔒.
   const partyDist = p => pos ? haversineKm(pos[0], pos[1], p.lat, p.lng) : null;
   const STATUS_RANK = { LIVE: 0, COOLING: 1, CANDIDATE: 2 };
+  // rolês fake do tour: só visual (demo:true), nunca são "seus" e os
+  // toques são barrados em openParty/openEvent/openVenueChat
+  const partySrc = demoOn() ? [...parties, ...DEMO_PARTIES] : parties;
   const sortedParties = pos
-    ? [...parties].sort((a, b) =>
+    ? [...partySrc].sort((a, b) =>
         (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) || partyDist(a) - partyDist(b))
-    : [...parties].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
+    : [...partySrc].sort((a, b) => (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3));
   // "longe do rolê" = fora do raio dele (mesma tolerância do tooFar do
   // chat: radius_m + 200m). Sem GPS não dá pra provar que tá longe.
   // HISTERESE de ±80m: o GPS erra dezenas de metros o tempo todo, sem
@@ -1341,6 +1360,8 @@ export default function Home() {
     );
   };
   const openParty = (p) => {
+    // exemplo fake do tour: mostra toast em vez de abrir página quebrada
+    if (p.demo) { notify('🎬 Isso é um exemplo do tour'); return; }
     // sem guard de GPS: a página do rolê pede a localização sozinha e o
     // chat abre direto (modo longe se precisar), antes o toque no popup
     // morria num toast quando o fix do GPS ainda não tinha chegado
@@ -1756,7 +1777,7 @@ export default function Home() {
         {tab === 'mine' && pos && myParties.length === 0 && (
           <p className="empty">Seus rolês aparecem aqui. Cria o primeiro com bate-papo e chama a galera.</p>
         )}
-        {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyVenues.length === 0) && (
+        {tab === 'explore' && pos && (catFiltered ? mapEvents.length === 0 : othersParties.length === 0 && mapEvents.length === 0 && busyList.length === 0) && (
           <p className="empty">Nada rolando por aqui agora, crie o seu na aba <b>Criar meu rolê</b>.</p>
         )}
         {/* seção sempre visível na aba Encontrar, mesmo vazia: é o
@@ -1811,11 +1832,11 @@ export default function Home() {
               </div>}
           </>
         )}
-        {tab === 'explore' && pos && !catFiltered && busyVenues.length > 0 && (
+        {tab === 'explore' && pos && !catFiltered && busyList.length > 0 && (
           <>
-            <SecHead k="busy" dt="sec-busy" title="Bate-papos de previsão pra hoje" count={busyVenues.length} acc="#fb923c"
+            <SecHead k="busy" dt="sec-busy" title="Bate-papos de previsão pra hoje" count={busyList.length} acc="#fb923c"
               hint="Locais que devem lotar hoje à noite. Toque para entrar." />
-            {!secClosed.busy && <div className="sec-body">{busyVenues.map(v => (
+            {!secClosed.busy && <div className="sec-body">{busyList.map(v => (
               <div key={v.id} className="chat-row info-lines busy-venue">
                 <span className="chat-avatar" style={{ background: '#f97316' }}>{v.icon || '📍'}</span>
                 <span className="chat-main">

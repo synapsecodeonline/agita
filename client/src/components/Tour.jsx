@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { demoSet } from '../demoTour.js';
 
 // act:'click' clica no alvo ao abrir o passo (troca de aba etc.)
 const TOURS = {
@@ -31,9 +32,9 @@ const TOURS = {
   archive: {
     next: '/', // terminou o tour das Encerradas → volta pra Encontrar rolê
     steps: [
-      // alvo é o título da página (sempre existe) — se mirasse .archive-list,
-      // usuário free/vazio pulava o passo e ficava preso aqui sem "Entendi"
-      { sel: '.archive .page-title', title: 'Bate-papos encerrados', text: 'Os rolês que já aconteceram ficam guardados aqui: data, duração, fotos e a conversa inteira. Recurso Premium.' },
+      // mira os cards de verdade (dados fake do tour garantem que existem);
+      // se mesmo assim não renderizar, pula rápido em vez de travar
+      { sel: '.archive-list', opt: true, title: 'Bate-papos encerrados', text: 'Cada card é um rolê que já aconteceu: data, duração, pico de gente, fotos e a conversa inteira. Toca pra reviver.' },
     ],
   },
   event: {
@@ -136,14 +137,18 @@ export default function Tour() {
     setStepNo(0);
     shownRef.current = 0;
     const dest = TOURS[c]?.next;
+    let chained = false;
     if (auto && dest) {
       let pending = true;
       if (TOURS[c].nextIfPending) {
         const flag = `agita_tour_${ctxFor(dest)}`;
         try { pending = !localStorage.getItem(flag); } catch {}
       }
-      if (pending) navigate(dest);
+      if (pending) { navigate(dest); chained = dest === '/arquivo'; }
     }
+    // dados fake do tour: só sobrevivem na ponte home→Encerradas; em
+    // qualquer outro fim (Entendi final, Encerrar, tour sem cadeia) some
+    if (!chained) demoSet(false);
   };
 
   const next = () => {
@@ -168,8 +173,14 @@ export default function Tour() {
     setPos(null);
     setStepNo(0);
     shownRef.current = 0;
-    if (!tour) return;
-    if (localStorage.getItem(`agita_tour_${ctx}`)) return;
+    if (!tour) { demoSet(false); return; }
+    const done = !!localStorage.getItem(`agita_tour_${ctx}`);
+    // home e Encerradas são os contextos do tour encadeado: ligam os
+    // dados fake pra cada seção ter conteúdo; qualquer outro contexto
+    // (ou tour já rodado) garante que eles estão desligados
+    if ((ctx === 'home' || ctx === 'archive') && !done) demoSet(true);
+    else demoSet(false);
+    if (done) return;
     const t = setTimeout(() => { try { localStorage.setItem(`agita_tour_${ctx}`, '1'); } catch {} setRun({ ctx, idx: 0 }); }, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { demoOn, DEMO_ARCHIVE } from '../demoTour.js';
 
 const TYPE_EMOJI_FALLBACK = { bar: '🍻', show: '🎤', festa: '🎉', beach: '🏖️', silent: '🤫' };
 
@@ -16,7 +17,21 @@ export default function Archive() {
     navigate('/premium');
   };
 
+  // tour guiado: dados fake pra lista nunca vir vazia/travada (o passo
+  // do tour mira .archive-list); some quando o tour termina
+  const [demoV, setDemoV] = useState(0);
   useEffect(() => {
+    const f = () => setDemoV(v => v + 1);
+    window.addEventListener('agita-demo', f);
+    return () => window.removeEventListener('agita-demo', f);
+  }, []);
+
+  useEffect(() => {
+    if (demoOn()) {
+      setLocked(false); setPremium(true); setParties(DEMO_ARCHIVE);
+      api('/config').then(r => setTypes(r.data?.partyTypes || {})).catch(() => {});
+      return;
+    }
     api('/archive').then(r => {
       if (r.status === 403 || (!r.ok && r.data?.premium)) { setLocked(true); setParties([]); return; }
       setLocked(false);
@@ -24,7 +39,7 @@ export default function Archive() {
       setPremium(!!r.data?.premium);
     }).catch(() => setParties([]));
     api('/config').then(r => setTypes(r.data?.partyTypes || {})).catch(() => {});
-  }, []);
+  }, [demoV]);
 
   const fmtDate = ts => ts ? new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : '';
   const fmtDur = min => !min ? '' : min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}min` : ''}` : `${min}min`;
@@ -54,7 +69,8 @@ export default function Archive() {
               const people = s.people || s.peak || 0;
               return (
                 <article key={p.id} className={`archive-card${p.cover ? ' has-cover' : ''}`}
-                  onClick={() => navigate('/festa/' + p.id + '?resumo=1')} style={{ cursor: 'pointer' }}>
+                  onClick={() => { if (!p.demo) navigate('/festa/' + p.id + '?resumo=1'); }}
+                  style={{ cursor: p.demo ? 'default' : 'pointer' }}>
                   {p.cover && <div className="archive-cover" style={{ backgroundImage: `url(${p.cover})` }} />}
                   <div className="archive-head">
                     <span className="archive-emoji">{typeIcon(p.party_type)}</span>
