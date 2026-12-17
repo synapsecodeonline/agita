@@ -15,7 +15,7 @@ try {
   setInterval(function () {
     i = (i + 1) % gifs.length;
     img.src = '/site/assets/gifs/' + gifs[i] + '.gif';
-  }, 5000);
+  }, 9000);
 })();
 
 // iPhone/iPad no navegador: APK do Android não serve, troca os CTAs de
