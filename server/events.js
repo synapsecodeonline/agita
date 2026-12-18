@@ -1579,9 +1579,10 @@ async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
 // resposta útil devolve [] e a coleta segue só com as fontes fixas.
 export async function aiDiscoverSources(city) {
   const ufName = UF_FULL[city.uf] || city.uf;
-  const sys = 'Você é um pesquisador de agenda cultural do Brasil. Responda APENAS JSON válido, sem markdown.';
-  const usr = `Liste sites da web que publicam a agenda de eventos, shows, festas e baladas em ${city.name}/${ufName} (Brasil).\n` +
-    `Inclua: (1) sites LOCAIS da cidade e região (portais de eventos, casas de show, guides locais, produtoras) e (2) sites NACIONAIS que cubram especificamente essa região (seções de cidade/estado em portais nacionais, guias de viagem com agenda).\n` +
+  const sys = 'Você é um pesquisador de vida noturna e agenda de festas do Brasil. Responda APENAS JSON válido, sem markdown.';
+  const usr = `Liste sites da web cujo FOCO é a agenda de BALADAS, boates, casas de show, festivais, festas e vida noturna em ${city.name}/${ufName} (Brasil).\n` +
+    `Inclua: (1) sites LOCAIS dedicados à noite da cidade (guias de balada, casas de show, produtores/promoters, apps de rolê, blogs de vida noturna) e (2) sites NACIONAIS de shows/festas que cubram especificamente essa região.\n` +
+    `EXCLUA portais de notícia, turismo, cultura geral, guias de cidade genéricos, sites de teatro/clássico e qualquer site que não seja sobre festa/noite.\n` +
     `NÃO inclua: Sympla, Rolebom, Ingresse, Bilheteria Digital, MeuBilhete, Funwave, Ticketmaster, Eventim, ingresso.com, Movile — já são coletados.\n` +
     `Máximo 8 sites, apenas domínios reais e ativos (nada de sites genéricos como Google/Facebook).\n` +
     `Formato: {"sites":[{"name":"Nome do site","url":"https://dominio","kind":"local" ou "nacional"}]}`;
