@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import Icon from '../components/Icons.jsx';
 import { DEMO_PARTIES } from '../demoTour.js';
 
 // Página de bate-papo FALSA só pro tour guiado: o tour entra aqui no
@@ -20,8 +21,6 @@ const MSGS = [
   { name: 'Igor', color: '#34d399', time: '21:11', body: 'live do palco A rolando, entra lá no app pra assistir' },
 ];
 
-const TABS = ['💬 Bate-papo', '📸 Mídia (12)', '😘 3', '🛻 2'];
-
 export default function DemoParty() {
   const navigate = useNavigate();
   return (
@@ -33,9 +32,10 @@ export default function DemoParty() {
           <p className="party-styles-line">📍 você tá a ~1,2 km desse rolê</p>
         </div>
         <div className="party-actions">
-          <button className="btn-mini ghost hdr-icon" title="Compartilhar">🔗</button>
-          <button className="btn-mini ghost hdr-icon" title="Tela cheia">⛶</button>
-          <button className="btn-mini ghost hdr-icon" title="Opções">⚙️</button>
+          <button className="btn-mini ghost hdr-icon" title="Opções"><Icon name="gear" size={16} /></button>
+          <button className="btn-mini ghost hdr-icon" title="Compartilhar rolê"><Icon name="share" size={15} /></button>
+          <button className="btn-mini ghost hdr-icon" title="Tela cheia"><Icon name="fullscreen" size={15} /></button>
+          <button className="btn-mini ghost hdr-icon" title="Sair do bate-papo"><Icon name="logout" size={14} /></button>
         </div>
       </div>
 
@@ -52,7 +52,10 @@ export default function DemoParty() {
       </button>
 
       <div className="chat-tabs">
-        {TABS.map((t, i) => <button key={t} className={i === 0 ? 'active' : ''} type="button">{t}</button>)}
+        <button className="active" type="button">💬 Bate-papo</button>
+        <button type="button">📸 Mídia (12)</button>
+        <button className="flirt-tab" type="button">😘 3</button>
+        <button className="flirt-tab" type="button">🛻 2</button>
       </div>
 
       <div className="chat">
@@ -80,12 +83,13 @@ export default function DemoParty() {
 
       <form className="chat-input" data-tour="chat-input" onSubmit={e => e.preventDefault()}>
         <div className="attach-row">
-          <button type="button" className="btn-attach" title="Foto da galeria">📷</button>
-          <button type="button" className="btn-attach" title="Selfie">🤳</button>
-          <button type="button" className="btn-attach" title="Transmitir ao vivo">📹</button>
-          <button type="button" className="btn-attach" title="Mensagem de voz">🎤</button>
-          <button type="button" className="btn-attach" title="Criar enquete">📊</button>
-          <button type="button" className="btn-attach" title="Marcar ponto de encontro">📍</button>
+          <button type="button" className="btn-attach" title="Foto da galeria"><Icon name="photo" /></button>
+          <button type="button" className="btn-attach" title="Selfie"><Icon name="camera" /></button>
+          <button type="button" className="btn-attach live-btn" title="Transmitir ao vivo (só 1 por vez)"><Icon name="video" /></button>
+          <button type="button" className="btn-attach" title="Mensagem de voz"><Icon name="mic" /></button>
+          <button type="button" className="btn-attach" title="Criar enquete"><Icon name="poll" /></button>
+          <button type="button" className="btn-attach" title="Marcar ponto de encontro aqui"><Icon name="pin" /></button>
+          <button type="button" className="btn-attach" title="Tô a caminho, avisa quando chega">🚗</button>
         </div>
         <div className="input-row">
           <input className="text-input" placeholder="Joga a energia no bate-papo..." maxLength={500} />
