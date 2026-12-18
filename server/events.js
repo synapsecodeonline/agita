@@ -1528,11 +1528,340 @@ async function collectRolebomCity(citySlug, y, m, d, uf = null) {
   return rows.filter(Boolean);
 }
 
-// coleta de UMA cidade registrada: Sympla (API por cidade) + Rolebom
-// (página da cidade — agrega os sites de festa locais) + Ingresse
-// (estado + filtro place.city). Cada fonte falha isolada.
+// ---------- descoberta de fontes locais (pesquisa por cidade) ----------
+// Antes de raspar as fontes definidas, o coletor PESQUISA quais sites de
+// evento/balada existem na cidade: sites locais (portais, casas de show,
+// produtores) + sites nacionais que cubram a região. A lista é gerada
+// uma vez por cidade via Gemini e cacheada em city_sources (~60 dias) —
+// a coleta seguinte raspa os sites descobertos ANTES das fontes fixas.
+const DISCOVER_TTL_MS = 60 * 86400e3;
+const DISCOVER_MAX = 6;         // sites raspados por cidade/ciclo
+
+// domínios já cobertos pelas fontes definidas — a pesquisa não pode
+// redescobrir o que o coletor já raspa direto
+const KNOWN_SOURCE_RE = /sympla|rolebom|ingresse|bilheteria|meubilhete|acessofacil|funwave|ticketmaster|eventim|ingresso\.com|movile|tickets?forfun/i;
+
+const UF_FULL = Object.fromEntries(
+  Object.entries(STATE_NAME_TO_UF).map(([n, uf]) => [uf, n])
+);
+
+async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
+  if (!process.env.GEMINI_API_KEY) return null;
+  // modelo configurado primeiro; se ele estiver fora do ar/sem cota,
+  // cai nos defaults (mesma lista do aiPartySuffix do index.js)
+  const models = [...new Set([
+    ...(process.env.GEMINI_MODEL || '').split(','),
+    'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-flash-latest',
+  ].map(s => s.trim()).filter(Boolean))];
+  for (const model of models) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ parts: [{ text: usr }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } }
+        }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const j = await r.json();
+      const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (txt.trim()) return txt;
+      if (j?.error) console.error(`discover [${model}]:`, j.error.message?.slice(0, 120));
+    } catch (e) { console.error(`discover [${model}]:`, e.message); }
+  }
+  return null;
+}
+
+// pede à IA a lista de sites de evento da cidade. Retorna
+// [{name,url,kind:'local'|'nacional'}] já validado — sem IA ou sem
+// resposta útil devolve [] e a coleta segue só com as fontes fixas.
+export async function aiDiscoverSources(city) {
+  const ufName = UF_FULL[city.uf] || city.uf;
+  const sys = 'Você é um pesquisador de agenda cultural do Brasil. Responda APENAS JSON válido, sem markdown.';
+  const usr = `Liste sites da web que publicam a agenda de eventos, shows, festas e baladas em ${city.name}/${ufName} (Brasil).\n` +
+    `Inclua: (1) sites LOCAIS da cidade e região (portais de eventos, casas de show, guides locais, produtoras) e (2) sites NACIONAIS que cubram especificamente essa região (seções de cidade/estado em portais nacionais, guias de viagem com agenda).\n` +
+    `NÃO inclua: Sympla, Rolebom, Ingresse, Bilheteria Digital, MeuBilhete, Funwave, Ticketmaster, Eventim, ingresso.com, Movile — já são coletados.\n` +
+    `Máximo 8 sites, apenas domínios reais e ativos (nada de sites genéricos como Google/Facebook).\n` +
+    `Formato: {"sites":[{"name":"Nome do site","url":"https://dominio","kind":"local" ou "nacional"}]}`;
+  const txt = await aiJson(sys, usr);
+  if (!txt) return [];
+  try {
+    const j = JSON.parse(txt.replace(/```json|```/g, '').trim());
+    const arr = Array.isArray(j) ? j : (j.sites || j.fontes || []);
+    const seen = new Set();
+    const out = [];
+    for (const s of arr) {
+      let u = String(s?.url || '').trim();
+      if (!u) continue;
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      try { u = new URL(u).origin; } catch { continue; }
+      const dom = u.replace(/^https?:\/\/(www\.)?/, '');
+      if (KNOWN_SOURCE_RE.test(dom) || seen.has(dom)) continue;
+      seen.add(dom);
+      out.push({
+        name: String(s.name || dom).replace(/\s+/g, ' ').trim().slice(0, 60) || dom,
+        url: u, kind: s.kind === 'local' ? 'local' : 'nacional',
+      });
+      if (out.length >= 8) break;
+    }
+    return out;
+  } catch { return []; }
+}
+
+// fontes descobertas da cidade: cache em city_sources. Refresh a cada
+// ~60 dias OU quando a lista estiver vazia (primeira vez / IA voltou
+// a responder). Falha da IA nunca derruba a coleta — retorna o cache.
+export async function citySources(city) {
+  try {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS city_sources (
+      city_key TEXT NOT NULL, name TEXT, url TEXT NOT NULL, kind TEXT,
+      found_at TEXT, last_ok TEXT,
+      PRIMARY KEY (city_key, url))`).run();
+  } catch {}
+  const rows = await db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
+    .all(city.city_key).catch(() => []);
+  const fresh = rows.some(r => {
+    const t = Date.parse(String(r.found_at || '').replace(' ', 'T') + 'Z');
+    return isFinite(t) && Date.now() - t < DISCOVER_TTL_MS;
+  });
+  if (fresh) return rows;
+  const found = await aiDiscoverSources(city);
+  if (found.length) {
+    for (const s of found) {
+      await db.prepare(`INSERT OR REPLACE INTO city_sources (city_key,name,url,kind,found_at,last_ok)
+        VALUES (?,?,?,?,datetime('now'),NULL)`)
+        .run(city.city_key, s.name, s.url, s.kind).catch(() => {});
+    }
+    console.log(`🔎 descoberta ${city.city_key}: ${found.map(s => s.url).join(', ')}`);
+    // fontes que a IA não repetiu saem da lista — site morto/fora do
+    // ar não pode ficar sendo raspado pra sempre
+    const keep = found.map(s => s.url);
+    await db.prepare(`DELETE FROM city_sources WHERE city_key=? AND url NOT IN (${keep.map(() => '?').join(',')})`)
+      .run(city.city_key, ...keep).catch(() => {});
+    return db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
+      .all(city.city_key).catch(() => rows);
+  }
+  return rows;
+}
+
+// todos os nós JSON-LD da página (Event, Place, ItemList etc.)
+function jsonLdNodes(html) {
+  const out = [];
+  const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    try {
+      const d = JSON.parse(m[1]);
+      for (const it of Array.isArray(d) ? d : [d]) {
+        out.push(...(it?.['@graph'] ? [it, ...it['@graph']] : [it]));
+      }
+    } catch { /* próximo bloco */ }
+  }
+  return out;
+}
+
+// nós Event do JSON-LD (name + startDate obrigatórios — mesmo critério
+// do extractEvent, mas devolve TODOS em vez do primeiro)
+function jsonLdEvents(html) {
+  return jsonLdNodes(html).filter(n => {
+    const t = [].concat(n?.['@type'] || []);
+    return t.includes('Event') && n.name && n.startDate;
+  });
+}
+
+// location do JSON-LD vira texto de venue (name + endereço)
+function ldVenueText(loc) {
+  const arr = Array.isArray(loc) ? loc : (loc ? [loc] : []);
+  const parts = [];
+  for (const l of arr) {
+    if (!l) continue;
+    if (typeof l === 'string') { parts.push(l); continue; }
+    if (l.name) parts.push(String(l.name));
+    const a = l.address;
+    if (a) {
+      if (typeof a === 'string') parts.push(a);
+      else parts.push([a.streetAddress, a.addressLocality, a.addressRegion, a.addressCountry].filter(Boolean).join(', '));
+    }
+  }
+  return parts.filter(Boolean).join(' · ').slice(0, 300);
+}
+
+const normTxt = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// HTML → texto corrido pra mandar pra IA (tira script/style/tags)
+function htmlToText(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ').trim();
+}
+
+// fallback de extração: a página não tem JSON-LD, então a IA lê o
+// texto renderizado e devolve os eventos de HOJE em JSON. Retorna
+// null quando a IA não responde — a fonte simplesmente não rende.
+async function aiExtractEvents(pageText, city, srcUrl) {
+  if (!pageText || pageText.length < 200) return null;
+  const ufName = UF_FULL[city.uf] || city.uf;
+  const sys = 'Você extrai agenda de eventos de páginas web. Responda APENAS JSON válido, sem markdown.';
+  const usr = `Abaixo está o texto de páginas do site ${srcUrl}, que cobre eventos de ${city.name}/${ufName} (Brasil).\n` +
+    `Extraia SOMENTE eventos que acontecem HOJE (horário de Brasília) e que sejam farra/festa/show/balada — ignore museu, igreja, política, esporte, infantil, notícia de agenda futura.\n` +
+    `Para cada um: nome, data/hora de início em ISO 8601 (se a página não der horário exato, use a data de hoje com o horário que aparecer ou null), local/venue, link do evento se aparecer, descrição curta se houver.\n` +
+    `Se não houver nenhum evento de hoje, responda {"events":[]}. Máximo 20 eventos.\n` +
+    `Formato: {"events":[{"name":"...","startDate":"...","endDate":"...","venue":"...","url":"...","description":"..."}]}\n\nTEXTO:\n${pageText.slice(0, 14000)}`;
+  const txt = await aiJson(sys, usr, 1600, 30000);
+  if (!txt) return null;
+  try {
+    const j = JSON.parse(txt.replace(/```json|```/g, '').trim());
+    const arr = Array.isArray(j) ? j : (j.events || []);
+    return arr.filter(e => e && e.name).slice(0, 20).map(e => ({
+      name: String(e.name).slice(0, 200),
+      startDate: e.startDate || null,
+      endDate: e.endDate || null,
+      venue: String(e.venue || '').slice(0, 300),
+      url: String(e.url || '').slice(0, 400) || null,
+      description: String(e.description || '').slice(0, 300),
+    }));
+  } catch { return null; }
+}
+
+// raspa os sites descobertos da cidade: JSON-LD Event (schema.org) é o
+// formato que portais/guias de evento usam — cobre a maioria sem
+// parser por site. Só fica evento de HOJE e que cite a cidade/UF no
+// texto OU geocodifique perto do centro da cidade (site nacional que
+// lista o Brasil inteiro não pode poluir a agenda local).
+export async function collectDiscovered(city) {
+  const sources = await citySources(city);
+  if (!sources.length) return [];
+  const cityNorm = normTxt(city.name).replace(/\s+/g, ' ').trim();
+  const ufName = normTxt(UF_FULL[city.uf] || '');
+  const ufSig = (city.uf || '').toLowerCase();
+  const mentions = txt => {
+    const n = normTxt(txt);
+    return n.includes(cityNorm)
+      || (!!ufName && n.includes(ufName))
+      || new RegExp(`(?:^|[^a-z])${escapeRe(ufSig)}(?:[^a-z]|$)`).test(n);
+  };
+  const anchor = (typeof city.lat === 'number' && typeof city.lng === 'number')
+    ? { lat: city.lat, lng: city.lng, km: 120 } : null;
+  const cityLabel = `${city.name}${UF_FULL[city.uf] ? ', ' + UF_FULL[city.uf] : ''}`;
+  const todo = sources.slice(0, DISCOVER_MAX);
+  const perSource = await mapPool(todo, 3, async (src) => {
+    try {
+      const origin = new URL(src.url).origin;
+      const html = await fetchText(src.url, 10000, BROWSER_UA);
+      // homepage raramente traz os eventos em si — os JSON-LD Event
+      // moram nas páginas de agenda (/eventos, /shows...). Caça os
+      // links internos com cara de lista e raspa os 2 primeiros.
+      const links = [];
+      const seen = new Set();
+      for (const m of html.matchAll(/href=["'](\/[^"'#?]*(?:evento|agenda|show|festa|programa|balada|teatro|ingresso)[^"'#?]*)["']/gi)) {
+        const path = m[1].split('?')[0];
+        if (seen.has(path)) continue;
+        seen.add(path);
+        links.push(origin + path);
+        if (links.length >= 2) break;
+      }
+      const pages = [src.url, ...links];
+      // JSON-LD primeiro (grátis). Sites de agenda locais quase nunca
+      // expõem Event markup — sobra texto renderizado. Aí entra a IA:
+      // lê o texto das páginas e extrai os eventos de hoje em JSON,
+      // cacheado por fonte/dia em event_detail (coleta roda a cada
+      // ~10min — sem cache seriam dezenas de chamadas Gemini/dia).
+      let evs = [];
+      for (const u of pages) {
+        try {
+          const h = u === src.url ? html : await fetchText(u, 8000, BROWSER_UA);
+          evs.push(...jsonLdEvents(h));
+          if (evs.length >= 30) break;
+        } catch { /* página fora do ar não derruba o site */ }
+      }
+      let rawEvents = null; // [{name,startDate,endDate,venue,url,description}]
+      if (!evs.length) {
+        const dayKey = `${todaySP().y}-${String(todaySP().m).padStart(2, '0')}-${String(todaySP().d).padStart(2, '0')}`;
+        const ck = `disc:${src.url}:${dayKey}`;
+        try {
+          const row = await db.prepare('SELECT payload FROM event_detail WHERE id=?').get(ck);
+          if (row) rawEvents = JSON.parse(row.payload);
+        } catch {}
+        if (!rawEvents) {
+          const texts = [];
+          for (const u of pages.slice(0, 3)) {
+            try {
+              const h = u === src.url ? html : await fetchText(u, 8000, BROWSER_UA);
+              texts.push(htmlToText(h).slice(0, 6000));
+            } catch {}
+          }
+          rawEvents = await aiExtractEvents(texts.join('\n---\n'), city, src.url);
+          if (rawEvents) {
+            try {
+              await db.prepare('INSERT OR REPLACE INTO event_detail (id,payload,fetched_at) VALUES (?,?,datetime(\'now\'))')
+                .run(ck, JSON.stringify(rawEvents));
+            } catch {}
+          }
+        }
+        if (rawEvents) {
+          // IA já filtrou "hoje" — data ausente vira hoje 20h como
+          // nominal (evento some se insistirmos em exigir startDate)
+          const { y, m, d } = todaySP();
+          const fallbackStart = `${y}-${m}-${d}T20:00:00-03:00`;
+          evs = rawEvents.map(e => ({
+            name: e.name, description: e.description,
+            startDate: e.startDate || fallbackStart, endDate: e.endDate || null,
+            location: e.venue, url: e.url,
+          }));
+        }
+      }
+      const rows = [];
+      for (const n of evs.slice(0, 30)) {
+        const name = cleanPartyName(String(n.name || '').slice(0, 140), 140);
+        if (!name) continue;
+        const desc = String(n.description || '').slice(0, 500);
+        const venueTxt = ldVenueText(n.location);
+        const evUrl = String(n.url || n['@id'] || src.url).slice(0, 400);
+        const text = `${name} ${desc} ${venueTxt} ${evUrl} ${src.url}`;
+        if (RELIGIOUS_VETO.test(text) || NON_PARTY_VETO.test(text)) continue;
+        if (!overlapsTodaySP(n.startDate, n.endDate)) continue;
+        if (!mentions(`${name} ${desc} ${venueTxt} ${evUrl}`)) continue;
+        const geo = await geoByText(name, venueTxt, cityLabel, anchor);
+        if (!geo) continue;
+        if (typeof city.lat === 'number' && haversineM(geo.lat, geo.lng, city.lat, city.lng) > 120000) continue;
+        const sIso = new Date(n.startDate).toISOString();
+        const eIso = n.endDate ? new Date(n.endDate).toISOString() : null;
+        rows.push({
+          id: `site-${slugify(src.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}-${slugify(name).slice(0, 50)}-${sIso.slice(0, 10)}`,
+          name, description: desc, source: src.name.slice(0, 40),
+          category: eventCategory(text),
+          start_at: sIso, end_at: eIso && eIso !== sIso ? eIso : null,
+          lat: geo.lat, lng: geo.lng, radius_m: eventRadius(name, desc),
+          geo_fallback: geo.fallback ? 1 : 0,
+          url: evUrl, venue: venueTxt.slice(0, 200), trusted: geo.trusted
+        });
+      }
+      if (rows.length) {
+        try {
+          await db.prepare(`UPDATE city_sources SET last_ok=datetime('now') WHERE city_key=? AND url=?`)
+            .run(city.city_key, src.url);
+        } catch {}
+      }
+      return rows;
+    } catch { return []; }
+  });
+  const out = perSource.flat().filter(Boolean);
+  if (out.length) console.log(`🔎 ${city.city_key}: ${out.length} eventos de ${todo.length} sites descobertos`);
+  return out;
+}
+
+// coleta de UMA cidade registrada: pesquisa de fontes locais primeiro,
+// depois Sympla (API por cidade) + Rolebom (página da cidade — agrega
+// os sites de festa locais) + Ingresse (estado + filtro place.city).
+// Cada fonte falha isolada.
 // progresso da coleta por cidade — o client mostra barra real na tela
-// Encontrar. pct sobe por estágio: sympla → rolebom → ingresse → publish
+// Encontrar. pct sobe por estágio: descoberta → sympla → rolebom → ingresse → publish
 const collectProgress = new Map(); // city_key -> {pct, at}
 function syncSet(cityKey, pct) {
   collectProgress.set(cityKey, { pct, at: Date.now() });
@@ -1544,9 +1873,13 @@ async function collectCityRows(city, y, m, d) {
   const rows = [];
   syncSet(city.city_key, 6);
   const jobs = [
-    ['sympla', () => collectSympla(city.sympla_slug), 42],
-    ['rolebom', () => collectRolebomCity(city.rolebom_slug, y, m, d, city.uf), 74],
-    ['ingresse', () => collectIngresseState(city.uf, city.name), 93],
+    // pesquisa geral PRIMEIRO: sites locais + nacionais descobertos
+    // pra cidade (Gemini → city_sources, cache ~60d), raspados via
+    // JSON-LD antes das fontes fixas
+    ['descoberta', () => collectDiscovered(city), 30],
+    ['sympla', () => collectSympla(city.sympla_slug), 55],
+    ['rolebom', () => collectRolebomCity(city.rolebom_slug, y, m, d, city.uf), 80],
+    ['ingresse', () => collectIngresseState(city.uf, city.name), 100],
   ];
   for (const [tag, job, pct] of jobs) {
     try { rows.push(...await job()); }

@@ -13,6 +13,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 ## [Unreleased]
 
 ### Adicionado
+- **Descoberta de fontes de evento por cidade**: antes das fontes fixas, o coletor pesquisa via Gemini quais sites de evento/balada existem na cidade — locais (portais, casas de show, produtores) e nacionais que cubram a região — cacheados em `city_sources` (~60 dias); cada site é raspado por JSON-LD e, sem markup, por extração via IA do texto da página (cache por fonte/dia em `event_detail`); evento só entra se for de hoje, citar a cidade/UF ou geocodificar a <120km do centro
 - Rolê encerrado/arquivado vira **histórico só-leitura**: sem engrenagem/sair/participantes/campo de mensagem; abas de paquera e carona mostram histórico pra quem tem check-in; servidor rejeita mensagens de usuário em ENDED/ARCHIVED
 - **Tour guiado completo com dados fake** (`client/src/demoTour.js` + `DemoParty.jsx`): enquanto o tour roda, as seções da home mostram exemplos fictícios de Brasília (rolês rolando, eventos, lugares quentes, encerradas) — dados reais ficam de fora e tudo some quando o tour termina; tocar num item fake mostra toast "🎬 Isso é um exemplo do tour"
 - Fluxo encadeado do tour: Encontrar rolê (9 passos) → **entra num bate-papo fake** (`/festa/demo-*`, 4 passos: abas, mensagens, composer com fileira de mídia, live) → Encerradas (cards fake) → volta pra Encontrar rolê; etapas já vistas são puladas na cadeia
