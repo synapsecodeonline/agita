@@ -348,11 +348,14 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   messages, checkins, snapshots, fcm_tokens, sessions…) + bump de
   `state_v`; `event_catalog`/`scheduled_events`/`meta` preservados
 - **Descoberta de fontes locais**: a coleta por cidade agora faz uma
-  **pesquisa geral antes** das fontes fixas — Gemini lista os sites de
-  evento/balada da cidade (locais + nacionais regionais), gravados em
-  `city_sources` (~60d). Cada site é raspado por JSON-LD; sem markup,
-  a IA extrai os eventos de hoje do texto da página (cache/dia em
-  `event_detail`). Filtros: só hoje, cita cidade/UF ou geo <120km
+  **pesquisa geral antes** das fontes fixas — com `BRAVE_API_KEY`
+  usa a Brave Search API (sem cota de LLM, ~2000 req/mês free);
+  senão Gemini lista os sites de evento/balada da cidade (locais +
+  nacionais regionais), gravados em `city_sources` (~60d). Fontes
+  `kind='manual'` (cadastradas à mão) nunca saem na re-descoberta.
+  Cada site é raspado por JSON-LD; sem markup, a IA extrai os eventos
+  de hoje do texto da página (cache/dia em `event_detail`). Filtros:
+  só hoje, cita cidade/UF ou geo <120km
 
 ### 10–11/12/2026 — UX da Home, ciclo de vida dos bate-papos e login Android
 

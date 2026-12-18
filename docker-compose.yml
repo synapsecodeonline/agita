@@ -28,6 +28,9 @@ services:
       WIPE_TOKEN: ${WIPE_TOKEN:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      # Brave Search API — descoberta de sites de festa por cidade sem
+      # cota de LLM (plano free ~2000 req/mês). Vazio = só Gemini.
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}

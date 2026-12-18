@@ -1574,10 +1574,70 @@ async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
   return null;
 }
 
+// domínios que nunca são fonte de eventos (redes sociais, buscadores,
+// lojas de app, etc.) — filtrados na descoberta via busca
+const NON_SOURCE_RE = /instagram|facebook|fb\.com|tiktok|youtube|youtu\.be|twitter|x\.com|linkedin|pinterest|whatsapp|telegram|google\.|apple\.com|play\.google|apps\.apple|wikipedia|amazon|mercadolivre|olx|netflix|spotify|twitch|kwai|threads\.net/i;
+const NIGHTLIFE_RE = /balada|boate|festa|show|role|clube|festival|noite|vida noturna|agenda|evento|bar de|pub |boteco|casas? de show|produ|promoter|ingresso|ticket/i;
+
+// descoberta via Brave Search API — sem cota de LLM, ~2000 req/mês no
+// plano gratuito. Só roda se BRAVE_API_KEY estiver configurada.
+async function braveDiscoverSources(city) {
+  const key = process.env.BRAVE_API_KEY;
+  if (!key) return [];
+  const ufName = UF_FULL[city.uf] || city.uf;
+  const cityTxt = `${city.name} ${ufName}`;
+  const queries = [
+    `baladas boates shows ${cityTxt} agenda`,
+    `eventos festa vida noturna ${cityTxt}`,
+  ];
+  const seen = new Set();
+  const out = [];
+  const citySlug = city.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+  const cityRe = new RegExp(citySlug.replace(/\s+/g, '[\\s\\-]*'), 'i');
+  for (const q of queries) {
+    try {
+      const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&country=BR&search_lang=pt&count=20`, {
+        headers: { 'Accept': 'application/json', 'X-Subscription-Token': key },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) { console.error(`brave search ${r.status}:`, (await r.text()).slice(0, 120)); continue; }
+      const j = await r.json();
+      for (const it of (j?.web?.results || [])) {
+        let u = String(it.url || '').trim();
+        if (!u || !/^https?:\/\//i.test(u)) continue;
+        try { u = new URL(u).origin; } catch { continue; }
+        const dom = u.replace(/^https?:\/\/(www\.)?/, '');
+        if (NON_SOURCE_RE.test(dom) || KNOWN_SOURCE_RE.test(dom) || seen.has(dom)) continue;
+        const hay = `${it.title || ''} ${it.description || ''}`;
+        // sem pista de noite/festa no título+resumo → provavelmente
+        // resultado genérico de busca, não site de agenda
+        if (!NIGHTLIFE_RE.test(hay)) continue;
+        seen.add(dom);
+        const local = cityRe.test(`${u} ${hay}`);
+        out.push({
+          name: String(it.title || dom).replace(/\s+/g, ' ').replace(/\s*[-|–].*$/, '').trim().slice(0, 60) || dom,
+          url: u, kind: local ? 'local' : 'nacional',
+        });
+        if (out.length >= 8) break;
+      }
+    } catch (e) { console.error('brave search:', e.message); }
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
 // pede à IA a lista de sites de evento da cidade. Retorna
 // [{name,url,kind:'local'|'nacional'}] já validado — sem IA ou sem
 // resposta útil devolve [] e a coleta segue só com as fontes fixas.
 export async function aiDiscoverSources(city) {
+  // busca web primeiro: não consome cota de LLM e é bem mais rápida.
+  // Com >=2 resultados úteis já vale — abaixo disso cai pro Gemini.
+  const brave = await braveDiscoverSources(city);
+  if (brave.length >= 2) {
+    console.log(`🔎 brave ${city.city_key}: ${brave.map(s => s.url).join(', ')}`);
+    return brave;
+  }
   const ufName = UF_FULL[city.uf] || city.uf;
   const sys = 'Você é um pesquisador de vida noturna e agenda de festas do Brasil. Responda APENAS JSON válido, sem markdown.';
   const usr = `Liste sites da web cujo FOCO é a agenda de BALADAS, boates, casas de show, festivais, festas e vida noturna em ${city.name}/${ufName} (Brasil).\n` +
