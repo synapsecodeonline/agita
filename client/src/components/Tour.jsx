@@ -23,7 +23,7 @@ const TOURS = {
     next: ['/festa/demo-p2', '/arquivo'], // entra num bate-papo fake e depois Encerradas
     nextIfPending: true, // só navega se o próximo tour da cadeia ainda não rodou
     steps: [
-      { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários, eventos de sites externos e previsões de lotação.' },
+      { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários e eventos de sites externos.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa do rolê', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
       { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês abertos por usuários do app, rolando agora. Toque num card pra entrar.' },
       { sel: '[data-tour="sec-events"]', opt: true, title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
