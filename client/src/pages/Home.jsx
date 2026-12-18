@@ -8,7 +8,7 @@ import { useAuth } from '../App.jsx';
 import { io } from 'socket.io-client';
 import { getToken } from '../api.js';
 import { getGeo, saveGeo } from '../geo.js';
-import { demoOn, DEMO_PARTIES, DEMO_EVENTS, DEMO_BUSY } from '../demoTour.js';
+import { demoOn, DEMO_PARTIES, DEMO_EVENTS } from '../demoTour.js';
 import 'leaflet/dist/leaflet.css';
 
 // link externo (ingresso do evento): no APK abre no navegador do sistema,
@@ -1117,8 +1117,8 @@ export default function Home() {
     }, d));
   }
 
-  // locais quentes: durante o tour só os exemplos fake aparecem
-  const busyList = demoOn() ? DEMO_BUSY : busyVenues;
+  // locais quentes: a seção de previsão não aparece durante o tour
+  const busyList = demoOn() ? [] : busyVenues;
   // toque num item da lista = usuário comandou a câmera: trava o FitAll
   // (navLock 8s + camHold até apertar 📍) senão a próxima atualização de
   // eventos/rolês sequestrava o mapa de volta e ele "passeava"

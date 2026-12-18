@@ -75,12 +75,6 @@ export const DEMO_EVENTS = [
   },
 ];
 
-// locais quentes → seção "Bate-papos de previsão pra hoje"
-export const DEMO_BUSY = [
-  { id: 'demo-b1', demo: true, name: 'Bar do Zé', icon: '🍺', label: 'bar', rating: 4.6, busy: 87, lat: -15.795, lng: -47.883 },
-  { id: 'demo-b2', demo: true, name: 'Arena JK', icon: '⚽', label: 'casa de shows', rating: 4.2, busy: 74, lat: -15.825, lng: -47.845 },
-];
-
 // rolês encerrados → página Encerradas (o tour dela precisa da lista)
 export const DEMO_ARCHIVE = [
   {
