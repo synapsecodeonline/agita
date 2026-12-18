@@ -1705,6 +1705,49 @@ export async function aiDiscoverSources(city) {
   return out;
 }
 
+// portais com subdomínio por cidade ({cidade}.dominio — ex:
+// brasilia.deboa.com): quando a pesquisa devolve o apex, prova o
+// subdomínio da cidade — se responder e citar a cidade no título/
+// texto, a fonte certa é o subdomínio, não o portal genérico.
+async function preferCitySubdomain(city, url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    const parts = host.split('.');
+    const tldBr = /\.(com|net|org|app|dev|io)\.br$/i.test(host);
+    // apex = domínio registrável pelado; quem já tem subdomínio próprio
+    // (noticias.uol.com.br, revistamarieclaire.globo.com) não é apex
+    if (parts.length > (tldBr ? 3 : 2)) return url;
+    const cityTxt = String(city.name || '').toLowerCase().normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const flat = cityTxt.replace(/[^a-z0-9]+/g, '');
+    const spaced = cityTxt.replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!flat) return url;
+    const needles = [...new Set([flat, spaced])];
+    const cands = [...new Set([
+      cityTxt.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), flat,
+    ])].filter(Boolean);
+    for (const c of cands) {
+      const cand = `https://${c}.${host}`;
+      try {
+        const r = await fetch(cand, {
+          headers: { 'User-Agent': BROWSER_UA },
+          signal: AbortSignal.timeout(8000), redirect: 'follow',
+        });
+        const ct = r.headers.get('content-type') || '';
+        if (!r.ok || !ct.includes('html')) continue;
+        const h = (await r.text()).slice(0, 80000);
+        const title = ((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [, ''])[1])
+          .replace(/<[^>]+>/g, ' ');
+        const hay = `${title} ${h.replace(/<[^>]+>/g, ' ')}`
+          .slice(0, 30000).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (needles.some(n => hay.includes(n))) return cand;
+      } catch {}
+    }
+  } catch {}
+  return url;
+}
+
 // fontes descobertas da cidade: cache em city_sources. Refresh a cada
 // ~60 dias OU quando a lista estiver vazia (primeira vez / IA voltou
 // a responder). Falha da IA nunca derruba a coleta — retorna o cache.
@@ -1732,7 +1775,18 @@ export async function citySources(city) {
   if (fresh) return rows;
   const found = await aiDiscoverSources(city);
   if (found.length) {
+    // portais com subdomínio por cidade: prova {cidade}.dominio e troca
+    // o apex quando o subdomínio existe de verdade (ex: deboa.com →
+    // brasilia.deboa.com). Roda só na re-descoberta (~60d), não pesa.
+    const probed = [];
+    const seenUrl = new Set();
     for (const s of found) {
+      const url = await preferCitySubdomain(city, s.url);
+      if (seenUrl.has(url)) continue;
+      seenUrl.add(url);
+      probed.push({ ...s, url });
+    }
+    for (const s of probed) {
       // upsert preserva kind='manual' (fonte cadastrada à mão não pode
       // virar 'local'/'nacional' se a IA a redescobrir) e mantém last_ok
       await db.prepare(`INSERT INTO city_sources (city_key,name,url,kind,found_at,last_ok)
@@ -1743,11 +1797,11 @@ export async function citySources(city) {
           found_at=datetime('now')`)
         .run(city.city_key, s.name, s.url, s.kind).catch(() => {});
     }
-    console.log(`🔎 descoberta ${city.city_key}: ${found.map(s => s.url).join(', ')}`);
+    console.log(`🔎 descoberta ${city.city_key}: ${probed.map(s => s.url).join(', ')}`);
     // fontes que a IA não repetiu saem da lista — site morto/fora do
     // ar não pode ficar sendo raspado pra sempre. kind='manual' são
     // fontes cadastradas à mão e nunca saem na re-descoberta
-    const keep = found.map(s => s.url);
+    const keep = probed.map(s => s.url);
     await db.prepare(`DELETE FROM city_sources WHERE city_key=? AND kind != 'manual' AND url NOT IN (${keep.map(() => '?').join(',')})`)
       .run(city.city_key, ...keep).catch(() => {});
     return db.prepare(`SELECT * FROM city_sources WHERE city_key=? ${orderBy}`)
