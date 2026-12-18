@@ -46,6 +46,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - Tour: card do passo do campo de mensagem caía sempre embaixo da tela cobrindo o input (`rectOf` não retornava `right`/`bottom` → cálculo de espaço livre virava `NaN`)
 - Tour: passos opcionais esperavam ~1s com a tela escura parada (sensação de "delay" antes de algumas seções) — agora desistem em ~450ms; transições entre passos/seções ~2× mais rápidas
 - Tour: barra de progresso "Atualizando eventos" e lock do mapa não aparecem durante o tour (dados são fake)
+- Tour: seção "Bate-papos de previsão pra hoje" não aparece durante o tour (nem fake nem real)
 - Bilheteria Digital: eventos sem horário de fim vinham com `ends_at = início + 12h` (evento das 19h "terminava" às 7h) — agora `ends_at` vai `null` e o app aplica o padrão de +6h
 - Sair do chat não readicionava mais o participante (túmulo `party_leaves`)
 - Live: botão de parar mostra texto "Parar live"
@@ -57,6 +58,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - Site: seção "O app em ação" com GIFs e celular/iPhone flutuante (adicionado e iterado, depois descartado a pedido)
 - Tour: passo "Não se interessou?" (seção continua no app, só saiu do roteiro)
 - `ROTEIRO-LANCAMENTO.md`, `ROTEIRO-VIDEO.md`, endpoint `/api/waitlist` + tabela `waitlist`, `ROLEBOM_CITIES` (dead code), `scripts/apk-build.log`
+- `client/public/privacidade.html` (duplicata velha — a política viva é `site/privacidade.html`) e `subscribePush()` do `api.js` (substituída por `requestNotifPermissionOnly` + `ensurePushSubscription`)
 
 ---
 

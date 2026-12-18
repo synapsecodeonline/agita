@@ -332,7 +332,9 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
 
 - **Tour completo encadeado**: Encontrar rolê → bate-papo fake
   (`/festa/demo-*`) → Encerradas → volta pra Encontrar rolê. Cada card
-  tem **Encerrar** (sai na hora, apaga os fake) e **Próximo/Entendi**
+  tem **Voltar** (passo exibido anterior, some no 1º), **Encerrar**
+  (sai na hora, apaga os fake) e **Próximo/Entendi**; a seção de
+  previsão não aparece durante o tour
 - **Dados fake só durante o tour** (`demoTour.js` + `DemoParty.jsx`):
   seções mostram exemplos de Brasília no lugar dos dados reais;
   `demo:true` bloqueia navegação com toast; flag some ao terminar
@@ -354,10 +356,12 @@ Sugestões: **Rolando**, **Vibe**, **FestaLive**, **Tá Rolando?**, **Scene**, *
   pelo Google News RSS** (imprensa que cobre a noite local, sem chave).
   Gravados em `city_sources` (~60d); `kind='manual'` (cadastradas à
   mão) raspam primeiro, nunca saem na re-descoberta e não contam pro
-  freshness; rodízio por `last_ok` cobre todas as fontes. Cada site é
-  raspado por JSON-LD; sem markup, a IA extrai os eventos de hoje do
-  texto da página (cache/dia em `event_detail`). Filtros: só hoje,
-  cita cidade/UF ou geo <120km
+  freshness; rodízio por `last_ok` cobre todas as fontes; portais com
+  subdomínio por cidade (`{cidade}.dominio`, ex: `brasilia.deboa.com`)
+  têm o apex provado e trocado pelo subdomínio quando ele existe.
+  Cada site é raspado por JSON-LD; sem markup, a IA extrai os eventos
+  de hoje do texto da página (cache/dia em `event_detail`). Filtros:
+  só hoje, cita cidade/UF ou geo <120km
 
 ### 10–11/12/2026 — UX da Home, ciclo de vida dos bate-papos e login Android
 

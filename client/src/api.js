@@ -180,30 +180,6 @@ function initFcmPush() {
   }).catch(() => {});
 }
 
-export async function subscribePush() {
-  // push só existe no app nativo (FCM → barra do sistema). No navegador os
-  // eventos chegam in-app via socket, sem web push, sem service worker de push.
-  if (!window.Capacitor?.isNativePlatform?.()) return 'unsupported';
-  initFcmPush();
-  try {
-    const { LocalNotifications } = await import('@capacitor/local-notifications');
-    let p = (await LocalNotifications.checkPermissions()).display;
-    if (p !== 'granted') p = (await LocalNotifications.requestPermissions()).display;
-    if (p === 'granted') {
-      // canal de alta importância: sem isso o Android mostra a notificação quieta, sem som nem heads-up
-      await LocalNotifications.createChannel({
-        id: 'agita', name: 'Agita', description: 'Rolê rolando e gente pertinho',
-        importance: 5, visibility: 1
-      }).catch(() => {});
-      return 'ok';
-    }
-    if (p === 'denied') return 'denied';
-    return 'error:permissão retornou ' + p;
-  } catch (e) {
-    return 'error:' + (e?.message || 'plugin indisponível');
-  }
-}
-
 // garante o registro do token FCM, no-op fora do app nativo
 export function ensurePushSubscription() {
   if (window.Capacitor?.isNativePlatform?.()) initFcmPush();
