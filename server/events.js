@@ -1532,10 +1532,11 @@ async function collectRolebomCity(citySlug, y, m, d, uf = null) {
 // Antes de raspar as fontes definidas, o coletor PESQUISA quais sites de
 // evento/balada existem na cidade: sites locais (portais, casas de show,
 // produtores) + sites nacionais que cubram a região. A lista é gerada
-// uma vez por cidade via Gemini e cacheada em city_sources (~60 dias) —
-// a coleta seguinte raspa os sites descobertos ANTES das fontes fixas.
+// uma vez por cidade (IA → Google News RSS como complemento) e
+// cacheada em city_sources (~60 dias) — a coleta seguinte raspa os
+// sites descobertos ANTES das fontes fixas.
 const DISCOVER_TTL_MS = 60 * 86400e3;
-const DISCOVER_MAX = 6;         // sites raspados por cidade/ciclo
+const DISCOVER_MAX = 8;         // sites raspados por cidade/ciclo
 
 // domínios já cobertos pelas fontes definidas — a pesquisa não pode
 // redescobrir o que o coletor já raspa direto
@@ -1546,82 +1547,110 @@ const UF_FULL = Object.fromEntries(
 );
 
 async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
-  if (!process.env.GEMINI_API_KEY) return null;
   // modelo configurado primeiro; se ele estiver fora do ar/sem cota,
   // cai nos defaults (mesma lista do aiPartySuffix do index.js)
   const models = [...new Set([
     ...(process.env.GEMINI_MODEL || '').split(','),
     'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-flash-latest',
   ].map(s => s.trim()).filter(Boolean))];
-  for (const model of models) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sys }] },
-          contents: [{ parts: [{ text: usr }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } }
-        }),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      const j = await r.json();
-      const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (txt.trim()) return txt;
-      if (j?.error) console.error(`discover [${model}]:`, j.error.message?.slice(0, 120));
-    } catch (e) { console.error(`discover [${model}]:`, e.message); }
+  if (process.env.GEMINI_API_KEY) {
+    for (const model of models) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sys }] },
+            contents: [{ parts: [{ text: usr }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } }
+          }),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        const j = await r.json();
+        const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (txt.trim()) return txt;
+        if (j?.error) console.error(`discover [${model}]:`, j.error.message?.slice(0, 120));
+      } catch (e) { console.error(`discover [${model}]:`, e.message); }
+    }
   }
+  // fallback final sem chave e sem cota de Gemini: Pollinations
+  // (LLM gratuito, API OpenAI-compatible). Limite free ~1 req/45s por
+  // IP — como a descoberta é rara (1x/cidade/~60d) e a extração tem
+  // cache/dia, o ritmo lento só atrasa, nunca quebra a coleta. O 402
+  // de rate-limit volta rápido e vira [] → fontes fixas seguem.
+  try {
+    const r = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: sys },
+          { role: 'user', content: usr },
+        ],
+        temperature: 0.3,
+        max_tokens: maxTokens,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const txt = j?.choices?.[0]?.message?.content || '';
+      if (txt.trim()) { console.log('discover: pollinations respondeu'); return txt; }
+    } else {
+      console.error('discover [pollinations]:', r.status);
+    }
+  } catch (e) { console.error('discover [pollinations]:', e.message); }
   return null;
 }
 
-// domínios que nunca são fonte de eventos (redes sociais, buscadores,
-// lojas de app, etc.) — filtrados na descoberta via busca
-const NON_SOURCE_RE = /instagram|facebook|fb\.com|tiktok|youtube|youtu\.be|twitter|x\.com|linkedin|pinterest|whatsapp|telegram|google\.|apple\.com|play\.google|apps\.apple|wikipedia|amazon|mercadolivre|olx|netflix|spotify|twitch|kwai|threads\.net/i;
-const NIGHTLIFE_RE = /balada|boate|festa|show|role|clube|festival|noite|vida noturna|agenda|evento|bar de|pub |boteco|casas? de show|produ|promoter|ingresso|ticket/i;
+// redes sociais nunca são fonte de eventos — filtradas na descoberta
+const SOCIAL_NEWS_RE = /facebook|instagram|youtube|youtu\.be|tiktok|twitter|x\.com|whatsapp|t\.co|telegram|pinterest|linkedin|kwai|threads/i;
 
-// descoberta via Brave Search API — sem cota de LLM, ~2000 req/mês no
-// plano gratuito. Só roda se BRAVE_API_KEY estiver configurada.
-async function braveDiscoverSources(city) {
-  const key = process.env.BRAVE_API_KEY;
-  if (!key) return [];
-  const ufName = UF_FULL[city.uf] || city.uf;
-  const cityTxt = `${city.name} ${ufName}`;
+// Google News RSS — gratuito, sem chave, server-side. Devolve os
+// domínios de veículos que cobrem a noite da cidade (imprensa local
+// e nacional). Complementa a descoberta: quando a IA está sem cota
+// ainda sai uma lista real; quando responde, o RSS só completa.
+async function rssDiscoverSources(city) {
   const queries = [
-    `baladas boates shows ${cityTxt} agenda`,
-    `eventos festa vida noturna ${cityTxt}`,
+    `baladas ${city.name}`,
+    `boates ${city.name}`,
+    `festa ${city.name}`,
+    `shows ${city.name}`,
   ];
+  const slug = String(city.name || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '[\\s\\-]*');
+  const cityRe = slug ? new RegExp(slug, 'i') : null;
   const seen = new Set();
   const out = [];
-  const citySlug = city.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-
-  const cityRe = new RegExp(citySlug.replace(/\s+/g, '[\\s\\-]*'), 'i');
   for (const q of queries) {
     try {
-      const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&country=BR&search_lang=pt&count=20`, {
-        headers: { 'Accept': 'application/json', 'X-Subscription-Token': key },
-        signal: AbortSignal.timeout(12000),
+      const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        signal: AbortSignal.timeout(10000),
       });
-      if (!r.ok) { console.error(`brave search ${r.status}:`, (await r.text()).slice(0, 120)); continue; }
-      const j = await r.json();
-      for (const it of (j?.web?.results || [])) {
-        let u = String(it.url || '').trim();
-        if (!u || !/^https?:\/\//i.test(u)) continue;
-        try { u = new URL(u).origin; } catch { continue; }
-        const dom = u.replace(/^https?:\/\/(www\.)?/, '');
-        if (NON_SOURCE_RE.test(dom) || KNOWN_SOURCE_RE.test(dom) || seen.has(dom)) continue;
-        const hay = `${it.title || ''} ${it.description || ''}`;
-        // sem pista de noite/festa no título+resumo → provavelmente
-        // resultado genérico de busca, não site de agenda
-        if (!NIGHTLIFE_RE.test(hay)) continue;
+      if (!r.ok) continue;
+      const xml = await r.text();
+      for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+        const it = m[1];
+        const src = it.match(/<source[^>]*url="([^"]+)"[^>]*>([\s\S]*?)<\/source>/);
+        if (!src) continue;
+        let dom = '';
+        try { dom = new URL(src[1]).hostname.replace(/^www\./, ''); } catch { continue; }
+        if (!dom || KNOWN_SOURCE_RE.test(dom) || SOCIAL_NEWS_RE.test(dom) || seen.has(dom)) continue;
+        const title = (it.match(/<title>([\s\S]*?)<\/title>/) || [, ''])[1];
+        const name = String(src[2] || '').replace(/<!\[CDATA\[|\]\]>/g, '')
+          .replace(/<[^>]+>/g, '').trim().slice(0, 60) || dom;
         seen.add(dom);
-        const local = cityRe.test(`${u} ${hay}`);
+        const hay = `${title} ${name}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         out.push({
-          name: String(it.title || dom).replace(/\s+/g, ' ').replace(/\s*[-|–].*$/, '').trim().slice(0, 60) || dom,
-          url: u, kind: local ? 'local' : 'nacional',
+          name,
+          url: `https://${dom}`,
+          kind: cityRe && cityRe.test(hay) ? 'local' : 'nacional',
         });
         if (out.length >= 8) break;
       }
-    } catch (e) { console.error('brave search:', e.message); }
+    } catch {}
     if (out.length >= 8) break;
   }
   return out;
@@ -1631,13 +1660,6 @@ async function braveDiscoverSources(city) {
 // [{name,url,kind:'local'|'nacional'}] já validado — sem IA ou sem
 // resposta útil devolve [] e a coleta segue só com as fontes fixas.
 export async function aiDiscoverSources(city) {
-  // busca web primeiro: não consome cota de LLM e é bem mais rápida.
-  // Com >=2 resultados úteis já vale — abaixo disso cai pro Gemini.
-  const brave = await braveDiscoverSources(city);
-  if (brave.length >= 2) {
-    console.log(`🔎 brave ${city.city_key}: ${brave.map(s => s.url).join(', ')}`);
-    return brave;
-  }
   const ufName = UF_FULL[city.uf] || city.uf;
   const sys = 'Você é um pesquisador de vida noturna e agenda de festas do Brasil. Responda APENAS JSON válido, sem markdown.';
   const usr = `Liste sites da web cujo FOCO é a agenda de BALADAS, boates, casas de show, festivais, festas e vida noturna em ${city.name}/${ufName} (Brasil).\n` +
@@ -1646,29 +1668,41 @@ export async function aiDiscoverSources(city) {
     `NÃO inclua: Sympla, Rolebom, Ingresse, Bilheteria Digital, MeuBilhete, Funwave, Ticketmaster, Eventim, ingresso.com, Movile — já são coletados.\n` +
     `Máximo 8 sites, apenas domínios reais e ativos (nada de sites genéricos como Google/Facebook).\n` +
     `Formato: {"sites":[{"name":"Nome do site","url":"https://dominio","kind":"local" ou "nacional"}]}`;
+  const out = [];
+  const seen = new Set();
+  const push = (name, url, kind) => {
+    let u = String(url || '').trim();
+    if (!u) return;
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try { u = new URL(u).origin; } catch { return; }
+    const dom = u.replace(/^https?:\/\/(www\.)?/, '');
+    if (KNOWN_SOURCE_RE.test(dom) || SOCIAL_NEWS_RE.test(dom) || seen.has(dom)) return;
+    seen.add(dom);
+    out.push({
+      name: String(name || dom).replace(/\s+/g, ' ').trim().slice(0, 60) || dom,
+      url: u, kind: kind === 'local' ? 'local' : 'nacional',
+    });
+  };
+  // IA primeiro — sites dedicados de festa valem mais que imprensa.
+  // aiJson já cai pro Pollinations quando o Gemini está sem cota.
   const txt = await aiJson(sys, usr);
-  if (!txt) return [];
-  try {
-    const j = JSON.parse(txt.replace(/```json|```/g, '').trim());
-    const arr = Array.isArray(j) ? j : (j.sites || j.fontes || []);
-    const seen = new Set();
-    const out = [];
-    for (const s of arr) {
-      let u = String(s?.url || '').trim();
-      if (!u) continue;
-      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-      try { u = new URL(u).origin; } catch { continue; }
-      const dom = u.replace(/^https?:\/\/(www\.)?/, '');
-      if (KNOWN_SOURCE_RE.test(dom) || seen.has(dom)) continue;
-      seen.add(dom);
-      out.push({
-        name: String(s.name || dom).replace(/\s+/g, ' ').trim().slice(0, 60) || dom,
-        url: u, kind: s.kind === 'local' ? 'local' : 'nacional',
-      });
-      if (out.length >= 8) break;
-    }
-    return out;
-  } catch { return []; }
+  if (txt) {
+    try {
+      const j = JSON.parse(txt.replace(/```json|```/g, '').trim());
+      const arr = Array.isArray(j) ? j : (j.sites || j.fontes || []);
+      for (const s of arr) {
+        push(s?.name, s?.url, s?.kind);
+        if (out.length >= 8) break;
+      }
+    } catch {}
+  }
+  // RSS completa a lista mesmo com a IA fora do ar — sites dedicados
+  // ficam na frente, a imprensa entra nas vagas que sobrarem
+  for (const s of await rssDiscoverSources(city)) {
+    if (out.length >= 8) break;
+    push(s.name, s.url, s.kind);
+  }
+  return out;
 }
 
 // fontes descobertas da cidade: cache em city_sources. Refresh a cada
@@ -1681,7 +1715,13 @@ export async function citySources(city) {
       found_at TEXT, last_ok TEXT,
       PRIMARY KEY (city_key, url))`).run();
   } catch {}
-  const rows = await db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
+  // ordem de raspagem: manuais primeiro (cadastradas à mão = prioridade),
+  // depois as descobertas por last_ok asc (última tentativa) — quem
+  // nunca foi tentado ou tentou há mais tempo vem antes, então TODAS
+  // as fontes entram no rodízio em vez das mesmas 8 de sempre
+  const orderBy = `ORDER BY CASE kind WHEN 'manual' THEN 0 ELSE 1 END,
+    COALESCE(last_ok,'') ASC, url`;
+  const rows = await db.prepare(`SELECT * FROM city_sources WHERE city_key=? ${orderBy}`)
     .all(city.city_key).catch(() => []);
   // fontes manuais não contam pro freshness: cidade com SÓ sites
   // cadastrados à mão continua devendo a pesquisa da IA
@@ -1693,8 +1733,14 @@ export async function citySources(city) {
   const found = await aiDiscoverSources(city);
   if (found.length) {
     for (const s of found) {
-      await db.prepare(`INSERT OR REPLACE INTO city_sources (city_key,name,url,kind,found_at,last_ok)
-        VALUES (?,?,?,?,datetime('now'),NULL)`)
+      // upsert preserva kind='manual' (fonte cadastrada à mão não pode
+      // virar 'local'/'nacional' se a IA a redescobrir) e mantém last_ok
+      await db.prepare(`INSERT INTO city_sources (city_key,name,url,kind,found_at,last_ok)
+        VALUES (?,?,?,?,datetime('now'),NULL)
+        ON CONFLICT(city_key,url) DO UPDATE SET
+          name=excluded.name,
+          kind=CASE WHEN city_sources.kind='manual' THEN 'manual' ELSE excluded.kind END,
+          found_at=datetime('now')`)
         .run(city.city_key, s.name, s.url, s.kind).catch(() => {});
     }
     console.log(`🔎 descoberta ${city.city_key}: ${found.map(s => s.url).join(', ')}`);
@@ -1704,7 +1750,7 @@ export async function citySources(city) {
     const keep = found.map(s => s.url);
     await db.prepare(`DELETE FROM city_sources WHERE city_key=? AND kind != 'manual' AND url NOT IN (${keep.map(() => '?').join(',')})`)
       .run(city.city_key, ...keep).catch(() => {});
-    return db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
+    return db.prepare(`SELECT * FROM city_sources WHERE city_key=? ${orderBy}`)
       .all(city.city_key).catch(() => rows);
   }
   return rows;
@@ -1906,14 +1952,15 @@ export async function collectDiscovered(city) {
           url: evUrl, venue: venueTxt.slice(0, 200), trusted: geo.trusted
         });
       }
-      if (rows.length) {
-        try {
-          await db.prepare(`UPDATE city_sources SET last_ok=datetime('now') WHERE city_key=? AND url=?`)
-            .run(city.city_key, src.url);
-        } catch {}
-      }
       return rows;
     } catch { return []; }
+    finally {
+      // last_ok marca a ÚLTIMA TENTATIVA (sucesso ou falha): a ordenação
+      // por last_ok asc garante rodízio justo — site morto não pode
+      // ficar na frente do fila pra sempre
+      db.prepare(`UPDATE city_sources SET last_ok=datetime('now') WHERE city_key=? AND url=?`)
+        .run(city.city_key, src.url).catch(() => {});
+    }
   });
   const out = perSource.flat().filter(Boolean);
   if (out.length) console.log(`🔎 ${city.city_key}: ${out.length} eventos de ${todo.length} sites descobertos`);
