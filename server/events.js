@@ -1623,10 +1623,12 @@ export async function citySources(city) {
   } catch {}
   const rows = await db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
     .all(city.city_key).catch(() => []);
-  const fresh = rows.some(r => {
+  // fontes manuais não contam pro freshness: cidade com SÓ sites
+  // cadastrados à mão continua devendo a pesquisa da IA
+  const fresh = rows.some(r => r.kind !== 'manual' && (() => {
     const t = Date.parse(String(r.found_at || '').replace(' ', 'T') + 'Z');
     return isFinite(t) && Date.now() - t < DISCOVER_TTL_MS;
-  });
+  })());
   if (fresh) return rows;
   const found = await aiDiscoverSources(city);
   if (found.length) {
@@ -1637,9 +1639,10 @@ export async function citySources(city) {
     }
     console.log(`🔎 descoberta ${city.city_key}: ${found.map(s => s.url).join(', ')}`);
     // fontes que a IA não repetiu saem da lista — site morto/fora do
-    // ar não pode ficar sendo raspado pra sempre
+    // ar não pode ficar sendo raspado pra sempre. kind='manual' são
+    // fontes cadastradas à mão e nunca saem na re-descoberta
     const keep = found.map(s => s.url);
-    await db.prepare(`DELETE FROM city_sources WHERE city_key=? AND url NOT IN (${keep.map(() => '?').join(',')})`)
+    await db.prepare(`DELETE FROM city_sources WHERE city_key=? AND kind != 'manual' AND url NOT IN (${keep.map(() => '?').join(',')})`)
       .run(city.city_key, ...keep).catch(() => {});
     return db.prepare('SELECT * FROM city_sources WHERE city_key=? ORDER BY kind, url')
       .all(city.city_key).catch(() => rows);
