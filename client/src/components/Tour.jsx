@@ -143,6 +143,7 @@ export default function Tour() {
   const cardRef = useRef(null);
   const clickedRef = useRef({});
   const shownRef = useRef(0);
+  const histRef = useRef([]); // idx dos passos já exibidos, em ordem
   const liftRef = useRef(null); // elemento com margem temporária do tour
 
   // Elemento colado na borda da tela (composer do chat fica no pé):
@@ -183,6 +184,7 @@ export default function Tour() {
     setPos(null);
     setStepNo(0);
     shownRef.current = 0;
+    histRef.current = [];
     // next pode ser lista: vai pro primeiro destino cujo tour ainda não
     // rodou (pula etapas da cadeia que o usuário já viu)
     const dests = TOURS[c]?.next ? [].concat(TOURS[c].next) : [];
@@ -218,6 +220,17 @@ export default function Tour() {
     navigate('/');
   };
 
+  // "Voltar": retorna ao passo exibido anterior. O histórico só guarda
+  // passos que apareceram de verdade — nunca cai num passo pulado.
+  const back = () => {
+    if (!run || histRef.current.length <= 1) return;
+    histRef.current.pop();
+    const prev = histRef.current[histRef.current.length - 1];
+    shownRef.current = histRef.current.length;
+    setStepNo(shownRef.current);
+    setRun({ ...run, idx: prev });
+  };
+
   // (re)inicia o tour do contexto atual se ainda não rodou nele
   useEffect(() => {
     unlift();
@@ -226,6 +239,7 @@ export default function Tour() {
     setPos(null);
     setStepNo(0);
     shownRef.current = 0;
+    histRef.current = [];
     if (!tour) { demoSet(false); return; }
     const done = !!localStorage.getItem(`agita_tour_${ctx}`);
     // home, bate-papo fake e Encerradas são os contextos do tour
@@ -284,7 +298,12 @@ export default function Tour() {
           if (r2.width > 0) {
             // colado na borda? afasta o elemento pra spotlight circular tudo
             lift(el);
-            shownRef.current += 1;
+            // "Voltar" já deixa o idx no topo do histórico — não pode
+            // empurrar de novo ou o passo conta dobrado e o Voltar trava
+            if (histRef.current[histRef.current.length - 1] !== run.idx) {
+              histRef.current.push(run.idx);
+            }
+            shownRef.current = histRef.current.length;
             setStepNo(shownRef.current);
             setRect(rectOf(el));
             return;
@@ -372,6 +391,7 @@ export default function Tour() {
         <div className="tour-title">{step.title}</div>
         <div className="tour-text">{step.text}</div>
         <div className="tour-btns">
+          {stepNo > 1 && <button type="button" className="tour-back" onClick={back}>Voltar</button>}
           <button type="button" className="tour-skip" onClick={quit}>Encerrar</button>
           <button type="button" className="tour-next" onClick={next}>
             {last ? 'Entendi' : 'Próximo'}

@@ -2038,6 +2038,12 @@ textarea.text-input { resize: vertical; min-height: 44px; }
 .tour-title { font-size: 1.02rem; font-weight: 700; color: var(--text); margin: 6px 0 4px; }
 .tour-text { font-size: .85rem; line-height: 1.45; color: var(--muted); }
 .tour-btns { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 10px; }
+.tour-back {
+  background: none; border: 1px solid var(--line, rgba(255,255,255,.14));
+  color: var(--muted); font-size: .82rem; font-weight: 600;
+  cursor: pointer; padding: 6px 12px; border-radius: 10px;
+}
+.tour-back:hover { color: var(--text); border-color: var(--muted); }
 .tour-skip {
   background: none; border: none; color: var(--muted);
   font-size: .82rem; font-weight: 600; cursor: pointer; padding: 6px 4px;

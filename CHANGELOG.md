@@ -19,7 +19,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - Rolê encerrado/arquivado vira **histórico só-leitura**: sem engrenagem/sair/participantes/campo de mensagem; abas de paquera e carona mostram histórico pra quem tem check-in; servidor rejeita mensagens de usuário em ENDED/ARCHIVED
 - **Tour guiado completo com dados fake** (`client/src/demoTour.js` + `DemoParty.jsx`): enquanto o tour roda, as seções da home mostram exemplos fictícios de Brasília (rolês rolando, eventos, lugares quentes, encerradas) — dados reais ficam de fora e tudo some quando o tour termina; tocar num item fake mostra toast "🎬 Isso é um exemplo do tour"
 - Fluxo encadeado do tour: Encontrar rolê (9 passos) → **entra num bate-papo fake** (`/festa/demo-*`, 4 passos: abas, mensagens, composer com fileira de mídia, live) → Encerradas (cards fake) → volta pra Encontrar rolê; etapas já vistas são puladas na cadeia
-- Cada card do tour tem 2 botões: **Encerrar** (termina na hora e volta pra Encontrar rolê, apagando os dados fake) e **Próximo**/**Entendi** (avança funcionalidade por funcionalidade)
+- Cada card do tour tem 3 botões: **Voltar** (retorna ao passo exibido anterior, some no primeiro passo), **Encerrar** (termina na hora e volta pra Encontrar rolê, apagando os dados fake) e **Próximo**/**Entendi** (avança funcionalidade por funcionalidade)
 - Site: seção **Notificações** no menu (na ordem das seções) com os avisos reais do app — menções, paquera, carona, live, proximidade e resumo das 18h
 - `POST /leave` encerra na hora rolê orgânico que ficou sem ninguém
 - Eventos: `ends_at` vencido some do mapa (filtro na coleta, leitura e client); eletrônica conta como festa; geocoder prioriza `venue + cidade` e desmascara pin de centróide
