@@ -807,6 +807,19 @@ export default function Home() {
   // e o 2º flyToBounds via os dots já renderizados)
   const [mapFlying, setMapFlying] = useState(false);
   const [camBusy, setCamBusy] = useState(false); // câmera se movendo → esconde dots
+  // toque na lista: esconde os dots ANTES do flyTo e segura escondidos
+  // até o popup abrir de verdade (ou timeout se o marcador não existir)
+  const [holdDots, setHoldDots] = useState(false);
+  const holdTimer = useRef(null);
+  function holdDotsForPopup() {
+    setHoldDots(true);
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => setHoldDots(false), 5000);
+  }
+  function releaseDots() {
+    clearTimeout(holdTimer.current);
+    setHoldDots(false);
+  }
   const [popupOpen, setPopupOpen] = useState(false);
   const overlayStyle = popupOpen
     ? { opacity: 0, pointerEvents: 'none', transition: 'opacity .15s' }
@@ -1162,6 +1175,7 @@ export default function Home() {
     if (ll[0] == null || ll[1] == null) { openEvent(ev); return; }
     scrollToMap();
     lockCamToUser();
+    holdDotsForPopup();
     const map = mapRef.current;
     if (map) map.flyTo(ll, Math.max(map.getZoom(), 15), { duration: 0.7 });
     openMarkerPopup(() => evMarkers.current[ev.id]);
@@ -1174,6 +1188,7 @@ export default function Home() {
     if (p.lat == null || p.lng == null) { openParty(p); return; }
     scrollToMap();
     lockCamToUser();
+    holdDotsForPopup();
     const map = mapRef.current;
     if (map) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 0.7 });
     openMarkerPopup(() => partyMarkers.current[p.id], () => openParty(p));
@@ -1600,7 +1615,7 @@ export default function Home() {
           {/* seu ponto também só aparece no FIM do voo, antes ele
               pipocava no meio da animação de zoom junto com os eventos */}
           {framed && !mapFlying && pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && !mapFlying && !camBusy && visibleParties.map(p => {
+          {framed && !mapFlying && !camBusy && !holdDots && visibleParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -1641,7 +1656,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && !mapFlying && !camBusy && mapEvents.map(ev => {
+          {framed && !mapFlying && !camBusy && !holdDots && mapEvents.map(ev => {
             const ec = eventColor(ev.category);
             const ci = evCatInfo(normEvCat(ev.category));
             return (
@@ -1708,7 +1723,7 @@ export default function Home() {
             </React.Fragment>
             );
           })}
-          <PopupSync onPopup={setPopupOpen} />
+          <PopupSync onPopup={(v) => { setPopupOpen(v); if (v) releaseDots(); }} />
           <CamBusyWatcher onBusy={setCamBusy} />
           <PopupRecenter />
           <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
