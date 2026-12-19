@@ -336,6 +336,31 @@ function MapMoveSync({ onMove, autoCamUntil }) {
   return null;
 }
 
+// esconde os pontos de rolê/evento durante QUALQUER movimento da câmera
+// (arraste, pinça, zoom, flyTo): os markers somem no movestart e só
+// voltam ~200ms depois do moveend, quando a câmera já parou de vez
+function CamBusyWatcher({ onBusy }) {
+  const map = useMap();
+  const pending = useRef(null);
+  useEffect(() => {
+    let n = 0;
+    const start = () => { n++; if (n === 1) onBusy(true); };
+    const end = () => {
+      n = Math.max(0, n - 1);
+      clearTimeout(pending.current);
+      pending.current = setTimeout(() => { if (n === 0) onBusy(false); }, 200);
+    };
+    map.on('movestart zoomstart', start);
+    map.on('moveend zoomend', end);
+    return () => {
+      map.off('movestart zoomstart', start);
+      map.off('moveend zoomend', end);
+      clearTimeout(pending.current);
+    };
+  }, [map, onBusy]);
+  return null;
+}
+
 // ao fechar o popup (X), o mapa voa até o ponto do evento/rolê -
 // o usuário fica olhando exatamente onde clicou, não no meio do nada
 function PopupRecenter() {
@@ -781,6 +806,7 @@ export default function Home() {
   // eles pipocavam no meio do voo (GPS resolvia antes das festas chegarem
   // e o 2º flyToBounds via os dots já renderizados)
   const [mapFlying, setMapFlying] = useState(false);
+  const [camBusy, setCamBusy] = useState(false); // câmera se movendo → esconde dots
   const [popupOpen, setPopupOpen] = useState(false);
   const overlayStyle = popupOpen
     ? { opacity: 0, pointerEvents: 'none', transition: 'opacity .15s' }
@@ -1574,7 +1600,7 @@ export default function Home() {
           {/* seu ponto também só aparece no FIM do voo, antes ele
               pipocava no meio da animação de zoom junto com os eventos */}
           {framed && !mapFlying && pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && !mapFlying && visibleParties.map(p => {
+          {framed && !mapFlying && !camBusy && visibleParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -1615,7 +1641,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && !mapFlying && mapEvents.map(ev => {
+          {framed && !mapFlying && !camBusy && mapEvents.map(ev => {
             const ec = eventColor(ev.category);
             const ci = evCatInfo(normEvCat(ev.category));
             return (
@@ -1683,6 +1709,7 @@ export default function Home() {
             );
           })}
           <PopupSync onPopup={setPopupOpen} />
+          <CamBusyWatcher onBusy={setCamBusy} />
           <PopupRecenter />
           <MapMoveSync onMove={handleMapMove} autoCamUntil={autoCamUntilRef} />
           {/* raio de cobertura dos eventos: 80km ao redor de você -
