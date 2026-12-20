@@ -1580,29 +1580,34 @@ const UF_FULL = Object.fromEntries(
 // extração tem cache/dia, então o ritmo lento só atrasa, nunca quebra.
 // O 402/429 de rate-limit volta rápido → caller trata como "sem IA".
 export async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000, temp = 0.3) {
-  try {
-    const r = await fetch('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai',
-        messages: [
-          { role: 'system', content: sys },
-          { role: 'user', content: usr },
-        ],
-        temperature: temp,
-        max_tokens: maxTokens,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (r.ok) {
-      const j = await r.json();
-      const txt = j?.choices?.[0]?.message?.content || '';
-      if (txt.trim()) { console.log('ai: pollinations respondeu'); return txt; }
-    } else {
-      console.error('ai [pollinations]:', r.status);
-    }
-  } catch (e) { console.error('ai [pollinations]:', e.message); }
+  // 'openai' é alias instável (já resolveu pra modelo inválido → 400);
+  // 'openai-fast' é o modelo explícito da API. Tenta os dois.
+  for (const model of ['openai-fast', 'openai']) {
+    try {
+      const r = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: sys },
+            { role: 'user', content: usr },
+          ],
+          temperature: temp,
+          max_tokens: maxTokens,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const txt = j?.choices?.[0]?.message?.content || '';
+        if (txt.trim()) { console.log(`ai [${model}]: pollinations respondeu`); return txt; }
+      } else {
+        console.error(`ai [${model}]:`, r.status);
+        if (r.status === 402 || r.status === 429) break; // rate-limit: 2º modelo também falha
+      }
+    } catch (e) { console.error(`ai [${model}]:`, e.message); }
+  }
   return null;
 }
 
