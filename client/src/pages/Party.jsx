@@ -298,6 +298,32 @@ export default function Party() {
     try { localStorage.setItem('agita-bp-hint', JSON.stringify([...seen].slice(-200))); } catch {}
     setShowBpHint(true);
   }, [party?.id]);
+  // dica única do botão Compartilhar: na primeira vez que entra num
+  // bate-papo ativo, balão aponta o atalho por ~8s (some sozinho ou
+  // quando compartilha). Uma vez por usuário, não por rolê.
+  const [shareHint, setShareHint] = useState(false);
+  useEffect(() => {
+    if (!party?.id) return;
+    const isActive = party.status !== 'ENDED' && party.status !== 'ARCHIVED';
+    if (!isActive) return;
+    let seen = false;
+    try { seen = !!localStorage.getItem('agita-share-hint'); } catch {}
+    if (seen) return;
+    const t = setTimeout(() => setShareHint(true), 1400);
+    return () => clearTimeout(t);
+  }, [party?.id, party?.status]);
+  useEffect(() => {
+    if (!shareHint) return;
+    const t = setTimeout(() => {
+      setShareHint(false);
+      try { localStorage.setItem('agita-share-hint', '1'); } catch {}
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [shareHint]);
+  const dismissShareHint = () => {
+    setShareHint(false);
+    try { localStorage.setItem('agita-share-hint', '1'); } catch {}
+  };
   const [messages, setMessages] = useState([]);
   const [people, setPeople] = useState(0);
   const [peopleList, setPeopleList] = useState([]);
@@ -2422,7 +2448,11 @@ export default function Party() {
               </>
             )}
           </div>)}
-          <button className="btn-mini ghost hdr-icon" onClick={() => setShareOpen(true)} title="Compartilhar rolê"><Icon name="share" size={15} /></button>
+          <span className="share-hint-wrap">
+            {shareHint && <span className="share-hint">Chame seus amigos para o seu rolê.</span>}
+            <button className={`btn-mini ghost hdr-icon${shareHint ? ' share-hint-pulse' : ''}`}
+              onClick={() => { dismissShareHint(); setShareOpen(true); }} title="Compartilhar rolê"><Icon name="share" size={15} /></button>
+          </span>
           <button className="btn-mini ghost hdr-icon" onClick={toggleFs}
             title={chatFs ? 'Sair da tela cheia' : 'Tela cheia'}>
             <Icon name={chatFs ? 'minimize' : 'fullscreen'} size={15} />
