@@ -2743,7 +2743,7 @@ export default function Party() {
         {/* encerrado: 😘/🛻 viram HISTÓRICO, abrem normal sem gate de
             distância/presença (o server libera pra quem já participou) */}
         <button className={`flirt-tab${active && !inRange ? ' far-off' : ''}`}
-          title={active && !inRange ? farFeatureMsg : 'Quem te paquerou'}
+          title={active && !inRange ? farFeatureMsg : 'Quem flertou com você'}
           onClick={() => {
             if (active && !inRange) return flash(farFeatureMsg);
             setShowFlirts(true);
@@ -3467,12 +3467,12 @@ export default function Party() {
         <div className="modal-backdrop" onClick={() => setShowFlirts(false)}>
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowFlirts(false)}>✕</button>
-            <h2>😘 Quem te paquerou</h2>
+            <h2>😘 Quem flertou com você</h2>
             {!flirtInfo.premium ? (
               <div>
                 <p className="hint">
                   {flirtInfo.count > 0
-                    ? <><b>{flirtInfo.count}</b> pessoa{flirtInfo.count > 1 ? 's' : ''} te paquerou{flirtInfo.count > 1 ? 'aram' : ''} essa noite 🔒</>
+                    ? <><b>{flirtInfo.count}</b> pessoa{flirtInfo.count > 1 ? 's' : ''} flertou{flirtInfo.count > 1 ? 'ram' : ''} com você essa noite 🔒</>
                     : 'Ninguém flertou com você ainda. A primeira resposta é a mais difícil.'}
                 </p>
                 {flirtInfo.count > 0 && (

@@ -7,7 +7,7 @@ import { demoSet } from '../demoTour.js';
 const PARTY_STEPS = [
   { sel: '.party-header-info', title: 'Seu rolê', text: 'Nome, tipo e capa do rolê. Na engrenagem ⚙️ das ações ficam as opções de quem organiza.' },
   { sel: '.party-actions', title: 'Ações do rolê', text: 'Compartilhar, tela cheia e sair do bate-papo ficam aqui em cima.' },
-  { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem te paquerou e 🛻 carona.' },
+  { sel: '.chat-tabs', title: 'Abas do rolê', text: 'Bate-papo, Mídia com fotos e vídeos, 😘 quem flertou com você e 🛻 carona.' },
   { sel: '.chat', title: 'Mensagens', text: 'A conversa do rolê em tempo real. Mensagens de quem tá longe ou ao vivo vêm marcadas.' },
   { sel: '[data-tour="chat-input"]', opt: true, title: 'Bate-papo', text: 'Escreve e manda mensagem, foto ou figurinha. Reage com emoji nas mensagens.' },
   { sel: '.live-bar', opt: true, title: 'Live', text: 'Quando alguém entra ao vivo, a barra aparece aqui pra assistir e conversar.' },
@@ -57,7 +57,7 @@ const TOURS = {
   },
   premium: {
     steps: [
-      { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto com bate-papo, histórico de encerradas, carona e ver quem te paquerou.' },
+      { sel: '.premium-features', title: 'O que o Premium libera', text: 'Rolê secreto com bate-papo, histórico de encerradas, carona e ver quem flertou com você.' },
       { sel: '.premium-cta', opt: true, title: 'Assinar', text: 'R$ 9,90 por mês, cancele quando quiser, sem fidelidade.' },
     ],
   },
