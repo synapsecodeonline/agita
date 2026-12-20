@@ -2061,7 +2061,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
           url
         } : {
           title: '😘 Paquera!',
-          body: 'Alguém te mandou uma cantada! Seja Premium pra ver quem foi 💌',
+          body: 'Alguém flertou com você! Seja Premium pra ver quem foi 💌',
           url
         }).catch(() => {});
       } catch {}

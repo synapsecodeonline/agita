@@ -9,7 +9,7 @@ const FEATURES = [
   ['🔒', 'Rolê secreto com bate-papo', 'Cria rolê invisíveis no mapa, só entra quem tem o link'],
   ['🕰️', 'Encerradas', 'Reviva cada rolê: quem foi, duração, fotos e estatísticas da noite'],
   ['🛻', 'Carona', 'Pede ou oferece carona dentro do rolê e combina a corrida na hora'],
-  ['😘', 'Quem te paquerou', 'Descubra quem te cantou e mande a cantada com nome, free só vê a contagem'],
+  ['😘', 'Quem te paquerou', 'Descubra quem flertou com você e mande a cantada com nome, free só vê a contagem'],
 ];
 
 export default function Premium() {

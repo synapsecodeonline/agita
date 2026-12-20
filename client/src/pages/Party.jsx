@@ -1720,7 +1720,7 @@ export default function Party() {
             if (f.t === user?.id) {
               flash(user?.is_premium
                 ? `😘 ${f.n || msg.display_name || 'Alguém'} te mandou uma cantada${f.line ? `: “${f.line}”` : ''}`
-                : '😘 Alguém te cantou! Seja Premium pra ver quem foi 💌');
+                : '😘 Alguém flertou com você! Seja Premium pra ver quem foi 💌');
             }
           } catch {}
         }
@@ -3473,7 +3473,7 @@ export default function Party() {
                 <p className="hint">
                   {flirtInfo.count > 0
                     ? <><b>{flirtInfo.count}</b> pessoa{flirtInfo.count > 1 ? 's' : ''} te paquerou{flirtInfo.count > 1 ? 'aram' : ''} essa noite 🔒</>
-                    : 'Ninguém te cantou ainda, a primeira cantada é a mais difícil.'}
+                    : 'Ninguém flertou com você ainda. A primeira resposta é a mais difícil.'}
                 </p>
                 {flirtInfo.count > 0 && (
                   <button className="btn-primary" onClick={() => openPremium()}>⭐ Ver quem foi (Premium)</button>
@@ -3482,7 +3482,7 @@ export default function Party() {
             ) : (
             <>
             {flirtInfo.suitors.length === 0 && (
-              <p className="hint">Ninguém te cantou ainda, a primeira cantada é a mais difícil.</p>
+              <p className="hint">Ninguém flertou com você ainda. A primeira resposta é a mais difícil.</p>
             )}
             {flirtInfo.suitors.map(s => (
               <div key={s.user_id + s.created_at} className="suitor-row">
