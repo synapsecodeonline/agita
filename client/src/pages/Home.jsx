@@ -808,6 +808,22 @@ export default function Home() {
   // e o 2º flyToBounds via os dots já renderizados)
   const [mapFlying, setMapFlying] = useState(false);
   const [camBusy, setCamBusy] = useState(false); // câmera se movendo → esconde dots
+  // tiles do mapa carregando (qualquer gesto que traz área nova: arraste,
+  // pinça, zoom, flyTo) → chip "Carregando…" mesmo que dure milissegundos
+  const [tilesLoading, setTilesLoading] = useState(false);
+  const tileTimer = useRef(null);
+  const tileShowAt = useRef(0);
+  const onTilesLoading = useCallback(() => {
+    clearTimeout(tileTimer.current);
+    tileShowAt.current = Date.now();
+    setTilesLoading(true);
+  }, []);
+  const onTilesLoaded = useCallback(() => {
+    // mínimo ~350ms visível: carga instantânea também tem que aparecer
+    const wait = Math.max(0, 350 - (Date.now() - tileShowAt.current));
+    clearTimeout(tileTimer.current);
+    tileTimer.current = setTimeout(() => setTilesLoading(false), wait);
+  }, []);
   // toque na lista: esconde os dots ANTES do flyTo e segura escondidos
   // até o popup abrir de verdade (ou timeout se o marcador não existir)
   const [holdDots, setHoldDots] = useState(false);
@@ -1609,6 +1625,7 @@ export default function Home() {
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
           zoomControl={false} attributionControl={false}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            eventHandlers={{ loading: onTilesLoading, load: onTilesLoaded }}
             attribution='&copy; OpenStreetMap' />
           {/* trânsito TomTom via proxy /api/traffic, key fica no server;
               toggle no botão 🚦 do mapa (preferência persiste) */}
@@ -1755,6 +1772,9 @@ export default function Home() {
         )}
         {!framed && (
           <div className="map-loading"><div className="map-loading-card">📍 Carregando mapa…</div></div>
+        )}
+        {framed && tilesLoading && (
+          <div className="map-tiles-chip">🗺️ Carregando…</div>
         )}
         {framed && tab === 'explore' && todayEvents.length > 0 && (
           <div className="evcat-bar" style={overlayStyle}>

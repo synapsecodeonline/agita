@@ -166,6 +166,17 @@ body.chat-fs .app { max-width: none; }
   cursor: wait;
   background: rgba(15, 15, 30, .18);
 }
+/* chip discreto de tiles carregando — aparece em qualquer gesto que
+   traz área nova pro mapa, mesmo que a carga dure milissegundos */
+.map-tiles-chip {
+  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
+  z-index: 600; pointer-events: none; white-space: nowrap;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 6px 14px;
+  font-size: .75rem; font-weight: 700; color: var(--ink, #fff);
+  box-shadow: 0 6px 18px rgba(0,0,0,.3);
+  animation: mapLoadingPulse 1.2s ease-in-out infinite;
+}
 .map-legend {
   position: absolute; left: 10px; bottom: 10px; z-index: 500;
   display: flex; flex-wrap: wrap; gap: 4px 10px;
