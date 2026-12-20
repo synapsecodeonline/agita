@@ -201,6 +201,11 @@ export default function Tour() {
     // dados fake do tour: só sobrevivem dentro da cadeia (bate-papo
     // fake e Encerradas); qualquer outro fim limpa e o user começa do zero
     const chained = !!(auto && target && target !== '/');
+    // tour é experiência ÚNICA pós-login: quando a cadeia termina de
+    // verdade (ou o usuário pula em qualquer ponto), marca done e
+    // nenhuma tela mostra tour nunca mais. Durante a cadeia NÃO marca —
+    // senão o próximo contexto da sequência seria bloqueado.
+    if (!chained) { try { localStorage.setItem('agita_tour_done', '1'); } catch {} }
     if (auto && target) navigate(target);
     if (!chained) demoSet(false);
   };
@@ -241,7 +246,22 @@ export default function Tour() {
     shownRef.current = 0;
     histRef.current = [];
     if (!tour) { demoSet(false); return; }
-    const done = !!localStorage.getItem(`agita_tour_${ctx}`);
+    // migração única: quem já tinha flags agita_tour_* da época em que
+    // cada tela tinha tour próprio ganha o flag global — nunca mais vê.
+    // Usuário novo não tem flag nenhum → migração só marca, não bloqueia.
+    try {
+      if (!localStorage.getItem('agita_tour_migrated')) {
+        localStorage.setItem('agita_tour_migrated', '1');
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('agita_tour_') && k !== 'agita_tour_migrated' && k !== 'agita_tour_done') {
+            localStorage.setItem('agita_tour_done', '1');
+            break;
+          }
+        }
+      }
+    } catch {}
+    const done = !!localStorage.getItem('agita_tour_done') || !!localStorage.getItem(`agita_tour_${ctx}`);
     // home, bate-papo fake e Encerradas são os contextos do tour
     // encadeado: ligam os dados fake pra cada seção ter conteúdo;
     // qualquer outro contexto (ou tour já rodado) desliga tudo
