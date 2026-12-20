@@ -292,3 +292,45 @@ export function drugHit(text) {
   if (DRUG_RE.test(norm)) return true;
   return COCA_RE.test(norm) && !COCA_EXC.test(norm);
 }
+
+// ---------- filtro de pornografia no chat ----------
+// Termos EXPLÍCITOS: anatomia, atos sexuais e referência a pornografia.
+// Flerte sugere mas não descreve ("lindo", "gata", "tesão", "safada")
+// e fica de fora de propósito pra não quebrar a feature de paquera.
+// Match em texto normalizado (sem acento), boundary unicode dos dois
+// lados — "pica-pau" (pássaro), "Pirulito" e "foda" (gíria positiva)
+// não caem.
+const PORN_PATTERNS = [
+  // anatomia explícita
+  'bucet[\\p{L}\\p{N}]*', 'xota[\\p{L}\\p{N}]*', 'xoxota[\\p{L}\\p{N}]*',
+  'punhet[\\p{L}\\p{N}]*', 'piroca[\\p{L}\\p{N}]*', 'piru', 'cacete[\\p{L}\\p{N}]*',
+  'pica(?!-?pau)', '(?<!pica-)pau(?!-)', 'cu', 'cuzao[\\p{L}\\p{N}]*', 'bunda[\\p{L}\\p{N}]*',
+  'teta[\\p{L}\\p{N}]*', 'xereca[\\p{L}\\p{N}]*', 'penis[\\p{L}\\p{N}]*',
+  'vagina[\\p{L}\\p{N}]*', 'clitor[\\p{L}\\p{N}]*',
+  'semen[\\p{L}\\p{N}]*', 'sperma[\\p{L}\\p{N}]*', 'esperma[\\p{L}\\p{N}]*',
+  // atos sexuais explícitos
+  'boquete[\\p{L}\\p{N}]*', 'mamada[\\p{L}\\p{N}]*', 'mamando[\\p{L}\\p{N}]*',
+  'suruba[\\p{L}\\p{N}]*', 'orgia[\\p{L}\\p{N}]*', 'gangbang', 'orgy',
+  'anal',
+  // formas inequívocas de gozar (gozo/gozada/gozado/gozando/gozou…)
+  'goz(?:ou|ado|ada|ando|o|inho|inha)[\\p{L}\\p{N}]*',
+  // "goza/gozar/gozas/gozam" é ambíguo ("vou gozar da festa"/"com a
+  // galera" = curtir) — o lookahead vem DEPOIS do [\\p{L}\\p{N}]*
+  // guloso, então só libera quando a palavra inteira é seguida de
+  // artigo ou "com" (da/do/de/na/no/a/o/as/os/com)
+  'goza[\\p{L}\\p{N}]*(?!\\s+(?:d[aeo]s?|n[ao]s?|[ao]s?|com)\\b)',
+  'fode[\\p{L}\\p{N}]*',
+  'transar[\\p{L}\\p{N}]*', 'transando[\\p{L}\\p{N}]*', 'transou[\\p{L}\\p{N}]*',
+  'masturba[\\p{L}\\p{N}]*', 'ejacul[\\p{L}\\p{N}]*',
+  // referência a pornografia
+  'porn[\\p{L}\\p{N}]*', 'nudes?', 'xvideos', 'pornhub', 'xhamster',
+  'redtube', 'onlyfans', 'fansly',
+];
+const PORN_RE = catRE(PORN_PATTERNS.join('|'));
+
+export function pornHit(text) {
+  const raw = String(text || '');
+  if (!raw) return false;
+  const norm = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return PORN_RE.test(norm);
+}

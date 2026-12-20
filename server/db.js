@@ -380,6 +380,14 @@ CREATE TABLE IF NOT EXISTS blocks (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, blocked_id)
 );
+CREATE TABLE IF NOT EXISTS party_mutes (
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  muted_by TEXT NOT NULL DEFAULT 'auto',
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (party_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,

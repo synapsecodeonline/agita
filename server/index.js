@@ -14,7 +14,7 @@ import Stripe from 'stripe';
 import admin from 'firebase-admin';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
-import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
+import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit, pornHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
 import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP, titleEventDate, spDayKeyOf, aiJson } from './events.js';
 import { busyTonight, venueIcon, venueLabel } from './besttime.js';
@@ -1547,6 +1547,16 @@ app.get('/api/parties/:id', auth, async (req, res) => {
   const djUser = party.dj_user_id
     ? await db.prepare('SELECT id, display_name, is_anon, avatar, color, photo_url FROM users WHERE id=?').get(party.dj_user_id)
     : null;
+  const isMod = mediator?.id === req.user.id || await isComod(req.user.id, party.id);
+  // painel de moderação: mediador vê quem tá silenciado e quantas
+  // denúncias abertas existem no rolê
+  const mutes = isMod ? await db.prepare(`
+    SELECT m.user_id, m.muted_by, m.reason, m.created_at,
+           u.display_name, u.is_anon, u.avatar
+    FROM party_mutes m JOIN users u ON u.id = m.user_id
+    WHERE m.party_id = ? ORDER BY m.created_at DESC`).all(party.id) : [];
+  const openReports = isMod ? (await db.prepare(`
+    SELECT COUNT(*) n FROM reports WHERE party_id=? AND status='open'`).get(party.id)).n : 0;
   res.json({
     party: partyWithStyles(party),
     people_here: people,
@@ -1575,7 +1585,9 @@ app.get('/api/parties/:id', auth, async (req, res) => {
     mediator,
     pinned_message: pinned,
     banned_words: JSON.parse(party.banned_words || '[]'),
-    is_mediator: mediator?.id === req.user.id || await isComod(req.user.id, party.id),
+    is_mediator: isMod,
+    mutes,
+    open_reports: openReports,
     chat_limited: !party.mediator_id,
     distance_m,
     within_radius,
@@ -1864,12 +1876,12 @@ app.get('/api/parties/:id/messages', auth, async (req, res) => {
     args.push(...hidden);
   }
   sql += ' ORDER BY m.id ASC LIMIT 200';
-  // filtro global de drogas também ESCONDE mensagens antigas que já
-  // estavam no banco — vale pra texto, reply, paquera, enquete, ETA
-  // e ponto de encontro (system/foto/voz não são escaneados)
-  const DRUG_KINDS = new Set(['text', 'reply', 'flirt', 'poll', 'eta', 'meetup']);
+  // filtros globais de drogas e pornografia também ESCONDEM mensagens
+  // antigas que já estavam no banco — vale pra texto, reply, paquera,
+  // enquete, ETA e ponto de encontro (system/foto/voz não são escaneados)
+  const FILTER_KINDS = new Set(['text', 'reply', 'flirt', 'poll', 'eta', 'meetup']);
   const messages = (await db.prepare(sql).all(...args))
-    .filter(m => !(DRUG_KINDS.has(m.kind) && drugHit(m.body)));
+    .filter(m => !(FILTER_KINDS.has(m.kind) && (drugHit(m.body) || pornHit(m.body))));
   res.json({ messages });
 });
 
@@ -1967,6 +1979,16 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // Cobre texto, reply, paquera, enquete, ETA e rótulo de ponto de encontro.
   if (['text', 'reply', 'flirt', 'poll', 'eta', 'meetup'].includes(kind) && drugHit(finalBody))
     return res.status(400).json({ error: '🚫 Essa mensagem não pode ser enviada' });
+
+  // filtro global de pornografia: termos explícitos → mensagem nem entra.
+  // Mesmo conjunto de kinds do filtro de drogas; flerte leve passa.
+  if (['text', 'reply', 'flirt', 'poll', 'eta', 'meetup'].includes(kind) && pornHit(finalBody))
+    return res.status(400).json({ error: '🚫 Essa mensagem não pode ser enviada' });
+
+  // usuário silenciado no rolê (pelo mediador ou automaticamente por
+  // denúncias) não manda nada — vale pra todo tipo de mensagem
+  if (await db.prepare('SELECT 1 FROM party_mutes WHERE party_id=? AND user_id=?').get(party.id, req.user.id))
+    return res.status(403).json({ error: '🔇 Você foi silenciado nesse rolê', muted: true });
 
   // rate limit: 30 msgs/min pra todo mundo
   const rateLimited = ['text', 'photo', 'video', 'reply', 'poll', 'prompt', 'meetup', 'flirt', 'eta', 'voice'].includes(kind);
@@ -3041,17 +3063,107 @@ app.get('/api/blocks', auth, async (req, res) => {
     blockers: theirs.map(r => r.user_id),
   });
 });
+// moderadores do rolê (mediador principal + co-mediadores) — recebem
+// push de denúncia e podem silenciar/reativar gente
+async function partyModerators(partyId) {
+  const p = await db.prepare('SELECT mediator_id FROM parties WHERE id=?').get(partyId);
+  const ids = new Set();
+  if (p?.mediator_id) ids.add(p.mediator_id);
+  const comods = await db.prepare('SELECT user_id FROM party_cmods WHERE party_id=?').all(partyId);
+  comods.forEach(c => ids.add(c.user_id));
+  return [...ids];
+}
+
+async function notifyModerators(partyId, title, body, url) {
+  for (const uid of await partyModerators(partyId))
+    sendFcmToUser(uid, { type: 'moderation', url: url || `/festa/${partyId}` }, { title, body }).catch(() => {});
+}
+
+const AUTO_MUTE_REPORTS = 3; // denúncias abertas do mesmo alvo no mesmo rolê → silencia automático
+
 app.post('/api/report', auth, async (req, res) => {
   const { user_id, message_id, party_id, reason } = req.body || {};
-  const r = String(reason || '').slice(0, 300);
-  const target = user_id ? String(user_id) : null;
+  let target = user_id ? String(user_id) : null;
   const mid = message_id ? +message_id : null;
   const pid = party_id ? String(party_id).slice(0, 60) : null;
+  // denúncia por mensagem sem user_id: resolve o autor da mensagem
+  if (!target && mid) {
+    const m = await db.prepare('SELECT user_id FROM messages WHERE id=?').get(mid);
+    target = m?.user_id || null;
+  }
   if (!target && !mid) return res.status(400).json({ error: 'nada pra denunciar' });
   if (target === req.user.id) return res.status(400).json({ error: 'não dá pra denunciar a si mesmo' });
   await db.prepare(`INSERT INTO reports (reporter_id, target_user_id, message_id, party_id, reason)
     VALUES (?, ?, ?, ?, ?)`)
-    .run(req.user.id, target, mid || null, pid, r);
+    .run(req.user.id, target, mid || null, pid, String(reason || '').slice(0, 300));
+
+  // com rolê identificado: avisa os moderadores e conta denúncias do alvo
+  if (pid && target) {
+    const [reporter, reported] = await Promise.all([
+      db.prepare('SELECT display_name FROM users WHERE id=?').get(req.user.id),
+      db.prepare('SELECT display_name FROM users WHERE id=?').get(target),
+    ]);
+    const rName = reporter?.display_name || 'Alguém';
+    const tName = reported?.display_name || 'alguém';
+    await notifyModerators(pid, '🚨 Denúncia no rolê',
+      `${rName} denunciou ${tName}`, `/festa/${pid}`);
+
+    // auto-moderação: 3+ denúncias abertas do mesmo alvo no mesmo rolê
+    // → o app silencia o usuário e avisa no chat quem é mediador
+    const open = (await db.prepare(`
+      SELECT COUNT(*) n FROM reports
+      WHERE party_id=? AND target_user_id=? AND status='open'`).get(pid, target)).n;
+    const already = await db.prepare('SELECT 1 FROM party_mutes WHERE party_id=? AND user_id=?').get(pid, target);
+    if (open >= AUTO_MUTE_REPORTS && !already) {
+      await db.prepare(`INSERT OR REPLACE INTO party_mutes (party_id, user_id, muted_by, reason)
+        VALUES (?,?,?,?)`).run(pid, target, 'auto', `${open} denúncias`);
+      postSystem(pid, req.user.id,
+        `🤖 ${tName} foi silenciado automaticamente por denúncias repetidas. O mediador pode reativar.`);
+      await notifyModerators(pid, '🔇 Silêncio automático',
+        `${tName} foi silenciado por ${open} denúncias`, `/festa/${pid}`);
+      io.emit('party:update', { id: pid });
+    }
+  }
+  res.json({ ok: true });
+});
+
+// ---------- silenciamento por rolê (mediador) ----------
+app.get('/api/parties/:id/mutes', auth, async (req, res) => {
+  const party = await db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!party) return res.status(404).json({ error: 'esse rolê não existe mais' });
+  const mutes = await db.prepare(`
+    SELECT m.user_id, m.muted_by, m.reason, m.created_at,
+           u.display_name, u.is_anon, u.avatar
+    FROM party_mutes m JOIN users u ON u.id = m.user_id
+    WHERE m.party_id = ? ORDER BY m.created_at DESC`).all(party.id);
+  // qualquer participante vê a lista (transparência); moderar é só de mediador
+  res.json({ mutes });
+});
+
+app.post('/api/parties/:id/mutes', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
+  if (!party) return;
+  const targetId = String(req.body?.user_id || '');
+  if (!targetId || targetId === req.user.id) return res.status(400).json({ error: 'alvo inválido' });
+  const target = await db.prepare('SELECT id, display_name FROM users WHERE id=?').get(targetId);
+  if (!target) return res.status(404).json({ error: 'pessoa não existe' });
+  const reason = String(req.body?.reason || '').slice(0, 120);
+  await db.prepare(`INSERT OR REPLACE INTO party_mutes (party_id, user_id, muted_by, reason)
+    VALUES (?,?,?,?)`).run(party.id, targetId, req.user.id, reason);
+  postSystem(party.id, req.user.id, `🔇 ${req.user.display_name} silenciou ${target.display_name} nesse rolê`);
+  sendFcmToUser(targetId, { type: 'moderation', url: `/festa/${party.id}` },
+    { title: '🔇 Silenciado', body: `Você foi silenciado no rolê ${party.name || ''}` }).catch(() => {});
+  io.emit('party:update', { id: party.id });
+  res.json({ ok: true });
+});
+
+app.delete('/api/parties/:id/mutes/:uid', auth, async (req, res) => {
+  const party = await requireMediator(req, res);
+  if (!party) return;
+  await db.prepare('DELETE FROM party_mutes WHERE party_id=? AND user_id=?').run(party.id, req.params.uid);
+  const target = await db.prepare('SELECT display_name FROM users WHERE id=?').get(req.params.uid);
+  postSystem(party.id, req.user.id, `🔊 ${target?.display_name || 'Alguém'} voltou a falar nesse rolê`);
+  io.emit('party:update', { id: party.id });
   res.json({ ok: true });
 });
 
@@ -3104,7 +3216,7 @@ app.post('/api/admin/reset', async (req, res) => {
   const scope = req.body?.scope || 'all';
   const deleted = {};
   if (scope === 'all' || scope === 'chats') {
-    const tables = ['messages','checkins','rides','ride_calls','party_cmods','confirm_requests','confirmations','snapshots','push_subs','claim_tokens','party_access','parties'];
+    const tables = ['messages','checkins','rides','ride_calls','party_cmods','party_mutes','confirm_requests','confirmations','snapshots','push_subs','claim_tokens','party_access','parties'];
     for (const t of tables) deleted[t] = (await db.prepare(`DELETE FROM ${t}`).run()).changes;
   }
   if (scope === 'all' || scope === 'payments') {

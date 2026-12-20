@@ -423,6 +423,8 @@ export default function Party() {
   const [confirmFor, setConfirmFor] = useState(null);
   const [showMedia, setShowMedia] = useState(false);
   const [comods, setComods] = useState([]);
+  const [mutes, setMutes] = useState([]);
+  const [openReports, setOpenReports] = useState(0);
   const [bannedText, setBannedText] = useState('');
   const [personMenu, setPersonMenu] = useState(null);
   const [blockedIds, setBlockedIds] = useState(() => new Set());
@@ -1043,7 +1045,7 @@ export default function Party() {
       body: JSON.stringify({ user_id: reportFor.id, party_id: id, reason: reportReason.trim() })
     });
     setReportFor(null); setReportReason('');
-    flash(res.ok ? '🚩 Denúncia enviada, a gente analisa rapidinho' : (res.data?.error || 'Erro'));
+    flash(res.ok ? '🚩 Denúncia enviada, o mediador foi avisado' : (res.data?.error || 'Erro'));
   }
   function sendMeetup() {
     if (!pos) return flash('📍 Ativa a localização pra marcar o ponto de encontro');
@@ -1227,6 +1229,8 @@ export default function Party() {
     api('/parties/' + id + '/comods').then(r => {
       if (r.ok) setComods(r.data.comods || []);
     }).catch(() => {});
+    refreshMutes();
+    loadParty(); // atualiza open_reports também
     setShowMedia(true);
   }
 
@@ -1256,6 +1260,29 @@ export default function Party() {
     }
     else if (res.data?.premium) openPremium();
     else flash(res.data?.error || 'Erro');
+  }
+
+  async function muteUser(uid) {
+    const res = await api(`/parties/${id}/mutes`, {
+      method: 'POST', body: JSON.stringify({ user_id: uid })
+    });
+    if (res.ok) {
+      setMutes(m => [{ user_id: uid, muted_by: user?.id, display_name: personMenu?.display_name, is_anon: personMenu?.is_anon, avatar: personMenu?.avatar, created_at: new Date().toISOString() }, ...m.filter(x => x.user_id !== uid)]);
+      flash('🔇 Silenciado nesse rolê');
+    } else flash(res.data?.error || 'Erro');
+    setPersonMenu(null);
+  }
+  async function unmuteUser(uid) {
+    const res = await api(`/parties/${id}/mutes/${uid}`, { method: 'DELETE' });
+    if (res.ok) {
+      setMutes(m => m.filter(x => x.user_id !== uid));
+      flash('🔊 Pessoa reativada');
+    } else flash(res.data?.error || 'Erro');
+    setPersonMenu(null);
+  }
+  async function refreshMutes() {
+    const res = await api(`/parties/${id}/mutes`);
+    if (res.ok) setMutes(res.data.mutes || []);
   }
 
   function loadParty(lat, lng, acc) {
@@ -1288,6 +1315,8 @@ export default function Party() {
         myPresenceRef.current = (r.data.people_list || []).find(p => p.id === user?.id)?.presence ?? null;
         setMediator(r.data.mediator || null);
         setIsMediator(!!r.data.is_mediator);
+        setMutes(r.data.mutes || []);
+        setOpenReports(r.data.open_reports || 0);
         setPinnedMsg(r.data.pinned_message || null);
         setLive(r.data.live || null);
         setDj(r.data.dj || null);
@@ -3258,6 +3287,16 @@ export default function Party() {
                       : <><Icon name="headphones" size={13} /> Marcar como artista</>}
                   </button>
                 )}
+                {isMediator && personMenu.id !== user?.id && (
+                  <button className="btn-secondary" onClick={() => {
+                    const muted = mutes.some(m => m.user_id === personMenu.id);
+                    (muted ? unmuteUser(personMenu.id) : muteUser(personMenu.id));
+                  }}>
+                    {mutes.some(m => m.user_id === personMenu.id)
+                      ? '🔊 Reativar no rolê'
+                      : '🔇 Silenciar no rolê'}
+                  </button>
+                )}
               </div>
             )}
             {!inRange && <p className="hint">📍 Paquera e confirmação só destravam dentro do rolê</p>}
@@ -3500,6 +3539,19 @@ export default function Party() {
                   placeholder="ex: nome1, nome2, termo" value={bannedText}
                   onChange={e => setBannedText(e.target.value)} />
                 <button className="btn-primary" onClick={saveBanned}>Salvar filtro</button>
+                <h3 style={{ margin: '18px 0 6px' }}>🔇 Silenciados{openReports > 0 ? ` · 🚩 ${openReports} denúncia${openReports > 1 ? 's' : ''}` : ''}</h3>
+                <p className="hint">Quem tá silenciado não manda mensagem nesse rolê. Com 3 denúncias o Agita silencia sozinho.</p>
+                {mutes.length === 0 && <p className="hint">Ninguém silenciado.</p>}
+                {mutes.map(mu => (
+                  <div key={mu.user_id} className="suitor-row">
+                    <span className="person-emoji">{mu.avatar || (mu.is_anon ? '🎭' : '😎')}</span>
+                    <span className="suitor-info">
+                      <b>{mu.display_name || 'Alguém'}</b>
+                      <small>{mu.muted_by === 'auto' ? '🤖 automático por denúncias' : 'pelo mediador'}</small>
+                    </span>
+                    <button className="btn-secondary small" onClick={() => unmuteUser(mu.user_id)}>Reativar</button>
+                  </div>
+                ))}
             </>
           </div>
         </div>
