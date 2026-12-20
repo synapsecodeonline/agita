@@ -35,6 +35,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - IntroGate: radar do login hierarquiza eventos (âmbar, maior) acima de rolês de usuário
 
 ### Alterado
+- Copy: travessão removido de todos os textos visíveis (chat, erros, pushes, login, site, tipos de rolê); "cantou" → "flertou com você" na paquera (site, modal, Premium, tour)
 - Tipo de rolê **"Eletrônica" → "Festa"** (label, fallback, tips e prompts de IA; chave `eletronica` mantida no banco)
 - Home, aba Encontrar rolê: seção de eventos renomeada pra **"Agenda de sites de evento"** (deixa claro que vem de fontes externas); hints em amarelo explicam origem e que cada item abre bate-papo
 - Home: cards de evento enxutos (horário+categoria / via+venue / logística); fonte "via {site}" em amarelo; "rolês" → "rolê" em todo o app e no site
