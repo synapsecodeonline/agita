@@ -25,7 +25,6 @@ const TOURS = {
     steps: [
       { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários e eventos de sites externos.' },
       { sel: '[data-tour="mapbox"]', title: 'Mapa', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
-      { sel: '[data-tour="sec-live"]', title: 'Bate-papos rolando agora', text: 'Rolês criados por usuários do app, rolando agora. Toque num card pra entrar.' },
       { sel: '[data-tour="sec-events"]', opt: true, title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
       { sel: '[data-tour="mine"]', place: 'bottom', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolhe o tipo ali embaixo antes de criar.' },
