@@ -462,7 +462,7 @@ body.chat-fs .app { max-width: none; }
 .party-actions > .share-hint-wrap { flex: 0 0 auto; display: inline-flex; position: relative; }
 .share-hint-wrap > .hdr-icon { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; }
 .share-hint {
-  position: absolute; top: calc(100% + 8px); right: -6px; z-index: 60;
+  position: absolute; top: calc(100% + 8px); left: -6px; z-index: 60;
   background: var(--accent); color: #1a0e08;
   font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: .78rem;
   padding: 8px 12px; border-radius: 12px; white-space: nowrap;
@@ -470,7 +470,7 @@ body.chat-fs .app { max-width: none; }
   animation: share-hint-in .25s ease;
 }
 .share-hint::after {
-  content: ''; position: absolute; top: -5px; right: 14px;
+  content: ''; position: absolute; top: -5px; left: 14px;
   border: 6px solid transparent; border-bottom-color: var(--accent);
   border-top: none;
 }
