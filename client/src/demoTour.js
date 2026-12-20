@@ -28,7 +28,7 @@ const tonight = (h, m = 0) => {
 // e os cliques são barrados no Home (p.demo → toast, sem navegar).
 export const DEMO_PARTIES = [
   {
-    id: 'demo-p1', demo: true, name: 'Pagode do Parque — Sábado',
+    id: 'demo-p1', demo: true, name: 'Pagode do Parque, Sábado',
     party_type: 'festinha', status: 'LIVE',
     lat: -15.768, lng: -47.869, radius_m: 300, people: 23,
     creator_name: 'Carol', created_by: 'demo-u1', event_id: null,
@@ -66,7 +66,7 @@ export const DEMO_EVENTS = [
     description: 'Dois palcos, food trucks e a vista do lago. Line-up: Dom Coruja, Teto, Balanga e convidados.',
   },
   {
-    id: 'demo-ev2', demo: true, name: 'Samba Roots — Quinteto Nabor',
+    id: 'demo-ev2', demo: true, name: 'Samba Roots com Quinteto Nabor',
     category: 'shows', source: 'ingresse', venue: 'Clube do Choro',
     lat: -15.831, lng: -47.872, radius_m: 300,
     starts_at: tonight(21, 30), ends_at: tonight(23, 30),

@@ -38,22 +38,22 @@ export const STYLES = [
 export const PARTY_TYPES = {
   festinha: {
     label: 'Rolêzinho', icon: '🎉', radius: 300,
-    desc: 'Casa, quintal ou confraternização entre amigos — o rolê mais próximo e espontâneo',
+    desc: 'Casa, quintal ou confraternização entre amigos, o rolê mais próximo e espontâneo',
     prompts: [
       '🏠 Casa cheia: quem é da família e quem é visita?',
       '🎧 O rolê mais insano que essa casa já copiou?',
       '🍾 Saideira ou a noite inteira? Responde com sinceridade',
       '🎶 Se esse rolê fosse uma faixa, qual o BPM do clima?',
       '✨ O que ninguém da galera sabe que você faz?',
-      '🥂 Brinde pra abrir a noite — o que tá no copo?',
+      '🥂 Brinde pra abrir a noite, o que tá no copo?',
       '🎧 Quem assume o comando do som hoje?',
-      '🔥 O pior "deu ruim" desse rolê — e como sobreviveu?',
+      '🔥 O pior "deu ruim" desse rolê, e como sobreviveu?',
       '🤠 E aí, candango: quem aqui é do DF nesse rolê?',
     ],
   },
   after: {
     label: 'After / Madrugada', icon: '🌙', radius: 400,
-    desc: 'Continuação da noite: after de evento, boteco ou casa — quando a festa não acaba às 2h',
+    desc: 'Continuação da noite: after de evento, boteco ou casa, quando a festa não acaba às 2h',
     prompts: [
       '🌙 Madrugada viva: quem aguenta até o sol nascer?',
       '☕ Esquenta pro after ou direto pro drop?',
@@ -61,7 +61,7 @@ export const PARTY_TYPES = {
       '🔥 Sobrevivência ou tem mais? Qual o plano real?',
       '🥤 Água e café: o que tá te mantendo de pé?',
       '🎶 Qual track só toca depois das 4h? Nomeia',
-      '🌅 Quem vai até o pôr do sol — ou além dele?',
+      '🌅 Quem vai até o pôr do sol, ou além dele?',
       '💜 O after mais marcante que você já viveu',
     ],
   },
@@ -72,21 +72,21 @@ export const PARTY_TYPES = {
       '🌳 Sol na cara e grave no peito: status do rolê?',
       '📍 Ponto de encontro marcado com a galera?',
       '🎧 Artista que tinha que tá no lineup desse rolê',
-      '🥤 Hidratação check — no open air, água é lei',
+      '🥤 Hidratação check, no open air, água é lei',
       '📸 Melhor spot do rolê pra foto ou vídeo?',
       '🎶 O som que tá marcando esse dia',
-      '😎 Look mais insano da galera — descreve',
+      '😎 Look mais insano da galera, descreve',
       '🔥 Melhor rolê ao ar livre da tua vida?',
     ],
   },
   rave: {
     label: 'Festival', icon: '🎆', radius: 1500,
-    desc: 'Festival, rave ou evento grande com estrutura — multidão, palco e som alto',
+    desc: 'Festival, rave ou evento grande com estrutura: multidão, palco e som alto',
     prompts: [
       '🎆 Festival mode: qual palco é o teu hoje?',
       '🎧 Set que vai ser lembrado daqui 10 anos?',
       '👥 Grupo de sobrevivência montado?',
-      '💧 Água check — o grave não para, a hidratação também',
+      '💧 Água check, o grave não para, a hidratação também',
       '🎶 Artista que tinha que fechar o festival',
       '📍 Ponto oficial do grupo marcado?',
       '🔥 Melhor rave ou festival da tua vida?',
@@ -98,8 +98,8 @@ export const PARTY_TYPES = {
     desc: 'Festa, balada ou noite de groove: set ao vivo, club, confraternização ou techno/house',
     prompts: [
       '🎧 O set que tá segurando essa noite?',
-      '⚡ Techno, house ou bass — qual tá no comando?',
-      '🎶 Reference track do momento — manda o nome',
+      '⚡ Techno, house ou bass, qual tá no comando?',
+      '🎶 Reference track do momento, manda o nome',
       '💧 Hidratação check: o drop não perdoa',
       '🔥 Melhor festa de eletrônica que você já viveu?',
       '🎚️ Esse groove tá mais rápido ou mais pesado hoje?',
@@ -112,11 +112,11 @@ export const PARTY_TYPES = {
     desc: 'Produção musical: sessão de DJ, ensaio de banda ou estúdio caseiro',
     prompts: [
       '🎛️ O que tá saindo do forno hoje?',
-      '🎧 Estilo da sessão — techno, house, drum?',
+      '🎧 Estilo da sessão, techno, house, drum?',
       '💿 Sample ou synth viciado do momento',
       '🎚️ BPM da sessão: rápido ou pesado?',
-      '✨ Inspiração do dia — o que te move?',
-      '🎶 Reference track do momento — manda',
+      '✨ Inspiração do dia, o que te move?',
+      '🎶 Reference track do momento, manda',
       '🎧 Quem aqui produz também?',
       '🔥 Projeto que você tem vergonha (mas ama)?',
       '🤠 E aí, candango: quem aqui é do DF nessa sessão?',
@@ -129,7 +129,7 @@ export function partyType(t) { return PARTY_TYPES[t] || PARTY_TYPES[DEFAULT_PART
 // ---------- categorias de eventos externos ----------
 // o classificador roda sobre nome + descrição + venue + organizador de
 // cada evento raspado. A ordem importa: a primeira categoria que casar
-// vence — termos mais específicos (comédia, infantil, religioso) vêm
+// vence, termos mais específicos (comédia, infantil, religioso) vêm
 // antes dos genéricos (shows, outros).
 export const EVENT_CATEGORIES = {
   eletronica: { label: 'Eletrônica', icon: '🎧', color: '#f59e0b', desc: 'Techno, house, rave, funk, bass' },
@@ -145,10 +145,10 @@ export const EVENT_CATEGORIES = {
 };
 
 // boundary unicode: \b do JS é ASCII e falha em palavras terminadas em
-// acento ("Forró", "axé", "turnê") — (?<!\p{L})/(?!\p{L}) cobre tudo
+// acento ("Forró", "axé", "turnê"), (?<!\p{L})/(?!\p{L}) cobre tudo
 const WB = '(?<![\\p{L}\\p{N}])(?:%s)(?![\\p{L}\\p{N}])';
 const catRE = inner => new RegExp(WB.replace('%s', inner), 'iu');
-// termos de música eletrônica — a categoria virou 'festa', mas a flag
+// termos de música eletrônica, a categoria virou 'festa', mas a flag
 // `electronic` do catálogo continua marcando "é rolê eletrônico" pra
 // telemetria/fallback. Regex única: classificação e flag nunca divergem.
 const ELECTRONIC_RE = catRE('techno|house music[\\p{L}\\p{N}]*|deep house[\\p{L}\\p{N}]*|tech house[\\p{L}\\p{N}]*|house festival[\\p{L}\\p{N}]*|noite de house[\\p{L}\\p{N}]*|house set[\\p{L}\\p{N}]*|house party[\\p{L}\\p{N}]*|festival house[\\p{L}\\p{N}]*|festival de house[\\p{L}\\p{N}]*|psy[-\\s]?trance[\\p{L}\\p{N}]*|psy|rave[\\p{L}\\p{N}]*|open[-\\s]?air[\\p{L}\\p{N}]*|drum\\s*(?:and|n\'?n?)\\s*bass[\\p{L}\\p{N}]*|dnb[\\p{L}\\p{N}]*|dubstep[\\p{L}\\p{N}]*|trance[\\p{L}\\p{N}]*|electro[\\p{L}\\p{N}]*|phonk[\\p{L}\\p{N}]*|baile funk[\\p{L}\\p{N}]*|funk 150[\\p{L}\\p{N}]*|hardstyle[\\p{L}\\p{N}]*|breakbeat[\\p{L}\\p{N}]*|synthwave[\\p{L}\\p{N}]*|future rave[\\p{L}\\p{N}]*|edm[\\p{L}\\p{N}]*|melodic[\\p{L}\\p{N}]*|festival de m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|m[uú]sica eletr[oô]nica[\\p{L}\\p{N}]*|eletr[oô]nic[ao]s?|bass[\\p{L}\\p{N}]*|trap|grave|hardgroove[\\p{L}\\p{N}]*|bass house[\\p{L}\\p{N}]*|afro ?house[\\p{L}\\p{N}]*|funk carioca[\\p{L}\\p{N}]*|mandelao[\\p{L}\\p{N}]*|tecnobrega[\\p{L}\\p{N}]*|piseiro[\\p{L}\\p{N}]*|arrocha[\\p{L}\\p{N}]*');
@@ -157,29 +157,29 @@ const EVENT_CATEGORY_RULES = [
   ['comedia', catRE('stand[\\s-]?up|com[eé]dia|improviso|humor|palestrante c[oô]mico|risadas? garantidas?')],
   ['infantil', catRE('infantil|kids|children\'?s|circo|m[aá]gica para crian|personagens?|princesas?|kids club|teatro infantil|festa infantil')],
   // esportes foi pro FIM das regras (antes de 'outros'): "Piseiro dos
-  // sem freio" no Socyete Futebol Clube é FESTA — o nome do venue
+  // sem freio" no Socyete Futebol Clube é FESTA, o nome do venue
   // roubava a classificação e o evento sumia do mapa. Termo de
   // esporte só decide quando nada de festa/show casou antes.
   ['teatro', catRE('pe[cç]a|teatro|musical|mon[oó]logo|[oó]pera|ballet|dramaturgia|espet[aá]culo teatral|mostra de teatro|encontro de teatro')],
   // sufixo [\p{L}\p{N}]* só em stems inequívocos de gênero; termos curtos
   // ambíguos (pop, rap, rock, metal, soul, trap, psy, techno, show) ficam
-  // sem sufixo ou com s? — senão "popular", "showroom", "psychology",
+  // sem sufixo ou com s?, senão "popular", "showroom", "psychology",
   // "trapiche" e "technology" virariam eletrônica/shows.
   // eletrônica FOI PROMOVIDA a "festa": música eletrônica (techno, house,
-  // rave, funk, bass...) é categoria 'festa' no mapa — não existe mais
+  // rave, funk, bass...) é categoria 'festa' no mapa, não existe mais
   // chip "Eletrônica" separado. A regra continua na posição dela (antes
   // de shows/religioso) pra termos de gênero vencerem como antes.
-  // 'house' SOLO com contexto musical — "Beer House", "Club House",
+  // 'house' SOLO com contexto musical, "Beer House", "Club House",
   // "Warehouse" são nomes de venue/bar, não gênero (bug real: a
   // Confraternização ACIC-DF no Beer House virava "eletrônica")
   ['festa', ELECTRONIC_RE],
   // shows = música ao vivo de verdade. Termos de venue/promo (boteco,
-  // bar de, happy hour) NÃO são tipo de evento — moram em 'festa'.
+  // bar de, happy hour) NÃO são tipo de evento, moram em 'festa'.
   ['shows', catRE('shows?|turn[eê]s?[\\p{L}\\p{N}]*|concert[\\p{L}\\p{N}]*|live music[\\p{L}\\p{N}]*|bandas?[\\p{L}\\p{N}]*|artistas?[\\p{L}\\p{N}]*|sertanejo[\\p{L}\\p{N}]*|forr[oó][\\p{L}\\p{N}]*|pagode[\\p{L}\\p{N}]*|samba[\\p{L}\\p{N}]*|ax[eé][\\p{L}\\p{N}]*|mpb|rocks?|pops?|souls?|reggae[\\p{L}\\p{N}]*|hip[- ]?hop[\\p{L}\\p{N}]*|rap|cover band[\\p{L}\\p{N}]*|karaok[eê][\\p{L}\\p{N}]*|festival de m[uú]sica[\\p{L}\\p{N}]*|feira de som[\\p{L}\\p{N}]*|mod[aã]o[\\p{L}\\p{N}]*|country|vanera[\\p{L}\\p{N}]*|ranchera[\\p{L}\\p{N}]*|samba-rock[\\p{L}\\p{N}]*|bossa nova[\\p{L}\\p{N}]*|jazz[\\p{L}\\p{N}]*|blues[\\p{L}\\p{N}]*|flamenco[\\p{L}\\p{N}]*|tango[\\p{L}\\p{N}]*|valsa[\\p{L}\\p{N}]*|chorinho[\\p{L}\\p{N}]*|orquestra de choro[\\p{L}\\p{N}]*|big band[\\p{L}\\p{N}]*|metals?|punk[\\p{L}\\p{N}]*|indie[\\p{L}\\p{N}]*|bailes?|choro|centro de conven[cç][oõ]es|ulisses')],
   ['religioso', catRE('culto|missa|gospel|louvor|adora[cç][aã]o|prega[cç][aã]o|evang[eé]lic|cat[oó]lic|assembleia de deus|adventista|batista|metodista|umbanda|candombl[eé]|terreiro|festival gospel|par[oó]quia|igreja|templo|liturgia|eucaristia|missa do galo|pastoral|di[aá]cono|bispo|cardeal|vaticano|romaria|peregrina[cç][aã]o|retiro espiritual|encontro de jovens|culto jovem|desperta|show gospel|espet[aá]culo gospel')],
   // festa = evento de confraternização/pista sem artista nomeado —
   // última antes do 'outros' pra não roubar show/eletrônica já casados.
-  // SÓ tipo de evento aqui — venue (boteco, clube, bar) NÃO entra,
+  // SÓ tipo de evento aqui, venue (boteco, clube, bar) NÃO entra,
   // senão "Clube do Choro" virava festa.
   ['festa', catRE('festa[\\p{L}\\p{N}]*|balada[\\p{L}\\p{N}]*|boate[\\p{L}\\p{N}]*|danceteria[\\p{L}\\p{N}]*|sextou[\\p{L}\\p{N}]*|confraterniza[\\p{L}\\p{N}]*|happy ?hours?[\\p{L}\\p{N}]*|arrasta|seresta[\\p{L}\\p{N}]*|reveillon[\\p{L}\\p{N}]*|trio el[eé]trico[\\p{L}\\p{N}]*|arrai[aá][\\p{L}\\p{N}]*|quadrilha[\\p{L}\\p{N}]*|s[aã]o jo[aã]o[\\p{L}\\p{N}]*|vaquejada[\\p{L}\\p{N}]*|rodeio[\\p{L}\\p{N}]*|carnaval[\\p{L}\\p{N}]*|bloco de|bloco afro|after party|after\\s*(?:oficial|p[óo]s[- ]?(?:show|festa|evento)|do show|da festa)|afterparty|quermesse[\\p{L}\\p{N}]*|junina[\\p{L}\\p{N}]*|pr[eé][- ]carnaval[\\p{L}\\p{N}]*|samba de enredo[\\p{L}\\p{N}]*|desfile de bloco[\\p{L}\\p{N}]*|botecagem[\\p{L}\\p{N}]*|churrasco[\\p{L}\\p{N}]*|piquenique[\\p{L}\\p{N}]*|degusta[cç][aã]o[\\p{L}\\p{N}]*')],
   // bares = ÚLTIMA antes do 'outros': venue/bar + programa de TV.
@@ -191,15 +191,15 @@ const EVENT_CATEGORY_RULES = [
 
 // devolve a chave da categoria dominante do texto (nome+desc+venue+org).
 // Sem match → 'outros'. Usado por TODOS os coletores (Sympla, Rolebom,
-// Ingresse, Bilheteria) — texto já vem concatenado pelo chamador.
+// Ingresse, Bilheteria), texto já vem concatenado pelo chamador.
 export function eventCategory(text) {
   // normaliza acentos ANTES de casar: "RÉVEILLON" não casa 'reveillon' e o
   // evento inteiro sumia do mapa. Todos os padrões usam classes [eé]/[aã]
-  // que casam nos dois formatos — flat nunca quebra match existente.
+  // que casam nos dois formatos, flat nunca quebra match existente.
   const t = (text || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
   for (const [cat, re] of EVENT_CATEGORY_RULES) {
     if (re.test(t)) {
-      // 'eletronica' é sinônimo de 'festa' — nunca devolve chip próprio
+      // 'eletronica' é sinônimo de 'festa', nunca devolve chip próprio
       return cat === 'eletronica' ? 'festa' : cat;
     }
   }
@@ -208,7 +208,7 @@ export function eventCategory(text) {
 
 // ---------- saneamento de nome de rolê ----------
 // bloqueia termos duvidosos em nomes auto-gerados (IA ou lugar do mapa)
-// ou digitados à mão — palavrão, drogas, conteúdo sexual, política
+// ou digitados à mão, palavrão, drogas, conteúdo sexual, política
 const BAD_NAME_RE = /\b(merda|puta|putaria|puto|caralho|cacete|buceta|cu\b|viado|viadagem|bicha|arrombado|arrombada|fdp|corno|cuzão|maconha|maconheiro|coca[ií]na|coca\b|crack|ecstasy|balinha de melhoria|ketamina|lsd|porn[oô]|xvideos|orgia|suruba|gozo|gozar|bucetinha|piroca|rola\b|xota|pepeca|rabuda|bunda grande|novinha|novinho|loli|lolita|prefeitura|governo|lula|bolsonaro|petista|bolsonarista)\b/i;
 
 export function cleanPartyName(raw, maxLen = 60) {
@@ -221,7 +221,7 @@ export function cleanPartyName(raw, maxLen = 60) {
   return n;
 }
 
-// aliases aleatórios pra usuários anônimos — duas palavras da cena, tipo "Neon Rider"
+// aliases aleatórios pra usuários anônimos, duas palavras da cena, tipo "Neon Rider"
 export const ANON_ADJ = [
   'Neon','Lunar','Elétrico','Sagrado','Brutal','Vapor','Digital','Analógico',
   'Onda','Grave','Agudo','Fantasma','Noturno','Solar','Cósmico','Rítmico',
@@ -298,7 +298,7 @@ export function drugHit(text) {
 // Flerte sugere mas não descreve ("lindo", "gata", "tesão", "safada")
 // e fica de fora de propósito pra não quebrar a feature de paquera.
 // Match em texto normalizado (sem acento), boundary unicode dos dois
-// lados — "pica-pau" (pássaro), "Pirulito" e "foda" (gíria positiva)
+// lados, "pica-pau" (pássaro), "Pirulito" e "foda" (gíria positiva)
 // não caem.
 const PORN_PATTERNS = [
   // anatomia explícita
@@ -315,7 +315,7 @@ const PORN_PATTERNS = [
   // formas inequívocas de gozar (gozo/gozada/gozado/gozando/gozou…)
   'goz(?:ou|ado|ada|ando|o|inho|inha)[\\p{L}\\p{N}]*',
   // "goza/gozar/gozas/gozam" é ambíguo ("vou gozar da festa"/"com a
-  // galera" = curtir) — o lookahead vem DEPOIS do [\\p{L}\\p{N}]*
+  // galera" = curtir), o lookahead vem DEPOIS do [\\p{L}\\p{N}]*
   // guloso, então só libera quando a palavra inteira é seguida de
   // artigo ou "com" (da/do/de/na/no/a/o/as/os/com)
   'goza[\\p{L}\\p{N}]*(?!\\s+(?:d[aeo]s?|n[ao]s?|[ao]s?|com)\\b)',

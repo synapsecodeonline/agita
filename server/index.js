@@ -108,7 +108,7 @@ function rateLimit(max, windowMs) {
     const arr = (buckets.get(key) || []).filter(t => now - t < windowMs);
     if (arr.length >= max) {
       res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
-      return res.status(429).json({ error: 'muitas requisições — aguenta um pouco' });
+      return res.status(429).json({ error: 'muitas requisições. Aguenta um pouco' });
     }
     arr.push(now);
     buckets.set(key, arr);
@@ -344,7 +344,7 @@ app.post('/api/auth/logout', auth, async (req, res) => {
     SELECT DISTINCT party_id FROM checkins
     WHERE user_id=? AND last_seen > datetime('now','-45 minutes')`).all(req.user.id);
   for (const p of logoutParties) {
-    postSystem(p.party_id, req.user.id, `🚪 ${req.user.display_name} saiu da conta — modo anônimo`);
+    postSystem(p.party_id, req.user.id, `🚪 ${req.user.display_name} saiu da conta, modo anônimo`);
   }
   await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
   // o participante logado sai da festa — ao voltar anônimo, é uma conta nova
@@ -950,9 +950,9 @@ async function nearbyPlaceName(lat, lng) {
 // sufixo criativo pro nome do rolê quando o reverse-geocode não acha lugar.
 // Pollinations gera um termo curto e seguro; null → caller usa só "Rolê agora".
 async function aiPartySuffix() {
-  const sys = 'Você batiza rolês e festas no app Agita (Brasil, público 22-38). Gere UM complemento curto e animado pra colar depois de "Rolê agora —" (máx 30 caracteres, minúsculas, sem aspas, no máx 1 emoji). Inspiração: clima da noite, música eletrônica, balada, festa de amigos. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas, marcas ou endereço. Responda APENAS o complemento.';
+  const sys = 'Você batiza rolês e festas no app Agita (Brasil, público 22-38). Gere UM complemento curto e animado pra colar depois de "Rolê agora:" (máx 30 caracteres, minúsculas, sem aspas, no máx 1 emoji). Inspiração: clima da noite, música eletrônica, balada, festa de amigos. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas, marcas ou endereço. Responda APENAS o complemento.';
   const periodo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', hour: 'numeric' }).format(new Date());
-  const usr = `Momento: ${periodo}. Sem lugar identificado — invente um nome de clima, não de endereço.`;
+  const usr = `Momento: ${periodo}. Sem lugar identificado, invente um nome de clima, não de endereço.`;
   const txt = await aiJson(sys, usr, 60, 6000, 1.2);
   const clean = cleanPartyName((txt || '').split('\n')[0], 40);
   return clean ? clean.charAt(0).toLowerCase() + clean.slice(1) : null;
@@ -1104,8 +1104,8 @@ app.post('/api/checkin', auth, async (req, res) => {
             }
             const suffix = safePlace ? null : await aiPartySuffix();
             const finalName = safePlace
-              ? `Rolê agora — ${safePlace}`
-              : (suffix ? `Rolê agora — ${suffix}` : 'Rolê agora');
+              ? `Rolê agora: ${safePlace}`
+              : (suffix ? `Rolê agora: ${suffix}` : 'Rolê agora');
             // dedupe de novo — o cenário pode ter mudado enquanto geocodava
             const taken2 = new Set(
               (await db.prepare(`SELECT name FROM parties WHERE status IN ('CANDIDATE','LIVE','COOLING') AND id != ?`).all(id))
@@ -1742,7 +1742,7 @@ app.post('/api/parties/:id/end', auth, async (req, res) => {
     FROM parties p WHERE p.id = ?
   `).run(party.id);
   const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, req.user.id, `🏁 ${req.user.display_name} fechou o rolê — valeu por agitar!`);
+    .run(party.id, req.user.id, `🏁 ${req.user.display_name} fechou o rolê. Valeu por agitar!`);
   const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
   io.emit('party:state', { id: party.id, status: 'ENDED' });
@@ -1896,7 +1896,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
   // rolê encerrado = HISTÓRICO só leitura — a API também barra (o client
   // já esconde o campo, mas POST direto não pode escrever no passado)
   if (['ENDED', 'ARCHIVED'].includes(party.status) && kind !== 'system')
-    return res.status(403).json({ error: 'esse rolê já acabou — é só histórico', ended: true });
+    return res.status(403).json({ error: 'esse rolê já acabou, é só histórico', ended: true });
   if (party.chat_locked && kind !== 'reaction')
     return res.status(403).json({ error: '🔒 Chat trancado pelo mediador', chat_locked: true });
   // chat liberado pra quem tá longe: TODA mensagem vale (foto, voz,
@@ -1946,7 +1946,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     // paquera: só CONTA manda — mas pode mandar pra anônimo também,
     // que passa a ver o contador "😘 N" (a lista continua premium)
     if (req.user.is_anon)
-      return res.status(403).json({ error: '😘 Paquera é só entre contas — cria a sua!', login: true });
+      return res.status(403).json({ error: '😘 Paquera é só entre contas, cria a sua!', login: true });
     const ft = await db.prepare('SELECT id FROM users WHERE id=?').get(JSON.parse(finalBody).t);
     if (!ft)
       return res.status(404).json({ error: 'pessoa não encontrada' });
@@ -2013,7 +2013,7 @@ app.post('/api/parties/:id/messages', auth, async (req, res) => {
     const tipCount = (await db.prepare(`SELECT COUNT(*) n FROM messages WHERE party_id=? AND user_id=? AND kind='system' AND body LIKE '💡 Dica: combine carona%' AND created_at > datetime('now','-10 minutes')`).get(party.id, req.user.id)).n;
     if (!tipCount) {
       const tr = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-        .run(party.id, req.user.id, '💡 Dica: combine carona pela funcionalidade 🛻 do rolê — fica registrado e é mais seguro que combinar no chat');
+        .run(party.id, req.user.id, '💡 Dica: combine carona pela funcionalidade 🛻 do rolê, fica registrado e é mais seguro que combinar no chat');
       const tmsg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(tr.lastInsertRowid);
       io.to('party:' + party.id).emit('message', tmsg);
     }
@@ -2131,7 +2131,7 @@ app.post('/api/claim-token', auth, async (req, res) => {
 app.post('/api/claim', auth, async (req, res) => {
   const token = String(req.body?.token || '');
   const row = await db.prepare(`SELECT * FROM claim_tokens WHERE token=? AND created_at > datetime('now','-15 minutes')`).get(token);
-  if (!row) return res.status(404).json({ error: 'código expirado — gera outro no navegador' });
+  if (!row) return res.status(404).json({ error: 'código expirado, gera outro no navegador' });
   await db.prepare('DELETE FROM claim_tokens WHERE token=?').run(token);
   res.json({ ok: true, merged: await adoptUser(req.user, row.user_id) });
 });
@@ -2153,7 +2153,7 @@ async function killBrowserAnon(u, msg) {
 // sem janela. O app cria o próprio participante; o navegador vira "Acessar o app"
 app.post('/api/migrate-intent', auth, (req, res) => {
   if (req.user.is_anon) {
-    killBrowserAnon(req.user, `🎉 ${req.user.display_name} baixou o app — continua por lá agora ✨`).catch(() => {});
+    killBrowserAnon(req.user, `🎉 ${req.user.display_name} baixou o app, continua por lá agora ✨`).catch(() => {});
   }
   res.json({ ok: true });
 });
@@ -2163,7 +2163,7 @@ setInterval(async () => {
   try {
     const expired = await db.prepare(`SELECT id, display_name FROM users WHERE is_anon=1 AND migrating_at IS NOT NULL AND migrating_at < datetime('now','-10 minutes')`).all();
     for (const u of expired) {
-      killBrowserAnon(u, `👋 ${u.display_name} saiu do navegador — tinha baixado o app 🎉`).catch(() => {});
+      killBrowserAnon(u, `👋 ${u.display_name} saiu do navegador, tinha baixado o app 🎉`).catch(() => {});
     }
   } catch (e) { console.error('migrate sweep:', e.message); }
 }, 30000).unref();
@@ -2246,7 +2246,7 @@ app.get('/api/parties/:id/rides', auth, async (req, res) => {
   const histOk = ['ENDED', 'ARCHIVED'].includes(party.status) &&
     await db.prepare('SELECT 1 FROM checkins WHERE party_id=? AND user_id=?').get(party.id, req.user.id);
   if (!histOk && !await isHere(req.user.id, party)) return res.status(403).json({ error: 'precisa estar no rolê' });
-  if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
+  if (req.user.is_anon) return res.status(403).json({ error: '🛻 Carona é só pra contas, cria a sua!', login: true });
   res.json({ rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
 
@@ -2258,7 +2258,7 @@ app.post('/api/parties/:id/rides', auth, async (req, res) => {
   if (!direction) return res.status(400).json({ error: 'direção inválida' });
   // pedir carona = premium; oferecer carona = qualquer conta logada
   if (req.user.is_anon)
-    return res.status(403).json({ error: '🛻 Carona é só pra contas — cria a sua!', login: true });
+    return res.status(403).json({ error: '🛻 Carona é só pra contas, cria a sua!', login: true });
   if (direction === 'request' && !req.user.is_premium)
     return res.status(403).json({ error: 'Pedir carona é recurso premium', premium: true });
   const note = String(req.body?.note || '').trim().slice(0, 140);
@@ -2268,7 +2268,7 @@ app.post('/api/parties/:id/rides', auth, async (req, res) => {
     WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
   `).get(party.id, req.user.id, req.user.id);
   if (hasCombo)
-    return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra oferecer de novo', combined: true });
+    return res.status(403).json({ error: '🚗 Você já tem carona combinada, desfaz o combinado pra oferecer de novo', combined: true });
   // 1 carona aberta por pessoa por rolê — repostar cancela a anterior
   // e a mensagem antiga no chat é marcada como cancelada (nada de info velha)
   const olds = await db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`)
@@ -2276,15 +2276,15 @@ app.post('/api/parties/:id/rides', auth, async (req, res) => {
   await db.prepare(`UPDATE rides SET status='cancelled' WHERE party_id=? AND user_id=? AND status='open'`)
     .run(party.id, req.user.id);
   for (const o of olds) {
-    if (o.msg_id) await db.prepare(`UPDATE messages SET body = body || ' — cancelada' WHERE id=? AND kind='system'`).run(o.msg_id);
+    if (o.msg_id) await db.prepare(`UPDATE messages SET body = body || ' · cancelada' WHERE id=? AND kind='system'`).run(o.msg_id);
   }
   const rideId = (await db.prepare(`INSERT INTO rides (party_id, user_id, direction, note) VALUES (?,?,?,?)`)
     .run(party.id, req.user.id, direction, note)).lastInsertRowid;
   const safetyTip = ' · combine pela funcionalidade 🛻, fica registrado e é mais seguro';
   const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
     .run(party.id, req.user.id, direction === 'offer'
-      ? `🛻 ${req.user.display_name} pode dar carona${note ? ` — ${note}` : ''}${safetyTip}`
-      : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` — ${note}` : ''}${safetyTip}`);
+      ? `🛻 ${req.user.display_name} pode dar carona${note ? ` · ${note}` : ''}${safetyTip}`
+      : `🛻 ${req.user.display_name} tá precisando de carona${note ? ` · ${note}` : ''}${safetyTip}`);
   await db.prepare('UPDATE rides SET msg_id=? WHERE id=?').run(r.lastInsertRowid, rideId);
   const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
@@ -2303,7 +2303,7 @@ app.post('/api/parties/:id/rides/:rid/close', auth, async (req, res) => {
   await db.prepare(`UPDATE rides SET status=? WHERE id=?`).run(status, ride.id);
   if (ride.msg_id)
     await db.prepare(`UPDATE messages SET body = body || ? WHERE id=? AND kind='system'`)
-      .run(status === 'done' ? ' — combinada!' : ' — cancelada', ride.msg_id);
+      .run(status === 'done' ? ' · combinada!' : ' · cancelada', ride.msg_id);
   emitRides(party.id).catch(()=>{});
   res.json({ ok: true, rides: filterRideCalls(await listRides(party.id), req.user.id) });
 });
@@ -2319,7 +2319,7 @@ app.post('/api/parties/:id/rides/:rid/call', auth, async (req, res) => {
     WHERE r.party_id=? AND c.status='accepted' AND (c.caller_id=? OR r.user_id=?)
   `).get(party.id, req.user.id, req.user.id);
   if (hasCombo)
-    return res.status(403).json({ error: '🚗 Você já tem carona combinada — desfaz o combinado pra chamar de novo', combined: true });
+    return res.status(403).json({ error: '🚗 Você já tem carona combinada, desfaz o combinado pra chamar de novo', combined: true });
   const ride = await db.prepare(`SELECT r.*, u.display_name, u.is_anon FROM rides r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.party_id=? AND r.status='open'`).get(req.params.rid, party.id);
   if (!ride) return res.status(404).json({ error: 'carona não existe mais' });
   if (ride.user_id === req.user.id) return res.status(400).json({ error: 'essa carona é sua' });
@@ -2384,7 +2384,7 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, async (req, res) => 
   const ownerName = req.user.display_name;
   if (accept) {
     const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-      .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona — combinem o ponto pela funcionalidade 🛻 📍`);
+      .run(party.id, req.user.id, `🤝 ${call.caller_name} e ${ownerName} vão de carona, combinem o ponto pela funcionalidade 🛻 📍`);
     const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
     io.to('party:' + party.id).emit('message', msg);
   }
@@ -2397,7 +2397,7 @@ app.post('/api/parties/:id/rides/calls/:cid/respond', auth, async (req, res) => 
   sendFcmToUser(call.caller_id, {
     title: '🛻 Carona',
     body: accept
-      ? `🤝 ${ownerName} aceitou — combinados pra carona!`
+      ? `🤝 ${ownerName} aceitou. Combinados pra carona!`
       : `❌ ${ownerName} não pode agora`,
     url: '/festa/' + party.id
   }).catch(() => {});
@@ -2421,13 +2421,13 @@ app.post('/api/parties/:id/rides/uncombine', auth, async (req, res) => {
   const offerRide = await db.prepare('SELECT msg_id FROM rides WHERE id=?').get(call.ride_id);
   await db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(call.ride_id);
   if (offerRide?.msg_id)
-    await db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(offerRide.msg_id);
+    await db.prepare(`UPDATE messages SET body = body || ' · desfeita' WHERE id=? AND kind='system'`).run(offerRide.msg_id);
   // cancela o pedido do chamador nesse rolê, se existir
   const reqRide = await db.prepare(`SELECT id, msg_id FROM rides WHERE party_id=? AND user_id=? AND status='open'`).get(party.id, call.caller_id);
   if (reqRide) {
     await db.prepare(`UPDATE rides SET status='cancelled' WHERE id=?`).run(reqRide.id);
     if (reqRide.msg_id)
-      await db.prepare(`UPDATE messages SET body = body || ' — desfeita' WHERE id=? AND kind='system'`).run(reqRide.msg_id);
+      await db.prepare(`UPDATE messages SET body = body || ' · desfeita' WHERE id=? AND kind='system'`).run(reqRide.msg_id);
   }
   await db.prepare(`UPDATE ride_calls SET status='cancelled' WHERE id=?`).run(call.id);
   // aviso no chat
@@ -2516,7 +2516,7 @@ async function finalizeLive(partyId, fallbackUid) {
         const b64 = fs.readFileSync(out).toString('base64');
         const mins = Math.max(1, Math.round(frames.length * LIVE_SAMPLE_MS / 60000));
         const sys = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-          .run(partyId, uid, `🎬 Live encerrada — o recap de ~${mins}min ficou salvo aqui embaixo`);
+          .run(partyId, uid, `🎬 Live encerrada. O recap de ~${mins}min ficou salvo aqui embaixo`);
         const sysMsg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(sys.lastInsertRowid);
         io.to('party:' + partyId).emit('message', sysMsg);
         const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'video')`)
@@ -2628,7 +2628,7 @@ async function eveningDigest() {
     if (s.events) bits.push(`${s.events} evento${s.events !== 1 ? 's' : ''} hoje`);
     if (venues.length) bits.push(`🔥 ${venues[0].name}${venues.length > 1 ? ` +${venues.length - 1}` : ''} quentes hoje à noite`);
     const title = '🌙 Hoje à noite no Agita';
-    const body = bits.join(' · ') + ' — bora?';
+    const body = bits.join(' · ') + ', bora?';
     sendFcmToUser(u.id, { title, body, url: '/' }, { title, body }).catch(() => {});
     sent++;
   }
@@ -2673,7 +2673,7 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
   liveFrameRun.delete(party.id);
   const liveBody = isPartyDj
     ? (displacedName
-        ? `🎧 Live do artista: ${req.user.display_name} assumiu o palco — a live de ${displacedName} foi encerrada`
+        ? `🎧 Live do artista: ${req.user.display_name} assumiu o palco, a live de ${displacedName} foi encerrada`
         : `🎧 Live do artista: ${req.user.display_name} entrou ao vivo`)
     : `📡 ${req.user.display_name} entrou ao vivo`;
   const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
@@ -2688,7 +2688,7 @@ app.post('/api/parties/:id/live/start', auth, async (req, res) => {
     if (announce) {
       if (displacedId) sendFcmToUser(displacedId, {
         title: '🎧 Live do artista',
-        body: `${req.user.display_name} começou a live do artista — sua transmissão foi encerrada`,
+        body: `${req.user.display_name} começou a live do artista, sua transmissão foi encerrada`,
         url
       }).catch(() => {});
       const others = (await db.prepare(`
@@ -2738,7 +2738,7 @@ async function killFrozenLive(party, userId) {
   finalizeLive(party.id, userId).catch(()=>{});
   io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
   const r = await db.prepare(`INSERT INTO messages (party_id, user_id, body, kind) VALUES (?,?,?,'system')`)
-    .run(party.id, userId, '📡 Live encerrada — a imagem congelou (app saiu do ar ou câmera travou)');
+    .run(party.id, userId, '📡 Live encerrada. A imagem congelou (app saiu do ar ou câmera travou)');
   const msg = await db.prepare(`SELECT m.*, u.display_name, u.is_anon, u.color, u.avatar, u.photo_url FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?`).get(r.lastInsertRowid);
   io.to('party:' + party.id).emit('message', msg);
 }
@@ -2766,7 +2766,7 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
       liveFrameRun.delete(party.id);
       finalizeLive(party.id, req.user.id).catch(()=>{});
       io.to('party:' + party.id).emit('party:live_state', { party_id: party.id, live_by: null });
-      return res.status(403).json({ error: '📍 Você se afastou — live encerrada', presence: true });
+      return res.status(403).json({ error: '📍 Você se afastou, live encerrada', presence: true });
     }
   }
   // frame renova live_started — sem isso o live morre sozinho após 90s
@@ -2775,7 +2775,7 @@ app.post('/api/parties/:id/live/frame', auth, rateLimit(400, 60000), async (req,
   if (frozen) {
     if (Date.now() - run.since > FROZEN_MS) {
       killFrozenLive(party, req.user.id).catch(()=>{});
-      return res.status(403).json({ error: 'imagem congelada — live encerrada', frozen: true });
+      return res.status(403).json({ error: 'imagem congelada, live encerrada', frozen: true });
     }
   } else {
     liveFrameRun.set(party.id, { data, since: Date.now() });
@@ -2856,7 +2856,7 @@ app.post('/api/parties/:id/confirm', auth, async (req, res) => {
   sendFcmToUser(targetId, {
     type: 'confirm_req',
     title: '🛡️ Confirmação de encontro',
-    body: `${req.user.display_name} pediu confirmação — toca pra responder`,
+    body: `${req.user.display_name} pediu confirmação, toca pra responder`,
     url: '/festa/' + party.id,
     request_id: id,
     party_id: party.id,
@@ -3303,9 +3303,9 @@ app.post('/api/push/fcm', auth, async (req, res) => {
 // redirect OAuth — a sessão era criada mas o app nunca via o token.
 // Fallbacks: botão "Abrir no app" + "continuar no navegador" (?g_token=).
 app.get('/auth-app-done', (req, res) => {
-  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita: login</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px;max-width:340px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px;line-height:1.5}a.btn{display:inline-block;margin-top:18px;padding:14px 26px;background:#ff5a3c;color:#1a0e08;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px}a.alt{display:inline-block;margin-top:14px;color:#9d8fb8;font-size:13px}</style></head>
-<body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Volta pro app — ele termina o login sozinho.</p>
+<body><div><div style="font-size:44px" id="ic">✅</div><h1 id="t">Login feito!</h1><p id="s">Volta pro app. Ele termina o login sozinho.</p>
 <p style="margin-top:22px"><a class="btn" id="openapp" href="#">📲 Voltar pro app</a></p>
 <p><a class="alt" id="web" href="#">Continuar no navegador</a></p></div>
 <script>
@@ -3347,7 +3347,7 @@ if (err) {
   setTimeout(() => kick('agita://open'), 2200);
   setTimeout(() => kick(appUrl), 2800);
   setTimeout(() => kick('agita://open'), 4000);
-  setTimeout(() => { document.getElementById('s').textContent = 'Volta pro app Agita — o login entra sozinho lá.'; }, 5000);
+  setTimeout(() => { document.getElementById('s').textContent = 'Volta pro app Agita. O login entra sozinho lá.'; }, 5000);
 }
 // o app consome o token pendente por polling — a telinha vigia sem consumir
 // (peek). Quando a entrada some, o app já logou: avisa e traz pra frente.
@@ -3358,7 +3358,7 @@ if (dev) {
       const r = await fetch('/api/auth/pending?device_id=' + enc(dev) + '&peek=1');
       if (r.status !== 204) return;
       clearInterval(iv);
-      document.getElementById('s').textContent = 'Login concluído — voltando pro app…';
+      document.getElementById('s').textContent = 'Login concluído, voltando pro app…';
       try { location.href = 'agita://open'; } catch {}
       setTimeout(() => { try { location.href = 'agita://open'; } catch {} }, 700);
     } catch {}
@@ -3369,9 +3369,9 @@ if (dev) {
 
 // telinha que a aba de login abre no fim do OAuth popup: passa o token via localStorage e se fecha
 app.get('/auth-popup-done', (req, res) => {
-  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita — login</title>
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agita: login</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14101f;color:#fff;font-family:system-ui,sans-serif}div{text-align:center;padding:24px}h1{font-size:20px}p{color:#9d8fb8;font-size:14px}</style></head>
-<body><div><div style="font-size:44px">✅</div><h1 id="t">Login feito!</h1><p id="s">Pode fechar esta aba — o chat já atualizou.</p></div>
+<body><div><div style="font-size:44px">✅</div><h1 id="t">Login feito!</h1><p id="s">Pode fechar esta aba, o chat já atualizou.</p></div>
 <script>
 const p = new URLSearchParams(location.search);
 const token = p.get('token'), err = p.get('error');
@@ -3412,7 +3412,7 @@ if (isPopup && token) {
   let n = 0;
   const iv = setInterval(() => {
     tryClose();
-    if (++n === 5) document.getElementById('s').textContent = 'Não consegui fechar sozinho — fecha essa aba, o chat já atualizou.';
+    if (++n === 5) document.getElementById('s').textContent = 'Não consegui fechar sozinho, fecha essa aba, o chat já atualizou.';
     if (n >= 60) clearInterval(iv);
   }, 1000);
 } else {
@@ -3772,7 +3772,7 @@ server.listen(PORT, () => {
   console.log(`🎉 Agita rodando em http://localhost:${PORT}`);
   startEngine(io, (t) => {
     if (t.to === 'LIVE' && !t.party.is_private) {
-      sendPushToAll('🎧 Rolê agora!', `Dá uma olhada: ${t.party.name} — ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
+      sendPushToAll('🎧 Rolê agora!', `Dá uma olhada: ${t.party.name}, ${t.people} pessoas no rolê`, `/festa/${t.party.id}`);
     }
   });
   startEventCollector();
