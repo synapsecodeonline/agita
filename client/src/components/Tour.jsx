@@ -24,7 +24,7 @@ const TOURS = {
     nextIfPending: true, // só navega se o próximo tour da cadeia ainda não rodou
     steps: [
       { sel: '[data-tour="explore"]', place: 'bottom', act: 'click', title: 'Encontrar rolê', text: 'Tudo que tá rolando perto de você: rolês abertos por usuários e eventos de sites externos.' },
-      { sel: '[data-tour="mapbox"]', title: 'Mapa', text: 'Os marcadores mostram cada rolê e evento por perto. Toca num marcador pra ver detalhes e entrar no bate-papo.' },
+      { sel: '[data-tour="mapbox"]', title: 'Mapa', text: 'Os marcadores mostram cada rolê e evento por perto. Toque num marcador pra ver detalhes e entrar no bate-papo.' },
       { sel: '[data-tour="sec-events"]', opt: true, title: 'Bate-papos de sites de evento', text: 'Eventos anunciados em sites externos, não criados no app. Toque num card pra entrar.' },
       { sel: '[data-tour="mine"]', place: 'bottom', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolhe o tipo ali embaixo antes de criar.' },
@@ -46,7 +46,7 @@ const TOURS = {
     steps: [
       // mira os cards de verdade (dados fake do tour garantem que existem);
       // se mesmo assim não renderizar, pula rápido em vez de travar
-      { sel: '.archive-list', opt: true, title: 'Bate-papos encerrados', text: 'Cada card é um rolê que já aconteceu: data, duração, pico de gente, fotos e a conversa inteira. Toca pra reviver.' },
+      { sel: '.archive-list', opt: true, title: 'Bate-papos encerrados', text: 'Cada card é um rolê que já aconteceu: data, duração, pico de gente, fotos e a conversa inteira. Toque pra reviver.' },
     ],
   },
   event: {
@@ -283,8 +283,9 @@ export default function Tour() {
     const step = steps[run.idx];
     const key = `${run.ctx}:${run.idx}`;
     let dead = false;
-    setRect(null);
-    setPos(null);
+    // NÃO limpa rect/pos aqui: o card continua visível enquanto o alvo
+    // do próximo passo é procurado — antes ele sumia ~0.5-2s e o toque
+    // em "Próximo" parecia não registrar (tinha que tocar de novo)
 
     (async () => {
       // passos opcionais (opt) desistem rápido: elemento que não existe
