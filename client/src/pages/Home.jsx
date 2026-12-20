@@ -343,12 +343,13 @@ function CamBusyWatcher({ onBusy }) {
   const map = useMap();
   const pending = useRef(null);
   useEffect(() => {
-    let n = 0;
-    const start = () => { n++; if (n === 1) onBusy(true); };
+    // sem contador: flyTo interrompido por arraste dispara movestart 2x
+    // mas moveend 1x — contador travava e os dots nunca voltavam.
+    // boolean + timer: qualquer start cancela a liberação pendente
+    const start = () => { clearTimeout(pending.current); onBusy(true); };
     const end = () => {
-      n = Math.max(0, n - 1);
       clearTimeout(pending.current);
-      pending.current = setTimeout(() => { if (n === 0) onBusy(false); }, 200);
+      pending.current = setTimeout(() => onBusy(false), 200);
     };
     map.on('movestart zoomstart', start);
     map.on('moveend zoomend', end);
@@ -1603,7 +1604,7 @@ export default function Home() {
         </div>
       )}
       <>
-      <div className="map-wrap" data-tour="mapbox">
+      <div className={`map-wrap${camBusy || holdDots ? ' dots-hidden' : ''}`} data-tour="mapbox">
         <MapContainer ref={mapRef} center={[-15.83, -47.88]} zoom={10} className="map"
           dragging={true} scrollWheelZoom={true} touchZoom={true} doubleClickZoom={true} boxZoom={false}
           zoomControl={false} attributionControl={false}>
@@ -1615,7 +1616,7 @@ export default function Home() {
           {/* seu ponto também só aparece no FIM do voo, antes ele
               pipocava no meio da animação de zoom junto com os eventos */}
           {framed && !mapFlying && pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
-          {framed && !mapFlying && !camBusy && !holdDots && visibleParties.map(p => {
+          {framed && !mapFlying && visibleParties.map(p => {
             const st = STATUS_STYLE[p.status] || STATUS_STYLE.CANDIDATE;
             const tc = typeColor(p.party_type);
             return (
@@ -1656,7 +1657,7 @@ export default function Home() {
               </React.Fragment>
             );
           })}
-          {framed && !mapFlying && !camBusy && !holdDots && mapEvents.map(ev => {
+          {framed && !mapFlying && mapEvents.map(ev => {
             const ec = eventColor(ev.category);
             const ci = evCatInfo(normEvCat(ev.category));
             return (

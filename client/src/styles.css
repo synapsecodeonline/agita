@@ -150,6 +150,13 @@ body.chat-fs .app { max-width: none; }
   border: 1px solid var(--border);
   height: clamp(190px, 30dvh, 260px);
 }
+/* câmera se movendo (arraste/pinça/zoom/voo) ou popup a caminho:
+   esconde TODOS os pontos do mapa — rolês, eventos, seu ponto, raios e
+   tooltips — via visibility (DOM continua montado: popup abre normal e
+   os markers voltam instantâneos quando a câmera para) */
+.map-wrap.dots-hidden .leaflet-marker-pane,
+.map-wrap.dots-hidden .leaflet-overlay-pane,
+.map-wrap.dots-hidden .leaflet-tooltip-pane { visibility: hidden; }
 /* aba "Seu rolê": só os próprios rolê no mapa — versão compacta */
 .map-wrap.small { height: clamp(140px, 20dvh, 190px); }
 .map-wrap.small .map-recenter { bottom: 8px; right: 8px; }
