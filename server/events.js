@@ -207,29 +207,10 @@ function enqueueGeo(fn) {
 // ganhava do real no DF).
 async function geocodeQuery(q, anchor) {
   const out = [];
-  // TomTom Search primeiro — geocoding BR mais preciso que OSM e a
-  // mesma key do ETA/trânsito. A âncora é a cidade do evento (antes era
-  // fixa no DF — evento de outra cidade nunca resolvia por aqui).
-  // anchor=null = sem cidade conhecida → país inteiro, sem radius.
-  const ttKey = process.env.TOMTOM_API_KEY;
-  if (ttKey) {
-    try {
-      const tp = anchor === null ? '' :
-        `&lat=${anchor?.lat ?? -15.79}&lon=${anchor?.lng ?? -47.88}` +
-        `&radius=${Math.round(Math.max(anchor?.km ?? (anchor === undefined ? 150 : 80), 80) * 1000)}`;
-      const j = JSON.parse(await fetchText(
-        `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json` +
-        `?key=${ttKey}${tp}&countrySet=BR&language=pt-BR&limit=5`,
-        6000));
-      for (const r of j?.results || []) {
-        const lat = parseFloat(r?.position?.lat), lng = parseFloat(r?.position?.lon);
-        if (isFinite(lat) && isFinite(lng) && inBrazil(lat, lng)) {
-          out.push({ lat, lng, imp: parseFloat(r.score) || 0 });
-        }
-      }
-      if (out.length) return out;
-    } catch (e) { console.error('events geocode tomtom:', e.message); }
-  }
+  // TomTom fora do geocoding: a key estourou a cota do plano free
+  // (HTTP 403 em toda chamada + 429 no routing) — eram centenas de
+  // requests mortos por coleta. Nominatim/Photon resolvem de boa e a
+  // fila serial já existia por causa deles.
   // Nominatim primeiro (melhor em endereço BR); Photon/komoot como
   // fallback. Retry 1x em 429/5xx — rate-limit de datacenter é
   // transitório e o evento não pode morrer por isso
