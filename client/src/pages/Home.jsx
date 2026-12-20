@@ -1959,7 +1959,7 @@ export default function Home() {
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setTypeWarn(false)}>✕</button>
             <h2>❓ Qual o tipo do rolê?</h2>
-            <p>O tipo fica logo abaixo — escolhe um pra criar. Cada um define o raio e o clima do rolê.</p>
+            <p>O tipo fica logo abaixo. Escolhe um pra criar. Cada um define o raio e o clima do rolê.</p>
             <div className="confirm-actions">
               <button className="btn-primary" onClick={() => {
                 setTypeWarn(false);

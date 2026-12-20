@@ -44,7 +44,7 @@ export default function DemoParty() {
         margin: '6px 12px 0', padding: '6px 10px', borderRadius: 10,
         background: 'rgba(129,140,248,.12)', border: '1px solid rgba(129,140,248,.35)',
         fontSize: 12, color: 'var(--muted, #a5b4fc)', textAlign: 'center',
-      }}>🎬 exemplo do tour — conteúdo fake, some quando o tour acaba</div>
+      }}>🎬 exemplo do tour, conteúdo fake, some quando o tour acaba</div>
 
       <button className="live-bar" type="button">
         <span className="live-dot" /> AO VIVO · 🎧 Rafa tá transmitindo do palco B

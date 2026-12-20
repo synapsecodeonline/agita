@@ -29,7 +29,7 @@ const TOURS = {
       { sel: '[data-tour="mine"]', place: 'bottom', act: 'click', title: 'Criar meu rolê', text: 'Sua área de criação: escolha o tipo de rolê e toque no botão pra começar.' },
       { sel: '[data-tour="create-btn"]', title: 'Crie seu rolê', text: 'Um toque e o rolê nasce com bate-papo pronto. Escolhe o tipo ali embaixo antes de criar.' },
       { sel: '[data-tour="secret-btn"]', title: 'Rolê secreto com bate-papo 🔒', text: 'Rolê invisível no mapa, só entra quem tiver o link. Recurso Premium.' },
-      { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Do rolêzinho de quintal ao festival de multidão — cada tipo tem seu clima e define o raio do rolê no mapa.' },
+      { sel: '[data-tour="type-picker"]', opt: true, title: 'Tipo de rolê', text: 'Do rolêzinho de quintal ao festival de multidão. Cada tipo tem seu clima e define o raio do rolê no mapa.' },
     ],
   },
   party: { steps: PARTY_STEPS },
