@@ -1958,10 +1958,13 @@ export default function Home() {
         <div className="modal-backdrop" onClick={() => setTypeWarn(false)}>
           <div className="modal confirm-modal" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setTypeWarn(false)}>✕</button>
-            <h2>🎉 Qual o tipo do rolê?</h2>
-            <p>Escolhe um tipo acima pra criar o rolê, cada um tem raio, clima e dicas próprias.</p>
+            <h2>❓ Qual o tipo do rolê?</h2>
+            <p>O tipo fica logo abaixo — escolhe um pra criar. Cada um define o raio e o clima do rolê.</p>
             <div className="confirm-actions">
-              <button className="btn-primary" onClick={() => setTypeWarn(false)}>Escolher tipo</button>
+              <button className="btn-primary" onClick={() => {
+                setTypeWarn(false);
+                document.querySelector('[data-tour="type-picker"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}>Escolher tipo</button>
             </div>
           </div>
         </div>
