@@ -127,7 +127,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 // tempo de chegada no popup do mapa - SEMPRE mostra algo quando tem GPS:
-// evento já traz eta_min do /api/events; os que faltam (TomTom fora/cota)
+// evento já traz eta_min do /api/events; os que faltam (rota falhou)
 // e os rolê orgânicos buscam /api/route ao abrir o popup; se a rota
 // falhar, estimativa por distância (a pé ~5km/h, carro ~30km/h).
 function EtaBit({ pos, to, preset }) {
@@ -159,7 +159,7 @@ function EtaBit({ pos, to, preset }) {
 }
 
 // distância/tempo exibido nas listas: reta NÃO é estrada (quarteirão,
-// mão dupla, parque). Quando o evento já traz ETA real do TomTom
+// mão dupla, parque). Quando o evento já traz ETA real da rota
 // (ev.eta_min) usa ele; sem ETA, estima com fator de contorno urbano
 // (~1,3x) — sempre com "~" pra não fingir precisão que não tem.
 function legInfo(pos, lat, lng, ev) {
@@ -484,16 +484,8 @@ export default function Home() {
   // filtro de categoria dos eventos do mapa - NÃO persiste: reabrir o
   // app sempre mostra TODOS os eventos (um 'festa' salvo escondia os outros)
   const [evCat, setEvCat] = useState('all');
-  // camada de trânsito TomTom - DESLIGADA por padrão a cada abertura do
-  // mapa (visual polui); usuário liga no botão 🚦 e a escolha persiste
-  const [traffic, setTraffic] = useState(() => {
-    try { return sessionStorage.getItem('agita:traffic') === '1'; } catch { return false; }
-  });
-  const toggleTraffic = () => setTraffic(t => {
-    const v = !t;
-    try { sessionStorage.setItem('agita:traffic', v ? '1' : '0'); } catch {}
-    return v;
-  });
+  // camada de trânsito removida: os tiles eram do TomTom (key com cota
+  // estourada) e não existe equivalente grátis confiável — sem botão.
   const { user } = useAuth();
   const navigate = useNavigate();
   const mapRef = useRef(null);
@@ -1628,9 +1620,7 @@ export default function Home() {
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             eventHandlers={{ loading: onTilesLoading, load: onTilesLoaded }}
             attribution='&copy; OpenStreetMap' />
-          {/* trânsito TomTom via proxy /api/traffic, key fica no server;
-              toggle no botão 🚦 do mapa (preferência persiste) */}
-          {traffic && <TileLayer url="/api/traffic/{z}/{x}/{y}.png" opacity={0.85} />}
+          {/* trânsito: removido (era TomTom, sem equivalente grátis) */}
           {/* seu ponto também só aparece no FIM do voo, antes ele
               pipocava no meio da animação de zoom junto com os eventos */}
           {framed && !mapFlying && pos && <CircleMarker center={pos} radius={8} pathOptions={{ color: '#fff', fillColor: '#7c3aed', fillOpacity: 1, weight: 3 }} />}
@@ -1772,13 +1762,6 @@ export default function Home() {
             onFlight={setMapFlying}
             onReady={(z) => { setFramed(true); if (typeof z === 'number') homeZoomRef.current = z; }} />
         </MapContainer>
-        {framed && (
-          <button className={`map-traffic${traffic ? ' on' : ''}`}
-            title={traffic ? 'Trânsito ligado, tocar pra desligar' : 'Trânsito desligado, tocar pra ligar'}
-            onClick={toggleTraffic}>
-            🚦
-          </button>
-        )}
         {framed && pos && (
           <button className="map-recenter" title="Voltar pra sua localização"
             onClick={flyHome}>

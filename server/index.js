@@ -1413,7 +1413,7 @@ app.get('/api/events', auth, async (req, res) => {
     mapEventVisible(e) && !e.geo_fallback && !isCentroidCoord(e.lat, e.lng));
   // ETA por evento quando o client manda a posição (?lat&lon) — o popup
   // lê ev.eta_min direto, sem fetch extra por popup. Cache de 10min no
-  // tomtomEta torna o refetch barato. Sem GPS, cai na posição do IP
+  // routeEta torna o refetch barato. Sem GPS, cai na posição do IP
   // (aproximada ~cidade) — melhor ETA aproximado que nenhum.
   const latQ = parseFloat(req.query.lat), lonQ = parseFloat(req.query.lon);
   // posição explícita do GPS (não o fallback de IP) atualiza o "onde o
@@ -1442,15 +1442,15 @@ app.get('/api/events', auth, async (req, res) => {
     near = visible.slice(0, 200); // sem posição: amostra por data, sem ETA
   }
   if (userPos) {
-    // lotes de 3 — a cota free da TomTom estrangula rajada maior e as
-    // rotas do fim do Promise.all voltavam vazias (popup sem ETA)
+    // lotes de 3 — o OSRM público estrangula rajada maior e as rotas
+    // do fim do Promise.all voltavam vazias (popup sem ETA)
     for (let i = 0; i < near.length; i += 3) {
       await Promise.all(near.slice(i, i + 3).map(async e => {
-        let eta = await tomtomEta(userPos, [e.lat, e.lng]);
+        let eta = await routeEta(userPos, [e.lat, e.lng]);
         // venue dentro de parque/quadra pode não ter rota de carro —
         // tenta a pé antes de desistir (popup mostra 🚶 nesse caso)
         let walk = false;
-        if (!eta) { eta = await tomtomEta(userPos, [e.lat, e.lng], 'pedestrian'); walk = !!eta; }
+        if (!eta) { eta = await routeEta(userPos, [e.lat, e.lng], 'pedestrian'); walk = !!eta; }
         if (eta) { e.eta_min = eta.minutes; e.eta_km = eta.km; if (walk) e.eta_walk = 1; }
       }));
     }
@@ -1488,45 +1488,41 @@ async function ipGeo(ip) {
   } catch { return null; }
 }
 
-// ETA com trânsito real via TomTom — usada por /api/route e por
-// /api/events (que já devolve eta_min/eta_km por evento quando o
-// client manda ?lat&lon). Cache 10min por par de coords (~110m) —
-// popup abre/fecha o tempo todo e a cota free é ~2.5k req/dia.
+// ETA via OSRM público (router.project-osrm.org, sem key, grátis) —
+// usada por /api/route e por /api/events (que já devolve eta_min/eta_km
+// por evento quando o client manda ?lat&lon). Cache 10min por par de
+// coords (~110m) — popup abre/fecha o tempo todo.
+// Sem trânsito ao vivo (OSRM é tempo livre em fluxo); se um dia voltar
+// provedor com tráfego, é só trocar o miolo daqui.
 const routeCache = new Map();
 const ROUTE_TTL = 10 * 60e3;
-async function tomtomEta(f, t, mode = 'car') {
-  const key = process.env.TOMTOM_API_KEY;
-  if (!key || !f || !t) return null;
+async function routeEta(f, t, mode = 'car') {
+  if (!f || !t) return null;
   const ck = [f[0].toFixed(3), f[1].toFixed(3), t[0].toFixed(3), t[1].toFixed(3), mode].join('|');
   const hit = routeCache.get(ck);
   if (hit && Date.now() - hit.at < ROUTE_TTL) return hit.data;
+  // OSRM recebe lng,lat (ordem inversa do nosso) e perfil por modo;
+  // demo público tem driving/bike/foot — se o perfil falhar cai em driving
+  const profiles = mode === 'pedestrian' ? ['foot', 'driving'] : ['driving'];
   try {
-    const url = `https://api.tomtom.com/routing/1/calculateRoute/${f[0]},${f[1]}:${t[0]},${t[1]}/json` +
-      `?key=${key}&traffic=true&travelMode=${mode}&routeType=fastest`;
-    let j = null;
-    for (let attempt = 0; attempt < 2 && !j; attempt++) {
-      try {
-        const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-        if (r.ok) { j = await r.json(); break; }
-        // 429/5xx = throttle transitório — 1 retry resolve a maioria
-        if (attempt === 0 && (r.status === 429 || r.status >= 500)) {
-          await new Promise(r2 => setTimeout(r2, 1200));
-          continue;
-        }
-        console.error(`route tomtom HTTP ${r.status}`);
+    let data = null;
+    for (const profile of profiles) {
+      const url = `https://router.project-osrm.org/route/v1/${profile}/` +
+        `${f[1]},${f[0]};${t[1]},${t[0]}?overview=false&steps=false`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const rt = j?.routes?.[0];
+      if (rt?.duration) {
+        data = {
+          minutes: Math.max(1, Math.round(rt.duration / 60)),
+          km: Math.round((rt.distance || 0) / 100) / 10
+        };
         break;
-      } catch (e) {
-        if (attempt === 0) { await new Promise(r2 => setTimeout(r2, 1200)); continue; }
-        throw e;
       }
     }
-    const s = j?.routes?.[0]?.summary || {};
-    const data = s.travelTimeInSeconds ? {
-      minutes: Math.max(1, Math.round(s.travelTimeInSeconds / 60)),
-      km: Math.round((s.lengthInMeters || 0) / 100) / 10
-    } : null;
-    // falha/sem-rota NÃO cacheia — um blip de rate-limit não pode deixar
-    // o evento sem ETA por 10min (era a causa dos popups "sem ETA")
+    // falha/sem-rota NÃO cacheia — um blip de rede não pode deixar o
+    // evento sem ETA por 10min
     if (data) {
       if (routeCache.size > 500) routeCache.clear();
       routeCache.set(ck, { at: Date.now(), data });
@@ -1539,43 +1535,7 @@ app.get('/api/route', auth, async (req, res) => {
   const t = String(req.query.to || '').split(',').map(Number);
   const ok = a => a.length === 2 && a.every(n => isFinite(n) && Math.abs(n) <= 180);
   if (!ok(f) || !ok(t)) return res.status(400).json({ error: 'coords' });
-  res.json((await tomtomEta(f, t, req.query.mode === 'pedestrian' ? 'pedestrian' : 'car')) || {});
-});
-
-// proxy de tiles de trânsito TomTom — a key fica no server (Leaflet não
-// manda auth header em tile). Cache 60s: trânsito atualiza ~1x/min mesmo.
-// Rate limit por IP: endpoint aberto, sem ele alguém queima a cota free.
-const trafficCache = new Map();
-const trafficHits = new Map();
-app.get('/api/traffic/:z/:x/:y.png', async (req, res) => {
-  const key = process.env.TOMTOM_API_KEY;
-  if (!key) return res.status(404).end();
-  const { z, x, y } = req.params;
-  if (!/^\d{1,2}$/.test(z) || !/^\d{1,9}$/.test(x) || !/^\d{1,9}$/.test(y)) return res.status(400).end();
-  const ip = req.ip || req.socket?.remoteAddress || '?';
-  const now = Date.now();
-  const hits = (trafficHits.get(ip) || []).filter(t => now - t < 60e3);
-  if (hits.length > 600) return res.status(429).end();
-  hits.push(now); trafficHits.set(ip, hits);
-  if (trafficHits.size > 5000) trafficHits.clear();
-  const ck = `${z}/${x}/${y}`;
-  const hit = trafficCache.get(ck);
-  if (hit && now - hit.at < 60e3) {
-    res.set('Content-Type', 'image/png').set('Cache-Control', 'public, max-age=60');
-    return res.send(hit.buf);
-  }
-  try {
-    // absolute = TODAS as ruas coloridas por velocidade — relative só
-    // pinta congestionamento e de madrugada o mapa ficava "sem trânsito"
-    const url = `https://api.tomtom.com/traffic/map/4/tile/flow/absolute/${z}/${x}/${y}.png?key=${key}&tileSize=256`;
-    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return res.status(502).end();
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (trafficCache.size > 2000) trafficCache.clear();
-    trafficCache.set(ck, { at: now, buf });
-    res.set('Content-Type', 'image/png').set('Cache-Control', 'public, max-age=60');
-    res.send(buf);
-  } catch { res.status(502).end(); }
+  res.json((await routeEta(f, t, req.query.mode === 'pedestrian' ? 'pedestrian' : 'car')) || {});
 });
 
 app.get('/api/parties/:id', auth, async (req, res) => {
