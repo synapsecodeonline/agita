@@ -1509,6 +1509,7 @@ export default function Home() {
   function flyHome() {
     const m = mapRef.current;
     if (!m || !pos) return;
+    m.closePopup?.(); // 📍 fecha o popup aberto antes de voar
     navLockRef.current = Date.now();
     camHoldRef.current = false; // 📍 devolve o controle da câmera pro automático
     autoCamUntilRef.current = Date.now() + 2200; // flyTo ~0.8s + margem p/ moveend
