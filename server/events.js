@@ -322,12 +322,45 @@ function venueCoords(text) {
   return null;
 }
 
+// ---------- validação do pin ----------
+// Geocoder erra homônimo e "endereço quase certo": depois de geocodificar,
+// confere no reverse do Nominatim se o ponto corresponde ao que foi
+// perguntado. Query com nome próprio ("Villa Country", "Casa da Praia")
+// tem que aparecer no endereço reverso; endereço puro ("CLS 413, Asa
+// Sul") não tem nome pra conferir — aceita pela distância mesmo.
+const GEO_STOP = new Set((
+  'de da do das dos e em no na nos nas um uma o a os as para com sem ' +
+  'rua r av avenida alameda travessa trav rodovia br brs df brasil ' +
+  'brasilia setor quadra lote loteamento trecho conjunto bloco apto ' +
+  'apto sala loja andar cobertura fundos entrada portao cidade estado cep'
+).split(' '));
+function geoTokens(text) {
+  const norm = (text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return [...new Set(norm.split(/[^a-z0-9]+/)
+    .filter(w => w.length >= 4 && !GEO_STOP.has(w)))];
+}
+// reverse do ponto → texto normalizado do endereço (nome do lugar +
+// logradouro + bairro). null = reverse falhou → não dá pra validar.
+async function reverseGeoCheck(lat, lng) {
+  try {
+    const j = JSON.parse(await enqueueGeo(() => fetchText(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`, 6000)));
+    const a = j?.address || {};
+    const txt = normTxt([j?.name, j?.display_name, a.venue, a.building,
+      a.road, a.house_number, a.postcode, a.suburb, a.neighbourhood,
+      a.quarter, a.city_district, a.residential].filter(Boolean).join(' '));
+    return txt || null;
+  } catch { return null; }
+}
+
 async function geocodeAddress(loc, locality, anchor) {
   // anchor: {lat,lng,km} explícito | null = sem âncora (aceita qualquer
   // resultado no Brasil) | undefined = comportamento DF de sempre
   const raw = (loc || '').trim();
   if (!raw && !locality) return null;
-  const key = `${raw}|${locality || ''}|${anchor === null ? 'BR' : anchor ? `${anchor.lat},${anchor.lng}` : 'DF'}`.toLowerCase();
+  // v2: pins cacheados antes da validação por reverse podem estar
+  // errados (homônimo) — chave nova força re-resolver com a checagem
+  const key = `v2|${raw}|${locality || ''}|${anchor === null ? 'BR' : anchor ? `${anchor.lat},${anchor.lng}` : 'DF'}`.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
   await geoCacheReady;
   // TTL de 30 dias: geocoder melhorou (queries novas) — cache velho
@@ -385,6 +418,7 @@ async function geocodeAddress(loc, locality, anchor) {
     : (r) => haversineM(r.lat, r.lng, anchorPt.lat, anchorPt.lng) <= anchorKm * 1000;
 
   let result = null;
+  let firstPick = null;
   for (const q of candidates) {
     const rs = await enqueueGeo(() => geocodeQuery(q, anchorPt));
     const ok = (rs || []).filter(nearAnchor);
@@ -395,9 +429,22 @@ async function geocodeAddress(loc, locality, anchor) {
       ok.sort((a, b) => haversineM(a.lat, a.lng, anchorPt.lat, anchorPt.lng)
                      - haversineM(b.lat, b.lng, anchorPt.lat, anchorPt.lng));
     }
-    result = { lat: ok[0].lat, lng: ok[0].lng, fallback: false };
-    break;
+    if (!firstPick) firstPick = ok[0];
+    // validação por reverse: a query tem nome próprio → o endereço
+    // reverso do ponto tem que conter um token dela ("villa", "country").
+    // Nenhum candidato valida → tenta a próxima query (mais vaga) em
+    // vez de cravar no primeiro chute; se nada validar em query
+    // nenhuma, fica o firstPick (melhor chute por distância).
+    const toks = geoTokens(q);
+    if (!toks.length) { result = ok[0]; break; }
+    for (const c of ok.slice(0, 3)) {
+      const rt = await reverseGeoCheck(c.lat, c.lng);
+      if (rt == null) { result = ok[0]; break; }
+      if (toks.some(t => rt.includes(t))) { result = c; break; }
+    }
+    if (result) break;
   }
+  result = result || firstPick;
   // REGRA DURA: sem coordenada verificada devolve NULL — pin de
   // centróide é localização ERRADA e localização errada é pior que
   // evento escondido. O evento só não aparece no mapa; a próxima

@@ -1669,6 +1669,10 @@ export default function Home() {
                       onClick={() => openParty(p)}>
                       {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
                     </button>
+                    <button className="btn-secondary"
+                      onClick={() => openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`)}>
+                      🗺️ Ir no Maps
+                    </button>
                     </ScrollBody>
                   </Popup>
                 </Marker>
@@ -1720,6 +1724,16 @@ export default function Home() {
                         🎟️ Ingresso
                       </button>
                     )}
+                    {/* 🗺️ abre o Google Maps com o pin do evento -
+                        destino direto nas coords, sem depender do
+                        nome do local (que nem sempre o Maps acha) */}
+                    <button className="btn-secondary ev-maps-btn"
+                      onClick={e => {
+                        e.stopPropagation();
+                        openExternal(`https://www.google.com/maps/dir/?api=1&destination=${ev._mlat ?? ev.lat},${ev._mlng ?? ev.lng}`);
+                      }}>
+                      🗺️ Maps
+                    </button>
                     {/* link do rolê só quando NÃO tem ingresso - evento com
                         url mostra só "Ir para o ingresso" (menos botões) */}
                     {ev.linked_party_id && !ev.url && (
