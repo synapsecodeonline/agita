@@ -2456,7 +2456,7 @@ export default function Party() {
 
       {showLiveWarn && (
         <div className="live-warn">
-          <span>📡 Tem live rolando — você pode aparecer na transmissão. Se preferir, peça pra desligarem.</span>
+          <span>📡 Tem live rolando — você pode estar sendo transmitido.</span>
           <button onClick={() => setLiveWarnOff(liveWarnKey)} aria-label="Dispensar aviso">✕</button>
         </div>
       )}
