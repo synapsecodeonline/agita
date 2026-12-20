@@ -1644,25 +1644,27 @@ export default function Home() {
                   <Popup className="ev-popup">
                     <ScrollBody>
                     <b>{p.is_private ? '🔒 ' : ''}{st.emoji} {p.name}</b><br />
-                    {typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê
+                    <small>{typeInfo(p.party_type).label} · {partyLabel(p, st)} · {p.people || 0} no rolê</small>
                     {p.creator_name ? <><br /><small className="ev-creator">{p.creator_photo
                       ? <img src={p.creator_photo} alt="" referrerPolicy="no-referrer" />
                       : '👤'} criado por {p.creator_name}</small></> : null}
                     {p.present_names ? <><br /><small>👥 {p.present_names}</small></> : null}
                     {p.live_by ? <><br /><small>📡 live rolando agora</small></> : null}
                     <><br /><small>🏠 rolê criado por usuário</small></>
-                    {p.top_styles?.length ? <><br />{p.top_styles.join(' · ')}</> : null}
-                    {pos ? <><br />{legInfo(pos, p.lat, p.lng)}</> : null}
+                    {p.top_styles?.length ? <><br /><small>{p.top_styles.join(' · ')}</small></> : null}
+                    {pos ? <><br /><small>{legInfo(pos, p.lat, p.lng)}</small></> : null}
                     <EtaBit pos={pos} to={[p.lat, p.lng]} />
                     <br />
-                    <button className="btn-primary"
-                      onClick={() => openParty(p)}>
-                      {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
-                    </button>
-                    <button className="btn-secondary"
-                      onClick={() => openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`)}>
-                      🗺️ Ir no Maps
-                    </button>
+                    <div className="ev-popup-actions">
+                      <button className="btn-primary"
+                        onClick={() => openParty(p)}>
+                        {partyFar(p) ? '💬 Entrar no bate-papo' : '⚡ Entrar no rolê'}
+                      </button>
+                      <button className="btn-secondary ev-maps-btn"
+                        onClick={() => openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`)}>
+                        🗺️ Maps
+                      </button>
+                    </div>
                     </ScrollBody>
                   </Popup>
                 </Marker>
