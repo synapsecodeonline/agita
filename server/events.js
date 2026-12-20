@@ -1574,38 +1574,12 @@ const UF_FULL = Object.fromEntries(
   Object.entries(STATE_NAME_TO_UF).map(([n, uf]) => [uf, n])
 );
 
-async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
-  // modelo configurado primeiro; se ele estiver fora do ar/sem cota,
-  // cai nos defaults (mesma lista do aiPartySuffix do index.js)
-  const models = [...new Set([
-    ...(process.env.GEMINI_MODEL || '').split(','),
-    'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-flash-latest',
-  ].map(s => s.trim()).filter(Boolean))];
-  if (process.env.GEMINI_API_KEY) {
-    for (const model of models) {
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: sys }] },
-            contents: [{ parts: [{ text: usr }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } }
-          }),
-          signal: AbortSignal.timeout(timeoutMs)
-        });
-        const j = await r.json();
-        const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        if (txt.trim()) return txt;
-        if (j?.error) console.error(`discover [${model}]:`, j.error.message?.slice(0, 120));
-      } catch (e) { console.error(`discover [${model}]:`, e.message); }
-    }
-  }
-  // fallback final sem chave e sem cota de Gemini: Pollinations
-  // (LLM gratuito, API OpenAI-compatible). Limite free ~1 req/45s por
-  // IP — como a descoberta é rara (1x/cidade/~60d) e a extração tem
-  // cache/dia, o ritmo lento só atrasa, nunca quebra a coleta. O 402
-  // de rate-limit volta rápido e vira [] → fontes fixas seguem.
+// ÚNICA IA do app: Pollinations (LLM gratuito, API OpenAI-compatible,
+// sem key). Gemini foi removido — cota free estourava toda hora.
+// Limite free ~1 req/45s por IP — descoberta é rara (1x/cidade/~60d) e
+// extração tem cache/dia, então o ritmo lento só atrasa, nunca quebra.
+// O 402/429 de rate-limit volta rápido → caller trata como "sem IA".
+export async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000, temp = 0.3) {
   try {
     const r = await fetch('https://text.pollinations.ai/openai', {
       method: 'POST',
@@ -1616,7 +1590,7 @@ async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
           { role: 'system', content: sys },
           { role: 'user', content: usr },
         ],
-        temperature: 0.3,
+        temperature: temp,
         max_tokens: maxTokens,
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -1624,11 +1598,11 @@ async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000) {
     if (r.ok) {
       const j = await r.json();
       const txt = j?.choices?.[0]?.message?.content || '';
-      if (txt.trim()) { console.log('discover: pollinations respondeu'); return txt; }
+      if (txt.trim()) { console.log('ai: pollinations respondeu'); return txt; }
     } else {
-      console.error('discover [pollinations]:', r.status);
+      console.error('ai [pollinations]:', r.status);
     }
-  } catch (e) { console.error('discover [pollinations]:', e.message); }
+  } catch (e) { console.error('ai [pollinations]:', e.message); }
   return null;
 }
 

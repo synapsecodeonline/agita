@@ -16,7 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import db from './db.js';
 import { uuid, hashPass, haversineM, inBrazil, STYLES, PARTY_TYPES, partyType, DEFAULT_PARTY_TYPE, anonName, cleanPartyName, EVENT_CATEGORIES, eventCategory, drugHit } from './utils.js';
 import { startEngine, refreshMediator } from './engine.js';
-import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP, titleEventDate, spDayKeyOf } from './events.js';
+import { startEventCollector, mapEventVisible, localEventsFor, isCentroidCoord, collectProgressFor, todaySP, titleEventDate, spDayKeyOf, aiJson } from './events.js';
 import { busyTonight, venueIcon, venueLabel } from './besttime.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -510,7 +510,6 @@ app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const now = Date.now();
   if (now - (aiPromptLast.get(req.user.id) || 0) < 8000) return res.json({ prompt: null });
   aiPromptLast.set(req.user.id, now);
-  if (!process.env.GEMINI_API_KEY) return res.json({ prompt: null });
 
   const pt = partyType(party.party_type);
   const hour = new Date().getHours();
@@ -522,26 +521,11 @@ app.post('/api/parties/:id/ai-prompt', auth, async (req, res) => {
   const sys = 'Você escreve prompts de quebra-gelo para o chat de rolês e festas no app Agita (Brasil — feito em Brasília/DF, público 22-38). Estilo: inteligente, elegante e espirituoso — como um DJ veterano puxando assunto com classe, nada brega, nada de meme forçado, nada de "kkk". Português brasileiro com vocabulário real da noite (grave, drop, set, lineup, after, open air, dance, groove) e tempero de Brasília/DF quando natural ("candango", "tá ligado", "suave", "da hora", "brabo", "manda ver", "trem", "doideira") — sem forçar. O evento é SEMPRE "rolê" — nunca "festa", "festança" ou "pista". Tom adulto e provocante com classe: pode insinuar tensão e paquera, NUNCA explícito/vulgar. Perguntas devem ser respondíveis por qualquer pessoa do rolê e fazer sentido no contexto: a música/DJ, a estrutura do rolê, a galera, ou o clima da noite. 1 frase só, máximo 100 caracteres, no máximo 1 emoji, cada frase ÚNICA — varie ângulo e vocabulário a cada resposta.';
   const base = `Contexto do rolê: nome "${party.name}", tipo "${pt.label}" (${pt.desc}), ${people} pessoas presentes, ${periodo}, estilos mais votados: ${styles.join(', ') || 'diversos'}.`;
   const avoid = recent.length ? ` Frases JÁ USADAS neste rolê — NÃO repita nem faça variações delas: ${recent.join(' | ')}.` : '';
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
-    let clean = '';
-    for (let attempt = 0; attempt < 3 && !clean; attempt++) {
-      const usr = `${base}${avoid} Escreva UMA frase quebra-gelo nova e diferente que faça sentido total nesse contexto.`;
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sys }] },
-          contents: [{ parts: [{ text: usr }] }],
-          generationConfig: { temperature: 1.15, maxOutputTokens: 300, topP: 0.95, topK: 40, thinkingConfig: { thinkingBudget: 0 } }
-        }),
-        signal: AbortSignal.timeout(9000)
-      });
-      const j = await r.json();
-      const text = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cand = text.trim().replace(/^["'“”]+|["'“”]+$/g, '').split('\n')[0].slice(0, 140);
-      if (cand && !hist.includes(cand)) clean = cand;
-    }
+    const usr = `${base}${avoid} Escreva UMA frase quebra-gelo nova e diferente que faça sentido total nesse contexto.`;
+    const text = await aiJson(sys, usr, 300, 9000, 1.15) || '';
+    const cand = text.trim().replace(/^["'“”]+|["'“”]+$/g, '').split('\n')[0].slice(0, 140);
+    const clean = cand && !hist.includes(cand) ? cand : '';
     if (clean) {
       hist.push(clean);
       if (hist.length > 300) hist.splice(0, hist.length - 300);
@@ -964,34 +948,14 @@ async function nearbyPlaceName(lat, lng) {
 }
 
 // sufixo criativo pro nome do rolê quando o reverse-geocode não acha lugar.
-// Gemini gera um termo curto e seguro; null → caller usa só "Rolê agora".
+// Pollinations gera um termo curto e seguro; null → caller usa só "Rolê agora".
 async function aiPartySuffix() {
-  if (!process.env.GEMINI_API_KEY) return null;
   const sys = 'Você batiza rolês e festas no app Agita (Brasil, público 22-38). Gere UM complemento curto e animado pra colar depois de "Rolê agora —" (máx 30 caracteres, minúsculas, sem aspas, no máx 1 emoji). Inspiração: clima da noite, música eletrônica, balada, festa de amigos. NUNCA use palavrões, drogas, conteúdo sexual, política, nomes de pessoas, marcas ou endereço. Responda APENAS o complemento.';
   const periodo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', hour: 'numeric' }).format(new Date());
   const usr = `Momento: ${periodo}. Sem lugar identificado — invente um nome de clima, não de endereço.`;
-  const models = (process.env.GEMINI_MODEL || 'gemini-3.6-flash,gemini-2.5-flash,gemini-flash-latest').split(',').map(s => s.trim()).filter(Boolean);
-  for (const model of models) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sys }] },
-          contents: [{ parts: [{ text: usr }] }],
-          generationConfig: { temperature: 1.2, maxOutputTokens: 60, thinkingConfig: { thinkingBudget: 0 } }
-        }),
-        signal: AbortSignal.timeout(6000)
-      });
-      const j = await r.json();
-      const clean = cleanPartyName((j?.candidates?.[0]?.content?.parts?.[0]?.text || '').split('\n')[0], 40);
-      if (clean) return clean.charAt(0).toLowerCase() + clean.slice(1);
-      if (j?.error) console.error(`ai-party-suffix [${model}]:`, j.error.message?.slice(0, 120));
-    } catch (e) {
-      console.error(`ai-party-suffix [${model}]:`, e.message);
-    }
-  }
-  return null;
+  const txt = await aiJson(sys, usr, 60, 6000, 1.2);
+  const clean = cleanPartyName((txt || '').split('\n')[0], 40);
+  return clean ? clean.charAt(0).toLowerCase() + clean.slice(1) : null;
 }
 
 // presença de verdade = check-in fresco (<45min) E posição conhecida dentro do raio.
