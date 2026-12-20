@@ -1576,38 +1576,72 @@ const UF_FULL = Object.fromEntries(
 
 // ÚNICA IA do app: Pollinations (LLM gratuito, API OpenAI-compatible,
 // sem key). Gemini foi removido — cota free estourava toda hora.
-// Limite free ~1 req/45s por IP — descoberta é rara (1x/cidade/~60d) e
-// extração tem cache/dia, então o ritmo lento só atrasa, nunca quebra.
-// O 402/429 de rate-limit volta rápido → caller trata como "sem IA".
+// O tier anônimo é MUITO limitado (~algumas req por IP antes do 402
+// FREE_LIMIT) — por isso as chamadas passam por uma fila serial com
+// intervalo mínimo: rajada de extração queimava a cota em segundos.
+// Se um dia configurar AI_API_KEY + AI_BASE_URL (Groq/OpenRouter/etc,
+// qualquer endpoint OpenAI-compatible), usa ele no lugar do Pollinations.
+let aiChain = Promise.resolve();
+let aiLast = 0;
+function enqueueAi(fn) {
+  const p = aiChain.then(async () => {
+    const wait = 8000 - (Date.now() - aiLast);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    aiLast = Date.now();
+    return fn();
+  });
+  aiChain = p.catch(() => {});
+  return p;
+}
+async function aiOnce(url, model, sys, usr, maxTokens, temp, timeoutMs, headers = {}) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: sys },
+        { role: 'user', content: usr },
+      ],
+      temperature: temp,
+      max_tokens: maxTokens,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) return { status: r.status };
+  const j = await r.json();
+  return { txt: j?.choices?.[0]?.message?.content || '' };
+}
 export async function aiJson(sys, usr, maxTokens = 900, timeoutMs = 25000, temp = 0.3) {
-  // 'openai' é alias instável (já resolveu pra modelo inválido → 400);
-  // 'openai-fast' é o modelo explícito da API. Tenta os dois.
-  for (const model of ['openai-fast', 'openai']) {
-    try {
-      const r = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: sys },
-            { role: 'user', content: usr },
-          ],
-          temperature: temp,
-          max_tokens: maxTokens,
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const txt = j?.choices?.[0]?.message?.content || '';
-        if (txt.trim()) { console.log(`ai [${model}]: pollinations respondeu`); return txt; }
-      } else {
-        console.error(`ai [${model}]:`, r.status);
-        if (r.status === 402 || r.status === 429) break; // rate-limit: 2º modelo também falha
-      }
-    } catch (e) { console.error(`ai [${model}]:`, e.message); }
+  const call = () => enqueueAi(async () => {
+    // provedor configurado (ex.: Groq free) tem prioridade — sem ele,
+    // Pollinations. 'openai-fast' primeiro: o alias 'openai' já resolveu
+    // pra modelo inválido em algumas edges (HTTP 400).
+    if (process.env.AI_API_KEY && process.env.AI_BASE_URL) {
+      const res = await aiOnce(
+        `${process.env.AI_BASE_URL.replace(/\/$/, '')}/chat/completions`,
+        process.env.AI_MODEL || 'openai', sys, usr, maxTokens, temp, timeoutMs,
+        { Authorization: `Bearer ${process.env.AI_API_KEY}` });
+      return res;
+    }
+    for (const model of ['openai-fast', 'openai']) {
+      const res = await aiOnce('https://text.pollinations.ai/openai',
+        model, sys, usr, maxTokens, temp, timeoutMs);
+      if (res.txt !== undefined) return res;
+      if (res.status === 402 || res.status === 429) return res; // rate-limit: 2º modelo também falha
+      console.error(`ai [${model}]:`, res.status);
+    }
+    return { status: 0 };
+  });
+  let res = await call();
+  // FREE_LIMIT é por janela curta — 1 retry espaçado aproveita quando a
+  // janela virou entre uma chamada e outra do ciclo de coleta
+  if ((res.status === 402 || res.status === 429) && !process.env.AI_API_KEY) {
+    await new Promise(r => setTimeout(r, 30000));
+    res = await call();
   }
+  if (res.txt && res.txt.trim()) { console.log('ai: respondeu'); return res.txt; }
+  if (res.status) console.error('ai:', res.status);
   return null;
 }
 
