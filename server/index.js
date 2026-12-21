@@ -457,11 +457,11 @@ async function regionStats(pos) {
     WHERE p.status NOT IN ('ENDED','ARCHIVED') AND p.is_private = 0 AND p.event_id IS NULL
   `).all()).filter(p => near(p.lat, p.lng));
 
-  // eventos de hoje: mesma régua do /api/events — janela do dia em SP,
-  // categoria reclassificada, veto de mapa, geo verificado, raio 80km
+  // eventos de hoje: mesma régua do /api/events — SÓ eventos que
+  // começam hoje (data SP do starts_at), categoria reclassificada,
+  // veto de mapa, geo verificado, raio 80km
   const t = todaySP();
-  const dayStart = new Date(`${t.y}-${t.m}-${t.d}T00:00:00-03:00`).getTime();
-  const dayEnd = dayStart + 86400e3;
+  const todayKey = `${t.y}-${t.m}-${t.d}`;
   const nowMs = Date.now();
   const events = (await db.prepare(`
     SELECT name, description, venue, category, lat, lng, starts_at, ends_at, geo_fallback
@@ -471,9 +471,11 @@ async function regionStats(pos) {
     .filter(e => {
       const s = e.starts_at ? new Date(e.starts_at).getTime() : NaN;
       const en = e.ends_at ? new Date(e.ends_at).getTime() : (isFinite(s) ? s + 6 * 3600e3 : NaN);
-      // sem data: a coleta só grava eventos de hoje (mesma regra do /api/events)
-      if (!isFinite(s)) return !isFinite(en) || en >= nowMs;
-      if (s >= dayEnd || en <= dayStart || en < nowMs) return false;
+      // mesma régua do /api/events: sem data nunca conta; a data de
+      // início em SP é a que manda (festa de ontem que termina hoje é
+      // evento de ontem); já acabou some na hora
+      if (!isFinite(s) || spDayKeyOf(e.starts_at) !== todayKey) return false;
+      if (en < nowMs) return false;
       if (e.geo_fallback || isCentroidCoord(e.lat, e.lng)) return false;
       return mapEventVisible(e) && near(e.lat, e.lng);
     }).length;
@@ -1315,12 +1317,14 @@ app.get('/api/events', auth, async (req, res) => {
     LEFT JOIN parties p ON p.event_id = se.id AND p.status NOT IN ('ENDED','ARCHIVED')
     ORDER BY se.starts_at
   `).all();
-  // REGRA DURAS: o mapa mostra SÓ eventos do dia (America/Sao_Paulo).
+  // REGRA DURAS: o mapa mostra SÓ eventos que COMEÇAM hoje
+  // (America/Sao_Paulo) — a data do starts_at é a que manda.
+  // Evento que começou ontem e "vaza" pro hoje pelo ends_at NÃO
+  // aparece: é evento de ontem, não de hoje. Festival multi-dia
+  // que começa hoje e segue amanhã continua aparecendo hoje.
   // scheduled_events é reconstruída a cada coleta, mas se uma coleta
   // falhar ou uma linha ficar stale, filtra na leitura — evento de outro
-  // dia NUNCA pode vazar pro mapa. "Hoje" = o período do evento
-  // sobrepõe o dia corrente (festival multi-dia que começou ontem e
-  // segue hoje continua aparecendo).
+  // dia NUNCA pode vazar pro mapa.
   const spParts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
     day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
@@ -1337,14 +1341,14 @@ app.get('/api/events', auth, async (req, res) => {
     const g = t => p.find(x => x.type === t)?.value;
     return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
   };
-  const dayStart = `${todayKey} 00:00`, dayEnd = `${todayKey} 23:59`;
   const todayOnly = events.filter(e => {
     const s = e.starts_at ? spFmt(e.starts_at) : null;
-    const en = e.ends_at ? spFmt(e.ends_at) : s;
     // SEM DATA = NUNCA mostra. Antes retornava true "confiando na
     // coleta" — uma linha podre sem starts_at poluía o mapa todo dia.
     if (!s) return false;
-    if (!(s <= dayEnd && (en || s) >= dayStart)) return false;
+    // SÓ eventos cuja data de início (SP) é hoje — overlap com o dia
+    // não basta, festa de ontem que termina hoje é evento de ontem.
+    if (s.slice(0, 10) !== todayKey) return false;
     // ÚLTIMA LINHA DE DEFESA: se o título declara UMA data e o
     // starts_at continua noutra, o sanitize da publicação falhou ou a
     // linha é anterior ao deploy — evento de outra data NUNCA aparece.

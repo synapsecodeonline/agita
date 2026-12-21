@@ -532,12 +532,12 @@ export default function Home() {
              desc: (cfg || fb).desc || '', color: EVENT_COLOR };
   };
   const pickEvCat = (c) => setEvCat(c);
-  // eventos que sobrepõem HOJE (America/Sao_Paulo) E estão no raio de
+  // eventos que COMEÇAM hoje (America/Sao_Paulo) E estão no raio de
   // 80km da LOCALIZAÇÃO ATUAL, base do mapa E dos chips: chip só
   // aparece se tiver evento visível no mapa (defesa em profundidade: o
-  // server já manda só hoje+raio, mas filtra de novo, "evento de hoje"
-  // = o período SOBREPÕE o dia, então festival multi-dia que começou
-  // ontem e segue hoje continua aparecendo). Raio de 80km da posição
+  // server já manda só eventos de hoje, mas filtra de novo — a data de
+  // início em SP é a que manda, festa de ontem que termina hoje é
+  // evento de ontem). Raio de 80km da posição
   // do GPS, o mapa pode ser arrastado à vontade, os dados não mudam.
   const todayEvents = useMemo(() => {
     if (tab !== 'explore') return [];
@@ -550,12 +550,11 @@ export default function Home() {
     // quebrava e TODO evento do dia era descartado (só multi-dia passava)
     const fmt = t => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/[,\s]+/g, ' ').trim();
     const nowSP = fmt(Date.now());
-    const dayStart = nowSP.slice(0, 10) + ' 00:00';
-    const dayEnd = nowSP.slice(0, 10) + ' 23:59';
+    const todayStr = nowSP.slice(0, 10);
     return src.filter(e => {
       const s = e.starts_at ? fmt(e.starts_at) : null;
-      const en = e.ends_at ? fmt(e.ends_at) : s;
-      if (s && !(s <= dayEnd && (en || s) >= dayStart)) return false;
+      // sem data ou data de início ≠ hoje: fora (mesma regra do server)
+      if (!s || s.slice(0, 10) !== todayStr) return false;
       // JÁ ACABOU = some na hora: ends_at mandou, sem esperar a coleta.
       // Sem ends_at da fonte, assume início +6h (mesma regra do server)
       const enMs = e.ends_at ? new Date(e.ends_at).getTime() : NaN;

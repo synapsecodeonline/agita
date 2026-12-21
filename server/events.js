@@ -771,14 +771,17 @@ function symplaEvents(html) {
   return events;
 }
 
-// sobrepõe o dia de hoje em America/Sao_Paulo?
-function overlapsTodaySP(startISO, endISO) {
+// COMEÇA hoje em America/Sao_Paulo (e ainda não acabou)?
+// Mesma régua da leitura do /api/events: a data de início em SP é a que
+// manda — festa que começou ontem e "vaza" pro hoje pelo ends_at é
+// evento de ontem e não entra na coleta.
+function startsTodaySP(startISO, endISO) {
   const { y, m, d } = todaySP();
-  const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
-  const dayEnd = new Date(dayStart.getTime() + 86400e3);
+  const todayKey = `${y}-${m}-${d}`;
   const s = startISO ? new Date(startISO) : null;
+  if (!s || isNaN(s) || spDayKeyOf(startISO) !== todayKey) return false;
   const e = endISO ? new Date(endISO) : s;
-  return s && e && s < dayEnd && e > dayStart;
+  return !e || isNaN(e) || e >= new Date();
 }
 
 // ---------- Sympla nacional ----------
@@ -802,12 +805,15 @@ async function collectSympla(cityParam = 'all') {
     const oldest = Math.min(...ev.items.map(i => (i.startsAt || Infinity) * 1000));
     if (oldest > dayEnd || !ev.hasMore) break;
   }
-  // só os que acontecem hoje + veto barato no título ANTES do fetch de
+  // só os que COMEÇAM hoje (data SP do startsAt — mesma régua da
+  // leitura do /api/events) + veto barato no título ANTES do fetch de
   // detalhe (museu/circo/congresso morre aqui sem gastar request)
+  const todayKey = `${y}-${m}-${d}`;
   const today = items.filter(i => {
     const s = i.startsAt ? i.startsAt * 1000 : null;
     const e = i.endsAt ? i.endsAt * 1000 : s;
-    if (!s || s >= dayEnd || e <= dayStart.getTime()) return false;
+    if (!s || spDayKeyOf(new Date(s).toISOString()) !== todayKey) return false;
+    if (e < Date.now()) return false;
     const t = `${i.title || ''} ${i.location || ''}`;
     return !RELIGIOUS_VETO.test(t) && !NON_PARTY_VETO.test(t);
   });
@@ -1465,16 +1471,17 @@ export async function refreshCatalog() {
 // no mapa junto com os do Rolebom/Sympla
 async function catalogToday() {
   const { y, m, d } = todaySP();
-  const dayStart = new Date(`${y}-${m}-${d}T00:00:00-03:00`);
-  const dayEnd = new Date(dayStart.getTime() + 86400e3);
-  // eventos do catálogo que acontecem HOJE (America/Sao_Paulo) — entram
-  // no mapa junto com os do Rolebom/Sympla. O mapa em si filtra por
-  // MAP_CATEGORIES + vetos em mapEventVisible (na coleta e na leitura).
+  const todayKey = `${y}-${m}-${d}`;
+  // eventos do catálogo que COMEÇAM HOJE (America/Sao_Paulo) — mesma
+  // régua da leitura do /api/events: a data de início em SP é a que
+  // manda, multi-dia que começou ontem não entra. O mapa em si filtra
+  // por MAP_CATEGORIES + vetos em mapEventVisible (na coleta e na
+  // leitura).
   const rows = await db.prepare(`SELECT * FROM event_catalog`).all();
   return rows.filter(e => {
     const s = e.start_at ? new Date(e.start_at) : null;
     const en = e.end_at ? new Date(e.end_at) : s;
-    return s && en && s < dayEnd && en > dayStart;
+    return s && en && spDayKeyOf(e.start_at) === todayKey && en > new Date();
   }).map(e => ({
     id: e.slug, name: e.name, description: e.description, source: e.source || 'catalogo',
     // fallback sem categoria: eletrônico também é 'festa' agora
@@ -2030,7 +2037,7 @@ export async function collectDiscovered(city) {
         const evUrl = String(n.url || n['@id'] || src.url).slice(0, 400);
         const text = `${name} ${desc} ${venueTxt} ${evUrl} ${src.url}`;
         if (RELIGIOUS_VETO.test(text) || NON_PARTY_VETO.test(text)) continue;
-        if (!overlapsTodaySP(n.startDate, n.endDate)) continue;
+        if (!startsTodaySP(n.startDate, n.endDate)) continue;
         if (!mentions(`${name} ${desc} ${venueTxt} ${evUrl}`)) continue;
         const geo = await geoByText(name, venueTxt, cityLabel, anchor);
         if (!geo) continue;
@@ -2364,6 +2371,8 @@ async function publishCityRows(cityKey, rows) {
 // falharam e o catálogo de outras regiões ficam intactos.
 async function publishScheduled(all, prune, collectedCities = new Set()) {
   const seen = new Set();
+  const tp = todaySP();
+  const todayKey = `${tp.y}-${tp.m}-${tp.d}`;
   // visibilidade ANTES do dedupe: se a versão Rolebom de um evento vem
   // mal-classificada ('outros') e a do catálogo vem certa ('shows'),
   // deduplicar primeiro mataria as duas — o dedupe tem que escolher
@@ -2373,6 +2382,9 @@ async function publishScheduled(all, prune, collectedCities = new Set()) {
     .filter(e => !(nearDF(e.lat, e.lng) && foreignVenue(e.venue)))
     .filter(mapEventVisible)
     .filter(eventStillOn)
+    // agenda é SÓ de hoje: quem não começa hoje (SP) nem entra na
+    // tabela — mesma régua da leitura do /api/events
+    .filter(e => spDayKeyOf(e.start_at) === todayKey)
     .filter(e => {
       const key = `${(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}|${(e.start_at || '').slice(0, 10)}`;
       if (!e.name || seen.has(key)) return false;
@@ -2445,6 +2457,18 @@ async function dailyCleanup() {
   // eventos que já acabaram (scheduled_events e catálogo) — sem ends_at
   // da fonte, o starts_at manda. retained 2d pra transição suave.
   await run('scheduled_events', `DELETE FROM scheduled_events WHERE COALESCE(ends_at, starts_at) < datetime('now','-2 days')`);
+  // agenda é SÓ de hoje: linha com início em outra data (SP) é sujeira
+  // de coleta velha — some aqui (a leitura já esconderia, mas a tabela
+  // não pode virar aterro de evento futuro)
+  {
+    const t = todaySP(); const tk = `${t.y}-${t.m}-${t.d}`;
+    const stale = (await db.prepare(`SELECT id, starts_at FROM scheduled_events`).all())
+      .filter(r => !r.starts_at || spDayKeyOf(r.starts_at) !== tk).map(r => r.id);
+    for (let i = 0; i < stale.length; i += 400) {
+      const chunk = stale.slice(i, i + 400);
+      await run('scheduled_events stale', `DELETE FROM scheduled_events WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk);
+    }
+  }
   await run('event_catalog', `DELETE FROM event_catalog WHERE COALESCE(end_at, start_at) < datetime('now','-2 days')`);
   // check-ins parados há 7d — heartbeat morto não é presença
   await run('checkins', `DELETE FROM checkins WHERE last_seen < datetime('now','-7 days')`);
