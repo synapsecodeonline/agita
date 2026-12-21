@@ -154,19 +154,6 @@ p.section-sub { text-align: center; color: var(--muted); max-width: 620px; margi
 .card h3 { font-size: 1.15rem; margin-bottom: 8px; }
 .card p { color: var(--muted); font-size: .95rem; }
 
-/* ---------- passos ---------- */
-.steps { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.step { text-align: center; }
-.step .num {
-  width: 56px; height: 56px; margin: 0 auto 16px;
-  border-radius: 18px; display: flex; align-items: center; justify-content: center;
-  font-family: 'Fredoka', sans-serif; font-size: 1.4rem; font-weight: 700;
-  background: linear-gradient(135deg, rgba(255,107,74,.2), rgba(139,92,246,.2));
-  border: 1px solid var(--border); color: var(--accent-2);
-}
-.step h3 { margin-bottom: 8px; }
-.step p { color: var(--muted); font-size: .95rem; }
-
 /* ---------- banner app ---------- */
 .app-banner {
   display: flex; align-items: center; gap: 40px; flex-wrap: wrap;
