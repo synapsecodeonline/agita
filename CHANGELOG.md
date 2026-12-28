@@ -34,6 +34,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versiona
 - Site: CTAs de download com logo da Play Store e texto "Baixar para Android" (nav + botões do index, todas as páginas)
 - IntroGate: radar do login hierarquiza eventos (âmbar, maior) acima de rolês de usuário
 
+### Adicionado
+- Eventos: nova fonte **Uhuu** (uhuu.com) — ticketeira nacional com ~280 eventos; coordenada exata do local via Google Maps na página de detalhe
+
 ### Alterado
 - Agenda de eventos: lista/mapa agora mostram **só eventos que começam hoje** (data de início em SP). Antes valia "sobrepõe hoje" — festa de ontem que terminava hoje ainda aparecia. Régua aplicada na leitura (`/api/events`, hook), na coleta (Sympla, sites, catálogo, publicação) e na limpeza diária
 - Copy: travessão removido de todos os textos visíveis (chat, erros, pushes, login, site, tipos de rolê); "cantou" → "flertou com você" na paquera (site, modal, Premium, tour)
