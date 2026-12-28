@@ -1136,6 +1136,93 @@ async function collectFunwave() {
   return ok;
 }
 
+// ---------- Uhuu (uhuu.com — ticketeira nacional) ----------
+// A home lista ~280 cards de eventos de todo o Brasil com dados inline
+// no gtag: sku, nome, data DD/MM/YYYY, hora, venue, cidade e UF. Só os
+// que COMEÇAM hoje (SP) viram candidatos; pra esses a página de detalhe
+// entrega coordenada EXATA (link do Google Maps) + descrição + categoria.
+const uhuuEntity = s => String(s || '')
+  .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/\\u0026/g, '&').replace(/\\\//g, '/').trim();
+
+function uhuuCards(html) {
+  // url por sku: <a id="portal-card-event-16798-link" href="...">
+  const urls = {};
+  for (const m of html.matchAll(/id="portal-card-event-(\d+)-link"\s+href="([^"]+)"/g))
+    urls[m[1]] = m[2];
+  const out = [];
+  // dados completos no gtag de cada card
+  const seen = new Set();
+  for (const m of html.matchAll(/items:\s*\[\{\s*sku:\s*'(\d+)'[^}]*?item_name:\s*'((?:[^'\\]|\\.)*)'[^}]*?event_date:\s*'(\d{2}\/\d{2}\/\d{4})'[^}]*?event_hour:\s*'(\d{2}:\d{2})'[^}]*?local_nome:\s*'((?:[^'\\]|\\.)*)'[^}]*?local_cidade:\s*'((?:[^'\\]|\\.)*)'[^}]*?local_uf:\s*'([A-Z]{2})'/g)) {
+    const [, sku, name, date, hour, venue, city, uf] = m;
+    if (seen.has(sku)) continue; // mesmo evento em 2 cards (mobile+desktop)
+    seen.add(sku);
+    out.push({ sku, name: uhuuEntity(name), venue: uhuuEntity(venue),
+      city: uhuuEntity(city), uf, date, hour,
+      url: urls[sku] || `https://uhuu.com/evento/${uf.toLowerCase()}/${city.toLowerCase().replace(/\s+/g, '-')}/x-${sku}` });
+  }
+  return out;
+}
+
+function uhuuDetail(html) {
+  const title = html.match(/<h1[^>]*class="[^"]*event-title[^"]*"[^>]*>([\s\S]*?)<\/h1>/)?.[1];
+  const cat = html.match(/<span class="event-category">([^<]+)<\/span>/)?.[1];
+  // coordenada exata no link "Ver localização" do Google Maps
+  const coord = html.match(/google\.com\/maps\/place\/( -?\d+\.\d+),(-?\d+\.\d+)/)
+    || html.match(/google\.com\/maps\/place\/(-?\d+\.\d+),(-?\d+\.\d+)/);
+  const sobre = html.match(/tabs-content-item sobre[^>]*>([\s\S]*?)(?:<div class="tabs-content-item|<\/section>)/);
+  const desc = sobre ? sobre[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+  return {
+    name: title ? uhuuEntity(title.replace(/<[^>]+>/g, '')) : null,
+    category: cat ? uhuuEntity(cat) : null,
+    lat: coord ? parseFloat(coord[1].trim()) : null,
+    lng: coord ? parseFloat(coord[2]) : null,
+    desc,
+  };
+}
+
+async function collectUhuu() {
+  const html = await fetchText('https://uhuu.com.br/', 20000, BROWSER_UA);
+  const cards = uhuuCards(html);
+  // card → ISO SP: "DD/MM/YYYY" + "HH:MM" (-03:00 fixo, SP sem horário de verão)
+  const rows = cards.map(c => {
+    const [dd, mm, yy] = c.date.split('/');
+    const start_at = `${yy}-${mm}-${dd}T${c.hour}:00-03:00`;
+    return { ...c, start_at };
+  }).filter(c => startsTodaySP(c.start_at, null));
+  if (!rows.length) { console.log(`📅 uhuu: ${cards.length} cards, 0 de hoje`); return []; }
+  const out = await mapPool(rows, CONCURRENCY, async (c) => {
+    try {
+      const page = await detailText('uhuu-' + c.sku, c.url);
+      const d = page ? uhuuDetail(page) : null;
+      if (!d?.name) return null;
+      const name = d.name.slice(0, 140);
+      const desc = d.desc || '';
+      const venueTxt = c.venue || '';
+      const text = `${name} ${desc} ${venueTxt} ${c.city}`;
+      // sem coordenada na página → geocoda pelo texto (venue+cidade)
+      let lat = d.lat, lng = d.lng, fallback = 0, trusted = false;
+      if (!(typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat))) {
+        const g = await catalogGeoNat(name, `${venueTxt} ${c.city}/${c.uf}`, null, null, `${c.city}, ${c.uf}`);
+        if (!g) return null;
+        lat = g.lat; lng = g.lng; fallback = g.fallback ? 1 : 0; trusted = !!g.trusted;
+      } else trusted = true;
+      return {
+        id: `uhuu-${c.sku}`, name, description: desc,
+        source: 'uhuu', category: eventCategory(text),
+        start_at: c.start_at, end_at: null,
+        lat, lng, radius_m: eventRadius(name, desc),
+        geo_fallback: fallback,
+        url: c.url, venue: venueTxt.slice(0, 200), trusted
+      };
+    } catch { return null; }
+  });
+  const ok = out.filter(Boolean);
+  console.log(`📅 uhuu: ${cards.length} cards, ${ok.length} eventos de hoje`);
+  return ok;
+}
+
 // ---------- Sympla nacional (React Router single-fetch) ----------
 // /eventos.data?city=all&page=N devolve TODA a base da Sympla (~15k
 // eventos) num JSON "flattened": array denso onde objetos usam chaves
@@ -2214,6 +2301,9 @@ async function collectEventsInner() {
   // (/api/events) já filtra por raio de 200km do usuário.
   const catalogDue = Date.now() - lastCatalogRun > CATALOG_EVERY_MS;
   const symplaDue = Date.now() - symplaAllAt > CATALOG_EVERY_MS;
+  // Uhuu nacional: 1 fetch da home (~280 cards) + detalhe só dos que
+  // começam hoje — detalhe fica em cache eterno (evento é one-off)
+  const uhuuRows = await collectUhuu().catch(e => { console.error('uhuu:', e.message); return []; });
   const buildAll = async () => [
     // cidades primeiro: em empate de nome+data o dedupe fica com a
     // fonte local (mais precisa pro pin) e o catálogo só preenche lacuna
@@ -2221,6 +2311,7 @@ async function collectEventsInner() {
     // Sympla nacional — cidade já coletada ganha do 'all' no dedupe
     // (cityRows vêm primeiro), o 'all' cobre o resto do país
     ...symplaAllRows.map(e => ({ ...e, city: '' })),
+    ...uhuuRows.map(e => ({ ...e, city: '' })),
     ...(await catalogToday()).map(e => ({ ...e, city: '' })),
   ];
   let today = (await publishScheduled(await buildAll(), true, collectedCities)).length;
