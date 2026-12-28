@@ -2208,8 +2208,8 @@ export async function collectProgressFor(lat, lng) {
 // Cidades pré-aquecidas: as maiores do Brasil ficam com agenda fresca
 // ANTES do primeiro usuário chegar — quem abre o app em SP/RJ/etc. já
 // encontra os eventos no banco em vez de esperar a coleta local.
-// Round-robin: PREWARM_PER_CYCLE por ciclo de 10min → as 16 cobertas
-// a cada ~80min, sem rajada nas fontes.
+// Round-robin: PREWARM_PER_CYCLE por ciclo de 10min → as 35 cobertas
+// a cada ~3h, sem rajada nas fontes.
 const PREWARM = [
   ['São Paulo', 'sp', -23.55, -46.63], ['Rio de Janeiro', 'rj', -22.91, -43.17],
   ['Belo Horizonte', 'mg', -19.92, -43.94], ['Curitiba', 'pr', -25.43, -49.27],
@@ -2219,6 +2219,16 @@ const PREWARM = [
   ['Florianópolis', 'sc', -27.60, -48.55], ['Santos', 'sp', -23.96, -46.33],
   ['Natal', 'rn', -5.79, -35.21], ['Manaus', 'am', -3.12, -60.02],
   ['Belém', 'pa', -1.46, -48.50], ['São Luís', 'ma', -2.53, -44.30],
+  ['Brasília', 'df', -15.79, -47.88], ['Vitória', 'es', -20.32, -40.34],
+  ['Cuiabá', 'mt', -15.60, -56.10], ['Campo Grande', 'ms', -20.44, -54.65],
+  ['João Pessoa', 'pb', -7.12, -34.86], ['Maceió', 'al', -9.67, -35.73],
+  ['Aracaju', 'se', -10.91, -37.05], ['Teresina', 'pi', -5.09, -42.80],
+  ['São José dos Campos', 'sp', -23.18, -45.89], ['Uberlândia', 'mg', -18.92, -48.28],
+  ['Sorocaba', 'sp', -23.50, -47.46], ['Ribeirão Preto', 'sp', -21.18, -47.81],
+  ['Joinville', 'sc', -26.30, -48.85], ['Londrina', 'pr', -23.31, -51.17],
+  ['Blumenau', 'sc', -26.92, -49.07], ['Niterói', 'rj', -22.88, -43.11],
+  ['Santo André', 'sp', -23.66, -46.53], ['Duque de Caxias', 'rj', -22.79, -43.31],
+  ['Jaboatão dos Guaranis', 'pe', -8.11, -34.93],
 ];
 const PREWARM_PER_CYCLE = 2;
 let prewarmIdx = 0;
