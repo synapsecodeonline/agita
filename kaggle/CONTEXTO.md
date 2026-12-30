@@ -179,11 +179,15 @@ sabendo o projeto.
 
 ### 2. Conectar via SSH (no WSL2 deste PC)
 
-A chave `~/.ssh/kaggle_devin` já está configurada nesta máquina:
+A chave `~/.ssh/kaggle_devin` já está configurada nesta máquina e existe
+o atalho **`kaggle-ssh`** (em `~/.local/bin`, já no PATH) — cole o endereço
+`tcp://` que a PG-1 imprimiu:
 
 ```bash
-ssh -i ~/.ssh/kaggle_devin root@<HOST> -p <PORTA>
-# ex: ssh -i ~/.ssh/kaggle_devin root@qwwjt-34-26-133-182.run.pinggy-free.link -p 40975
+kaggle-ssh tcp://<HOST>:<PORTA>
+# ex: kaggle-ssh tcp://qwwjt-34-26-133-182.run.pinggy-free.link:40975
+# ou sem o tcp://:  kaggle-ssh qwwjt-...link 40975
+# kaggle-ssh sem argumentos mostra a ajuda
 ```
 
 Dentro da VM, o repo já está clonado em `/kaggle/working/<repo>` e o
