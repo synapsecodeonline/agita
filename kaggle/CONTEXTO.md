@@ -167,6 +167,10 @@ sabendo o projeto.
 2. Settings (painel direito): **Accelerator = GPU T4 x2**, **Internet = ON**.
 3. Rode as células **na ordem**: 1 a 5 (GPU + Ollama + modelo ~20GB),
    depois **SSH-1** e **PG-1**.
+   > **VM reiniciou?** (voltou depois de horas/parou de responder) — rode
+   > **APENAS a última célula (MAGICA)**: ela sobe Ollama + modelo + sshd +
+   > túnel Pinggy de uma vez e imprime o `tcp://` novo. As células 1-7 só
+   > precisam rodar na primeira vez.
 4. A célula **PG-1** imprime o endereço do túnel, assim:
 
    ```
