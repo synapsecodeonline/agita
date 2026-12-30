@@ -95,3 +95,38 @@ são iguais mas **nunca conflitam** — são máquinas diferentes.
 - Sessões interativas simultâneas podem ficar na fila do Kaggle — se uma
   VM demorar para subir GPU, é normal; o modelo (~20GB) baixa em minutos
   no datacenter do Kaggle.
+
+## Como usar a IA sem digitar (file-based)
+
+`kaggle/ia.py` é um cliente de linha de comando para o Ollama local da VM —
+a pergunta vai num **arquivo** e a resposta sai num **arquivo** (ou stdout).
+Não precisa de chat interativo.
+
+```bash
+# dentro da VM, na raiz do repo clonado:
+python3 kaggle/ia.py --ctx --prompt-file /tmp/pergunta.txt --out /tmp/resposta.txt
+
+# multi-turno (historico em chat-history.json):
+echo "e agora compara com o client?" | python3 kaggle/ia.py --ctx --chat
+```
+
+**Fluxo completo do PC (WSL), sem abrir shell interativo na VM:**
+
+```bash
+# 1. escreva a pergunta num arquivo local
+cat > /tmp/pergunta.txt << 'FIM'
+Leia o CONTEXTO.md e o README deste repo. Analise os 3 arquivos
+principais e sugira 5 melhorias concretas com codigo.
+FIM
+
+# 2. mande p/ a VM, rode a IA, traga a resposta
+scp -i ~/.ssh/kaggle_devin -P <PORTA> /tmp/pergunta.txt root@<HOST>:/tmp/
+ssh -i ~/.ssh/kaggle_devin -p <PORTA> root@<HOST> \
+  "cd /kaggle/working/<repo> && python3 kaggle/ia.py --ctx --prompt-file /tmp/pergunta.txt --out /tmp/resposta.txt"
+scp -i ~/.ssh/kaggle_devin -P <PORTA> root@<HOST>:/tmp/resposta.txt ./resposta.txt
+cat resposta.txt
+```
+
+Flags úteis do `ia.py`: `--ctx` (injeta CONTEXTO.md+README no system prompt),
+`--chat` (memoria entre chamadas), `--model` (outro modelo do Ollama),
+`--history <arquivo>` (outro arquivo de historico).
