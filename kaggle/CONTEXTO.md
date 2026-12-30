@@ -130,3 +130,30 @@ cat resposta.txt
 Flags úteis do `ia.py`: `--ctx` (injeta CONTEXTO.md+README no system prompt),
 `--chat` (memoria entre chamadas), `--model` (outro modelo do Ollama),
 `--history <arquivo>` (outro arquivo de historico).
+
+## Chat interativo: Ollama CLI (recomendado)
+
+O Ollama instalado pelo notebook já traz a CLI interativa — é o jeito mais
+simples de "conversar" com a IA, igual a um chat de terminal:
+
+```bash
+# dentro da VM, na raiz do repo clonado:
+bash kaggle/ia-cli.sh list                     # modelos instalados
+bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo!
+bash kaggle/ia-cli.sh ps                       # modelo carregado na GPU
+```
+
+Dentro do `run`: digite a pergunta e Enter — a resposta vem no terminal.
+Comandos do próprio Ollama: `/bye` sai, `/set parameter` ajusta,
+`ollama run modelo "pergunta"` faz one-shot sem entrar no chat.
+
+Alternativa sem wrapper (caminhos reais da VM):
+
+```bash
+export PATH=/kaggle/working/ollama/bin:$PATH
+ollama run qwen2.5-coder:32b
+```
+
+Dica: rode `cd /kaggle/working/<repo>` antes e peça "leia o
+kaggle/CONTEXTO.md e o README.md" na primeira mensagem — a IA já entra
+sabendo o projeto.
