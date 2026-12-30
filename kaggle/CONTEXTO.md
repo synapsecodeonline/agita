@@ -157,3 +157,65 @@ ollama run qwen2.5-coder:32b
 Dica: rode `cd /kaggle/working/<repo>` antes e peça "leia o
 kaggle/CONTEXTO.md e o README.md" na primeira mensagem — a IA já entra
 sabendo o projeto.
+
+## Acesso SSH + chat com a IA — passo a passo completo
+
+### 1. Subir a VM (no Kaggle, por projeto)
+
+1. Abra `kaggle/kaggle-ollama.ipynb` deste repo no Kaggle
+   (File → Import Notebook, ou baixe o arquivo e suba).
+2. Settings (painel direito): **Accelerator = GPU T4 x2**, **Internet = ON**.
+3. Rode as células **na ordem**: 1 a 5 (GPU + Ollama + modelo ~20GB),
+   depois **SSH-1** e **PG-1**.
+4. A célula **PG-1** imprime o endereço do túnel, assim:
+
+   ```
+   tcp://xxxxx-34-26-133-182.run.pinggy-free.link:36839
+   >>> PROJETO: <NOME DO PROJETO> — repo: <repo>
+   ```
+
+   Anote **host** e **porta**. O túnel grátis dura **~60 minutos** —
+   se o SSH parar de conectar, rode a PG-1 de novo e use o novo endereço.
+
+### 2. Conectar via SSH (no WSL2 deste PC)
+
+A chave `~/.ssh/kaggle_devin` já está configurada nesta máquina:
+
+```bash
+ssh -i ~/.ssh/kaggle_devin root@<HOST> -p <PORTA>
+# ex: ssh -i ~/.ssh/kaggle_devin root@qwwjt-34-26-133-182.run.pinggy-free.link -p 40975
+```
+
+Dentro da VM, o repo já está clonado em `/kaggle/working/<repo>` e o
+Ollama está rodando em `127.0.0.1:11434` com `qwen2.5-coder:32b`.
+
+### 3. Conversar com a IA (Ollama CLI — igual chat de terminal)
+
+```bash
+cd /kaggle/working/<repo>
+bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo
+```
+
+Digite a pergunta e Enter — a IA responde no terminal. `/bye` sai.
+Para já entrar sabendo o projeto, comece com:
+
+```
+leia kaggle/CONTEXTO.md e o README.md e me resuma as regras deste projeto
+```
+
+Outros comandos úteis dentro da VM:
+
+```bash
+bash kaggle/ia-cli.sh list      # modelos instalados
+bash kaggle/ia-cli.sh ps        # o que está carregado na GPU
+nvidia-smi                     # confirma as 2 T4 trabalhando
+python3 kaggle/ia.py --help    # modo file-based (prompt/resposta em arquivos)
+```
+
+### 4. Rodar os 3 projetos ao mesmo tempo
+
+Cada notebook = **VM separada**: Ollama, sshd e túnel Pinggy próprios.
+Importe os 3 notebooks, rode os passos 1-3 em cada um — cada PG-1
+imprime um `tcp://` diferente com `>>> PROJETO:` identificando qual
+é qual. Único limite compartilhado: cota de GPU da conta (~30h/semana)
+e possível limite de túneis simultâneos do Pinggy grátis.
