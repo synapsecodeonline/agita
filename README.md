@@ -179,3 +179,19 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 > Fluxo "Baixar para Android": o anon do navegador **morre na hora** do clique e o app
 > cria participante novo — sem merge.
+
+## 🤖 IA no Kaggle (acesso via SSH)
+
+Este repo tem um pacote pronto para usar a **GPU do Kaggle** (2× Tesla T4,
+~32GB VRAM) como motor de IA de código — `qwen2.5-coder:32b` via Ollama.
+
+- **`kaggle/kaggle-ollama.ipynb`** — notebook para importar no Kaggle
+  (File → Import Notebook). Sobe Ollama + modelo + sshd e abre túnel
+  SSH via Pinggy (TCP puro, ~60min por sessão).
+- **`kaggle/CONTEXTO.md`** — briefing do projeto para a IA/agente.
+
+**Fluxo**: rodar as células do notebook → copiar o `tcp://host:porta` →
+no WSL2: `ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>` → clonar o
+repo (`git clone https://github.com/synapsecodeonline/agita` — público)
+e usar `curl http://127.0.0.1:11434/api/generate` para pedir código à IA.
+Detalhes e limites em `kaggle/CONTEXTO.md`.
