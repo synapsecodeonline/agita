@@ -1,7 +1,7 @@
 # Contexto para a IA (Agita) — uso no Kaggle
 
 Este arquivo é o briefing do projeto para qualquer IA/agente que vá mexer
-no código a partir da VM do Kaggle (Ollama `qwen2.5-coder:32b` via SSH, ou
+no código a partir da VM do Kaggle (Ollama `qwen3-coder:30b` via SSH, ou
 Devin via túnel SSH). Leia `README.md` e `PRD.md` para o contexto completo
 do produto — este arquivo resume o essencial operacional.
 
@@ -144,7 +144,7 @@ simples de "conversar" com a IA, igual a um chat de terminal:
 ```bash
 # dentro da VM, na raiz do repo clonado:
 bash kaggle/ia-cli.sh list                     # modelos instalados
-bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo!
+bash kaggle/ia-cli.sh run qwen3-coder:30b     # chat interativo!
 bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
                                             # roda testes e faz git commit/push
 bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
@@ -160,7 +160,7 @@ Alternativa sem wrapper (caminhos reais da VM):
 
 ```bash
 export PATH=/kaggle/working/ollama/bin:$PATH
-ollama run qwen2.5-coder:32b
+ollama run qwen3-coder:30b
 ```
 
 Dica: rode `cd /kaggle/working/<repo>` antes e peça "leia o
@@ -204,13 +204,13 @@ kaggle-ssh tcp://<HOST>:<PORTA>
 ```
 
 Dentro da VM, o repo já está clonado em `/kaggle/working/<repo>` e o
-Ollama está rodando em `127.0.0.1:11434` com `qwen2.5-coder:32b`.
+Ollama está rodando em `127.0.0.1:11434` com `qwen3-coder:30b`.
 
 ### 3. Conversar com a IA (Ollama CLI — igual chat de terminal)
 
 ```bash
 cd /kaggle/working/<repo>
-bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo
+bash kaggle/ia-cli.sh run qwen3-coder:30b     # chat interativo
 bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
                                             # roda testes e faz git commit/push
 bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
@@ -267,7 +267,7 @@ bash kaggle/ia-cli.sh agent "adicione testes para src/lib/format.ts"   # one-sho
 
 ### Backend mais forte: GitHub Models (gratis, sem GPU)
 
-O `qwen2.5-coder:32b` local e bom, mas APIs externas sao muito mais
+O `qwen3-coder:30b` local e bom, mas APIs externas sao muito mais
 capazes. O **GitHub Models** da inferencia gratuita de GPT-4o/Llama-70B
 etc usando seu PAT — sem gastar cota de GPU:
 

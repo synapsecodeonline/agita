@@ -183,7 +183,7 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 ## 🤖 IA no Kaggle (acesso via SSH)
 
 Este repo tem um pacote pronto para usar a **GPU do Kaggle** (2× Tesla T4,
-~32GB VRAM) como motor de IA de código — `qwen2.5-coder:32b` via Ollama.
+~32GB VRAM) como motor de IA de código — `qwen3-coder:30b` via Ollama.
 
 - **`kaggle/kaggle-ollama.ipynb`** — notebook para importar no Kaggle
   (File → Import Notebook). Sobe Ollama + modelo + sshd e abre túnel
@@ -198,6 +198,6 @@ automaticamente** em `/kaggle/working/agita` (git clone → secret
 falhar). Copiar o `tcp://host:porta`
 impresso → no WSL2: `kaggle-ssh tcp://host:porta` (ou
 `ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>`) →
-`cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen2.5-coder:32b`
+`cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen3-coder:30b`
 para conversar com a IA. Se a VM reiniciar, rode só a MAGICA de novo.
 Detalhes e limites em `kaggle/CONTEXTO.md`.

@@ -5,7 +5,7 @@ ia-agent.py — agente de código com ferramentas dentro da VM do Kaggle.
 Uso (dentro da VM, via SSH):
     python3 kaggle/ia-agent.py                 # chat interativo agente
     python3 kaggle/ia-agent.py "sua tarefa"    # uma tarefa e sai
-    python3 kaggle/ia-agent.py --model qwen2.5-coder:32b "tarefa"
+    python3 kaggle/ia-agent.py --model qwen3-coder:30b "tarefa"
 
 Backends:
     ollama (default, local na VM):
@@ -28,7 +28,7 @@ agente usa ele nas URLs de push. Crie com:
 
 import json, os, subprocess, sys, urllib.request
 
-MODEL = "qwen2.5-coder:32b"
+MODEL = "qwen3-coder:30b"
 API = "http://127.0.0.1:11434/api/chat"
 BACKEND = "ollama"           # "ollama" | "openai" (API compativel: GitHub Models, Groq, Gemini...)
 API_BASE = ""                # ex: https://models.github.ai/inference

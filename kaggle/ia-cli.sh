@@ -2,8 +2,8 @@
 # Wrapper do Ollama CLI + agente dentro da VM do Kaggle.
 #
 # CHAT simples (sem ferramentas):
-#   bash kaggle/ia-cli.sh run qwen2.5-coder:32b
-#   bash kaggle/ia-cli.sh run qwen2.5-coder:32b "sua pergunta"
+#   bash kaggle/ia-cli.sh run qwen3-coder:30b
+#   bash kaggle/ia-cli.sh run qwen3-coder:30b "sua pergunta"
 #
 # AGENTE (executa comandos, edita arquivos, roda testes, git commit/push):
 #   bash kaggle/ia-cli.sh agent                     # chat interativo agente

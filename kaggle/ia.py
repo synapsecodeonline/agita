@@ -37,7 +37,7 @@ import urllib.request
 from pathlib import Path
 
 OLLAMA = "http://127.0.0.1:11434"
-MODEL = "qwen2.5-coder:32b"
+MODEL = "qwen3-coder:30b"
 REPO = Path("/kaggle/working")
 
 
