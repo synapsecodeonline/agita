@@ -1,5 +1,5 @@
 #!/bin/bash
-# Chat + agente de codigo na VM do Kaggle — backend: GitHub Models (gratis).
+# Chat + agente de codigo na VM do Kaggle — backend: Gemini API (gratis).
 #
 # CHAT simples (sem ferramentas, com contexto do projeto):
 #   bash kaggle/ia-cli.sh chat "sua pergunta"
@@ -9,9 +9,9 @@
 #   bash kaggle/ia-cli.sh agent                  # chat interativo agente
 #   bash kaggle/ia-cli.sh agent "tarefa"         # uma tarefa e sai
 #
-# Modelo: IA_MODEL (default openai/gpt-4o). Outras opcoes do GitHub Models:
-#   openai/gpt-4.1, meta/llama-3.3-70b-instruct, mistral-ai/codestral-2501...
-#   IA_MODEL=meta/llama-3.3-70b-instruct bash kaggle/ia-cli.sh agent
+# Modelo: IA_MODEL (default gemini-2.5-flash). Outras opcoes:
+#   gemini-2.5-pro, gemini-2.0-flash, gemini-3-flash-preview...
+#   IA_MODEL=gemini-2.5-pro bash kaggle/ia-cli.sh agent
 #
 # Ollama local (fallback — so funciona se as celulas antigas de modelo rodaram):
 #   bash kaggle/ia-cli.sh local run qwen3-coder:30b
@@ -21,17 +21,14 @@
 set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-gh_env() {
-  KEY=$(cat /kaggle/working/.ghtoken 2>/dev/null || true)
+api_env() {
+  KEY=$(cat /kaggle/working/.iakey 2>/dev/null || true)
   if [ -z "$KEY" ]; then
-    echo "crie /kaggle/working/.ghtoken com seu PAT do GitHub"
-    echo "(a celula 1 do notebook ja faz isso a partir do secret GH_TOKEN)"
+    echo "crie /kaggle/working/.iakey com sua GOOGLE_API_KEY"
+    echo "(a celula 1 do notebook ja faz isso a partir do secret GOOGLE_API_KEY)"
     exit 1
   fi
-  export IA_BACKEND=openai \
-         IA_API_BASE="https://models.github.ai/inference" \
-         IA_API_KEY="$KEY" \
-         IA_MODEL="${IA_MODEL:-openai/gpt-4o}"
+  export IA_BACKEND=openai          IA_API_BASE="https://generativelanguage.googleapis.com/v1beta/openai"          IA_API_KEY="$KEY"          IA_MODEL="${IA_MODEL:-gemini-2.5-flash}"
 }
 
 case "$1" in
@@ -48,16 +45,16 @@ case "$1" in
     ;;
   chat)
     shift
-    gh_env
+    api_env
     exec python3 "$DIR/ia.py" "$@"
     ;;
   agent)
     shift
-    gh_env
+    api_env
     exec python3 "$DIR/ia-agent.py" "$@"
     ;;
   *)
-    gh_env
+    api_env
     if [ $# -eq 0 ]; then
       exec python3 "$DIR/ia-agent.py"
     fi

@@ -101,11 +101,12 @@ são iguais mas **nunca conflitam** — são máquinas diferentes.
   VM demorar para subir GPU, é normal; o modelo (~20GB) baixa em minutos
   no datacenter do Kaggle.
 
-## Como usar a IA (GitHub Models — sem GPU, sem Ollama)
+## Como usar a IA (Gemini API — sem GPU, sem Ollama)
 
-A IA roda via **GitHub Models** (`models.github.ai`, API OpenAI-compatible,
-gratuita) usando seu PAT — a célula 1 do notebook grava
-`/kaggle/working/.ghtoken` a partir do secret `GH_TOKEN` e configura o
+A IA roda via **Gemini API** (Google AI Studio — modelo oficial do Kaggle
+Models, endpoint OpenAI-compatible gratuito). A célula 1 do notebook grava
+`/kaggle/working/.iakey` a partir do secret `GOOGLE_API_KEY` (peça grátis em
+https://aistudio.google.com) e usa o secret `GH_TOKEN` para configurar o
 `git credential.helper` (push automático, sem pedir senha).
 
 **Não precisa de GPU** — Settings do notebook: Accelerator **None**,
@@ -133,11 +134,11 @@ automaticamente — o modelo já "conhece" o projeto.
 
 ### Trocar de modelo
 
-Default `openai/gpt-4o`. Outros do catálogo GitHub Models:
+Default `gemini-2.5-flash`. Outros modelos Gemini:
 
 ```bash
-IA_MODEL=meta/llama-3.3-70b-instruct bash kaggle/ia-cli.sh agent
-IA_MODEL=mistral-ai/codestral-2501 bash kaggle/ia-cli.sh chat "..."
+IA_MODEL=gemini-2.5-pro bash kaggle/ia-cli.sh agent
+IA_MODEL=gemini-2.0-flash bash kaggle/ia-cli.sh chat "..."
 ```
 
 Se aparecer erro 429 (rate limit do free tier), troque de modelo ou
@@ -148,7 +149,7 @@ espere alguns minutos.
 Só se quiser modelo open local: `bash kaggle/ia-cli.sh local pull
 qwen3-coder:30b`, `bash kaggle/ia-cli.sh local run qwen3-coder:30b`,
 `bash kaggle/ia-cli.sh agent-local "tarefa"`. Exige GPU T4x2 e download
-de ~18GB — evite, o GitHub Models é melhor e mais rápido.
+de ~18GB — evite, o Gemini API é melhor e mais rápido.
 
 ## Acesso SSH + chat — passo a passo completo
 
@@ -225,7 +226,7 @@ nesta ordem, todas automáticas:
 2. `git clone` com o secret **`GH_TOKEN`** dos Kaggle Secrets
    (Add-ons → Secrets → Add Secret → name `GH_TOKEN`, value = Personal
    Access Token do GitHub com escopo `repo`). **Recomendado cadastrar** —
-   é o caminho garantido (e alimenta o GitHub Models + git push).
+   é o caminho garantido (o `GH_TOKEN` também alimenta git push e clone).
 3. **Tarball do `codeload.github.com`** — baixa o repo como `.tar.gz`
    (host diferente, não pede auth), extrai e monta um `git init` local
    para `git diff`/patch continuarem funcionando.
@@ -250,4 +251,4 @@ IA_BACKEND=openai IA_API_BASE=<url> IA_API_KEY=<key> IA_MODEL=<model> \
 ```
 
 Funciona com Groq, Gemini (endpoint OpenAI-compat), OpenRouter etc.
-`ia-cli.sh gh` não existe mais — o backend padrão já é GitHub Models.
+O backend padrão do `ia-cli.sh` já é a Gemini API — sem flags extras.
