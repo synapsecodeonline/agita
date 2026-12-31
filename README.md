@@ -190,8 +190,12 @@ Este repo tem um pacote pronto para usar a **GPU do Kaggle** (2× Tesla T4,
   SSH via Pinggy (TCP puro, ~60min por sessão).
 - **`kaggle/CONTEXTO.md`** — briefing do projeto para a IA/agente.
 
-**Fluxo**: rodar as células do notebook → copiar o `tcp://host:porta` →
-no WSL2: `ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>` → clonar o
-repo (`git clone https://github.com/synapsecodeonline/agita` — público)
-e usar `curl http://127.0.0.1:11434/api/generate` para pedir código à IA.
+**Fluxo**: importar o notebook no Kaggle → Settings **GPU T4 x2** +
+Internet ON → rodar as células (ou só a **MAGICA**, que sobe tudo de
+uma vez: Ollama + modelo + sshd + túnel). O notebook **clona o repo
+automaticamente** em `/kaggle/working/agita`. Copiar o `tcp://host:porta`
+impresso → no WSL2: `kaggle-ssh tcp://host:porta` (ou
+`ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>`) →
+`cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen2.5-coder:32b`
+para conversar com a IA. Se a VM reiniciar, rode só a MAGICA de novo.
 Detalhes e limites em `kaggle/CONTEXTO.md`.
