@@ -193,7 +193,9 @@ Este repo tem um pacote pronto para usar a **GPU do Kaggle** (2× Tesla T4,
 **Fluxo**: importar o notebook no Kaggle → Settings **GPU T4 x2** +
 Internet ON → rodar as células (ou só a **MAGICA**, que sobe tudo de
 uma vez: Ollama + modelo + sshd + túnel). O notebook **clona o repo
-automaticamente** em `/kaggle/working/agita`. Copiar o `tcp://host:porta`
+automaticamente** em `/kaggle/working/agita` (git clone → secret
+`GH_TOKEN` → tarball; cadastre o secret em Add-ons → Secrets se o clone
+falhar). Copiar o `tcp://host:porta`
 impresso → no WSL2: `kaggle-ssh tcp://host:porta` (ou
 `ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>`) →
 `cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen2.5-coder:32b`

@@ -68,7 +68,12 @@ mudanças pequenas e localizadas, sem refactors grandes.
 
 ## Como trabalhar neste repo via Kaggle
 
-1. `git clone https://github.com/synapsecodeonline/agita` (público).
+1. O notebook **clona o repo sozinho** em `/kaggle/working/agita` —
+   `git clone` anônimo → `GH_TOKEN` (Kaggle Secret) → tarball do
+   `codeload.github.com` (o GitHub às vezes responde 401 para git vinda
+   de IP de datacenter; o tarball não pede auth). Se falhar tudo,
+   cadastre o secret `GH_TOKEN` (Add-ons → Secrets) e rode a célula 6
+   de novo.
 2. Para mudanças grandes, trabalhe numa branch e abra PR — ou gere um
    `git diff > melhorias.patch` para o Devin aplicar localmente.
 3. Valide com `cd client && npm install && npm run build` (o build do
