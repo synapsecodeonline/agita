@@ -162,7 +162,8 @@ def chat(messages, cwd):
         return {"content": msg.get("content") or "", "tool_calls": calls}
 
     body = {"model": MODEL, "messages": messages, "tools": TOOLS,
-            "stream": False, "options": {"num_ctx": CTX, "temperature": 0.2}}
+            "stream": False, "keep_alive": "24h",
+            "options": {"num_ctx": CTX, "temperature": 0.2}}
     r = _post(API, body)
     msg = r.get("message", {})
     return {"content": msg.get("content", ""),
@@ -225,6 +226,40 @@ def run_agent(user_input, cwd, history=None):
 
 # ---------- CLI ----------
 
+OLLAMA_BIN = "/kaggle/working/ollama/bin/ollama"
+
+def ensure_model():
+    """Garante que MODEL existe no Ollama: lista, puxa se faltar,
+    e cai p/ fallback se nao conseguir."""
+    global MODEL
+    if BACKEND != "ollama":
+        return
+    try:
+        tags = json.load(urllib.request.urlopen(API.replace("/api/chat", "/api/tags"), timeout=15))
+        names = [m.get("name", "") for m in tags.get("models", [])]
+    except Exception:
+        names = []
+    if any(MODEL.split(":")[0] in n for n in names):
+        return
+    print(f"[agente] modelo {MODEL} nao encontrado — baixando (~18GB, pode demorar)...", flush=True)
+    env = dict(os.environ, OLLAMA_MODELS="/kaggle/temp/ollama-models", OLLAMA_HOST="127.0.0.1:11434")
+    env["PATH"] = "/kaggle/working/ollama/bin:" + env.get("PATH", "")
+    try:
+        r = subprocess.run(f"{OLLAMA_BIN} pull {MODEL}", shell=True, env=env,
+                           capture_output=True, text=True, timeout=7200)
+        if r.returncode == 0:
+            print("[agente] modelo pronto", flush=True)
+            return
+    except Exception as e:
+        print(f"[agente] pull falhou: {e}", flush=True)
+    # fallback: qualquer modelo coder ja baixado
+    for cand in ("qwen2.5-coder:32b", "qwen2.5-coder:14b"):
+        if any(cand.split(":")[0] in n for n in names):
+            print(f"[agente] usando fallback {cand}", flush=True)
+            MODEL = cand
+            return
+    print(f"[agente] AVISO: nenhum modelo encontrado — rode '{OLLAMA_BIN} pull {MODEL}'", flush=True)
+
 def main():
     global MODEL, BACKEND, API_BASE, API_KEY
     # env vars tem precedencia sobre os defaults
@@ -232,6 +267,7 @@ def main():
     API_BASE = os.environ.get("IA_API_BASE", "")
     API_KEY = os.environ.get("IA_API_KEY", "")
     MODEL = os.environ.get("IA_MODEL", MODEL)
+    ensure_model()
 
     args = sys.argv[1:]
     positional = []
