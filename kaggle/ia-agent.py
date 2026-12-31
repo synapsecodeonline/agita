@@ -26,7 +26,7 @@ agente usa ele nas URLs de push. Crie com:
     echo -n SEU_TOKEN > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken
 """
 
-import json, os, subprocess, sys, urllib.request
+import json, os, subprocess, sys, urllib.request, urllib.error
 
 MODEL = "qwen3-coder:30b"
 API = "http://127.0.0.1:11434/api/chat"
@@ -35,6 +35,7 @@ API_BASE = ""                # ex: https://models.github.ai/inference
 API_KEY = ""                 # bearer token (PAT do GitHub, GROQ_API_KEY etc.)
 MAX_STEPS = 40          # limite de idas e vindas modelo<->ferramentas
 OUT_LIMIT = 12000       # trunca saida de comandos muito longos
+CTX = 16384             # janela de contexto (menor = mais rapido na T4)
 
 # ---------- ferramentas ----------
 
@@ -111,24 +112,30 @@ def build_system(cwd):
         fp = os.path.join(cwd, f)
         if os.path.exists(fp):
             try:
-                parts.append(f"\n--- {f} ---\n" + open(fp, encoding="utf-8", errors="replace").read()[:12000])
+                parts.append(f"\n--- {f} ---\n" + open(fp, encoding="utf-8", errors="replace").read()[:9000])
             except Exception:
                 pass
     return "\n".join(parts)
 
 # ---------- loop do agente ----------
 
+def _post(url, body, headers=None, timeout=600):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          **(headers or {})})
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=timeout))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:800]
+        raise RuntimeError(f"API HTTP {e.code}: {detail}")
+
 def chat(messages, cwd):
     """Chama o backend e retorna a mensagem do assistente normalizada."""
     if BACKEND == "openai":
         body = {"model": MODEL, "messages": messages, "tools": TOOLS,
                 "temperature": 0.2}
-        req = urllib.request.Request(
-            API_BASE.rstrip("/") + "/chat/completions",
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json",
-                     "Authorization": "Bearer " + API_KEY})
-        r = json.load(urllib.request.urlopen(req, timeout=600))
+        r = _post(API_BASE.rstrip("/") + "/chat/completions", body,
+                  {"Authorization": "Bearer " + API_KEY})
         msg = r["choices"][0]["message"]
         # normaliza tool_calls p/ o formato interno {function:{name,arguments}}
         calls = []
@@ -140,10 +147,8 @@ def chat(messages, cwd):
         return {"content": msg.get("content") or "", "tool_calls": calls}
 
     body = {"model": MODEL, "messages": messages, "tools": TOOLS,
-            "stream": False, "options": {"num_ctx": 32768, "temperature": 0.2}}
-    req = urllib.request.Request(API, data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
-    r = json.load(urllib.request.urlopen(req, timeout=600))
+            "stream": False, "options": {"num_ctx": CTX, "temperature": 0.2}}
+    r = _post(API, body)
     msg = r.get("message", {})
     return {"content": msg.get("content", ""),
             "tool_calls": msg.get("tool_calls") or []}
@@ -154,7 +159,14 @@ def run_agent(user_input, cwd, history=None):
     steps = 0
     while steps < MAX_STEPS:
         steps += 1
-        msg = chat(messages, cwd)
+        print(f"[agente] pensando... (passo {steps}) — 1ª vez pode demorar: modelo carregando na GPU", flush=True)
+        try:
+            msg = chat(messages, cwd)
+        except Exception as e:
+            # retry 1x — primeira chamada pode falhar enquanto o modelo carrega
+            print(f"[agente] falhou ({e}) — tentando de novo em 10s...", flush=True)
+            import time; time.sleep(10)
+            msg = chat(messages, cwd)
         calls = msg.get("tool_calls") or []
         # guarda a mensagem do assistente no formato do backend ativo
         if BACKEND == "openai":
