@@ -7,6 +7,15 @@ Uso (dentro da VM, via SSH):
     python3 kaggle/ia-agent.py "sua tarefa"    # uma tarefa e sai
     python3 kaggle/ia-agent.py --model qwen2.5-coder:32b "tarefa"
 
+Backends:
+    ollama (default, local na VM):
+        python3 kaggle/ia-agent.py --backend ollama --model qwen3-coder:30b
+    openai-compat (GitHub Models, Groq, Gemini — modelo MUITO mais forte,
+    gratis, nao gasta GPU):
+        IA_BACKEND=openai IA_API_BASE=https://models.github.ai/inference \
+        IA_API_KEY=SEU_PAT IA_MODEL=openai/gpt-4o \
+        python3 kaggle/ia-agent.py "tarefa"
+
 O agente roda na pasta do projeto (ou --dir), tem ferramentas de
 shell/leitura/escrita e pode editar código, rodar testes e fazer
 git commit/push. O contexto do projeto (kaggle/CONTEXTO.md + AGENTS.md)
@@ -21,6 +30,9 @@ import json, os, subprocess, sys, urllib.request
 
 MODEL = "qwen2.5-coder:32b"
 API = "http://127.0.0.1:11434/api/chat"
+BACKEND = "ollama"           # "ollama" | "openai" (API compativel: GitHub Models, Groq, Gemini...)
+API_BASE = ""                # ex: https://models.github.ai/inference
+API_KEY = ""                 # bearer token (PAT do GitHub, GROQ_API_KEY etc.)
 MAX_STEPS = 40          # limite de idas e vindas modelo<->ferramentas
 OUT_LIMIT = 12000       # trunca saida de comandos muito longos
 
@@ -107,11 +119,34 @@ def build_system(cwd):
 # ---------- loop do agente ----------
 
 def chat(messages, cwd):
+    """Chama o backend e retorna a mensagem do assistente normalizada."""
+    if BACKEND == "openai":
+        body = {"model": MODEL, "messages": messages, "tools": TOOLS,
+                "temperature": 0.2}
+        req = urllib.request.Request(
+            API_BASE.rstrip("/") + "/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + API_KEY})
+        r = json.load(urllib.request.urlopen(req, timeout=600))
+        msg = r["choices"][0]["message"]
+        # normaliza tool_calls p/ o formato interno {function:{name,arguments}}
+        calls = []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function", {})
+            calls.append({"id": tc.get("id", ""),
+                          "function": {"name": fn.get("name", ""),
+                                       "arguments": fn.get("arguments", {})}})
+        return {"content": msg.get("content") or "", "tool_calls": calls}
+
     body = {"model": MODEL, "messages": messages, "tools": TOOLS,
             "stream": False, "options": {"num_ctx": 32768, "temperature": 0.2}}
     req = urllib.request.Request(API, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
-    return json.load(urllib.request.urlopen(req, timeout=600))
+    r = json.load(urllib.request.urlopen(req, timeout=600))
+    msg = r.get("message", {})
+    return {"content": msg.get("content", ""),
+            "tool_calls": msg.get("tool_calls") or []}
 
 def run_agent(user_input, cwd, history=None):
     messages = history or [{"role": "system", "content": build_system(cwd)}]
@@ -119,14 +154,26 @@ def run_agent(user_input, cwd, history=None):
     steps = 0
     while steps < MAX_STEPS:
         steps += 1
-        r = chat(messages, cwd)
-        msg = r.get("message", {})
-        messages.append({"role": "assistant", "content": msg.get("content", ""),
-                         **({"tool_calls": msg["tool_calls"]} if msg.get("tool_calls") else {})})
+        msg = chat(messages, cwd)
         calls = msg.get("tool_calls") or []
+        # guarda a mensagem do assistente no formato do backend ativo
+        if BACKEND == "openai":
+            amsg = {"role": "assistant", "content": msg.get("content", "")}
+            if calls:
+                amsg["tool_calls"] = [
+                    {"id": c.get("id") or f"call_{steps}_{i}", "type": "function",
+                     "function": {"name": c["function"]["name"],
+                                  "arguments": c["function"].get("arguments", {})
+                                  if isinstance(c["function"].get("arguments"), str)
+                                  else json.dumps(c["function"].get("arguments", {}))}}
+                    for i, c in enumerate(calls)]
+            messages.append(amsg)
+        else:
+            messages.append({"role": "assistant", "content": msg.get("content", ""),
+                             **({"tool_calls": calls} if calls else {})})
         if not calls:
             return msg.get("content", ""), messages
-        for call in calls:
+        for i, call in enumerate(calls):
             fn = call.get("function", {})
             name, args = fn.get("name", ""), fn.get("arguments", {})
             if isinstance(args, str):
@@ -136,28 +183,45 @@ def run_agent(user_input, cwd, history=None):
                     args = {}
             print(f"\n[agente] {name}({json.dumps(args, ensure_ascii=False)[:200]})", flush=True)
             result = DISPATCH.get(name, lambda a, c: f"ferramenta desconhecida: {name}")(args, cwd)
-            messages.append({"role": "tool", "content": str(result)[:OUT_LIMIT]})
+            result = str(result)[:OUT_LIMIT]
+            if BACKEND == "openai":
+                messages.append({"role": "tool",
+                                 "tool_call_id": call.get("id") or f"call_{steps}_{i}",
+                                 "content": result})
+            else:
+                messages.append({"role": "tool", "content": result})
     return "(limite de passos atingido)", messages
 
 # ---------- CLI ----------
 
 def main():
-    global MODEL
+    global MODEL, BACKEND, API_BASE, API_KEY
+    # env vars tem precedencia sobre os defaults
+    BACKEND = os.environ.get("IA_BACKEND", "ollama")
+    API_BASE = os.environ.get("IA_API_BASE", "")
+    API_KEY = os.environ.get("IA_API_KEY", "")
+    MODEL = os.environ.get("IA_MODEL", MODEL)
+
     args = sys.argv[1:]
-    model = MODEL
-    if args[:1] == ["--model"] and len(args) > 2:
-        model, args = args[1], args[2:]
-    MODEL = model
-    cwd = os.getcwd()
     positional = []
+    cwd = os.getcwd()
     i = 0
     while i < len(args):
-        if args[i] == "--dir" and i + 1 < len(args):
-            cwd = os.path.abspath(args[i + 1])
-            i += 2
+        a = args[i]
+        if a == "--model" and i + 1 < len(args):
+            MODEL = args[i + 1]; i += 2
+        elif a == "--backend" and i + 1 < len(args):
+            BACKEND = args[i + 1]; i += 2
+        elif a == "--base" and i + 1 < len(args):
+            API_BASE = args[i + 1]; i += 2
+        elif a == "--key" and i + 1 < len(args):
+            API_KEY = args[i + 1]; i += 2
+        elif a == "--key-file" and i + 1 < len(args):
+            API_KEY = open(args[i + 1]).read().strip(); i += 2
+        elif a == "--dir" and i + 1 < len(args):
+            cwd = os.path.abspath(args[i + 1]); i += 2
         else:
-            positional.append(args[i])
-            i += 1
+            positional.append(a); i += 1
     task = " ".join(positional).strip()
 
     if not task:
