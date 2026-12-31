@@ -96,6 +96,21 @@ TOOLS = [
 
 DISPATCH = {"shell": tool_shell, "read_file": tool_read, "write_file": tool_write}
 
+import re
+
+def parse_text_tools(text):
+    """Parseia tool calls em formato texto (qwen/hermes):
+    <function=shell>\\n<parameter=command>pwd</parameter>\\n</function>
+    Usado quando o modelo nao emite tool_calls estruturados."""
+    calls = []
+    for m in re.finditer(r"<function=(\w+)>(.*?)</function>", text or "", re.S):
+        name, body = m.group(1), m.group(2)
+        args = {}
+        for pm in re.finditer(r"<parameter=(\w+)>(.*?)</parameter>", body, re.S):
+            args[pm.group(1)] = pm.group(2).strip()
+        calls.append({"function": {"name": name, "arguments": args}})
+    return calls
+
 # ---------- system prompt ----------
 
 def build_system(cwd):
@@ -168,6 +183,10 @@ def run_agent(user_input, cwd, history=None):
             import time; time.sleep(10)
             msg = chat(messages, cwd)
         calls = msg.get("tool_calls") or []
+        text_fallback = False
+        if not calls and BACKEND == "ollama":
+            calls = parse_text_tools(msg.get("content", ""))
+            text_fallback = bool(calls)
         # guarda a mensagem do assistente no formato do backend ativo
         if BACKEND == "openai":
             amsg = {"role": "assistant", "content": msg.get("content", "")}
@@ -182,7 +201,7 @@ def run_agent(user_input, cwd, history=None):
             messages.append(amsg)
         else:
             messages.append({"role": "assistant", "content": msg.get("content", ""),
-                             **({"tool_calls": calls} if calls else {})})
+                             **({"tool_calls": calls} if calls and not text_fallback else {})})
         if not calls:
             return msg.get("content", ""), messages
         for i, call in enumerate(calls):
