@@ -175,7 +175,13 @@ oficial). Depois, no Kaggle:
 1. Rode as células **TS-1** e **TS-2** (seção Tailscale do notebook).
 2. O TS-1 imprime um link `login.tailscale.com/a/xxxxx` — abra no
    navegador e aprove (1x por VM).
-3. O TS-2 imprime o **IP fixo** `100.x.x.x` da VM.
+3. O TS-2 imprime o **IP fixo** `100.x.x.x` e expõe o sshd via
+   `tailscale serve`.
+
+> **Atenção**: o container do Kaggle não tem `/dev/net/tun`, então o
+> daemon roda em **modo userspace** (`--tun=userspace-networking`) e o
+> acesso SSH é via `tailscale serve --tcp=2222` — as células já fazem
+> isso automaticamente. Não tente `tailscaled` sem essa flag.
 
 Conexão (o IP é permanente enquanto a VM viver — sem túnel, sem expirar):
 
