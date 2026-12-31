@@ -145,6 +145,10 @@ simples de "conversar" com a IA, igual a um chat de terminal:
 # dentro da VM, na raiz do repo clonado:
 bash kaggle/ia-cli.sh list                     # modelos instalados
 bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo!
+bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
+                                            # roda testes e faz git commit/push
+bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
+python3 kaggle/ia-agent.py --help             # idem direto
 bash kaggle/ia-cli.sh ps                       # modelo carregado na GPU
 ```
 
@@ -207,6 +211,10 @@ Ollama está rodando em `127.0.0.1:11434` com `qwen2.5-coder:32b`.
 ```bash
 cd /kaggle/working/<repo>
 bash kaggle/ia-cli.sh run qwen2.5-coder:32b     # chat interativo
+bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
+                                            # roda testes e faz git commit/push
+bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
+python3 kaggle/ia-agent.py --help             # idem direto
 ```
 
 Digite a pergunta e Enter — a IA responde no terminal. `/bye` sai.
@@ -232,3 +240,27 @@ Importe os 3 notebooks, rode os passos 1-3 em cada um — cada PG-1
 imprime um `tcp://` diferente com `>>> PROJETO:` identificando qual
 é qual. Único limite compartilhado: cota de GPU da conta (~30h/semana)
 e possível limite de túneis simultâneos do Pinggy grátis.
+
+## Modo agente — `ia-cli.sh agent` (ferramentas reais)
+
+O chat simples (`ollama run`) só conversa. O **agente** (`kaggle/ia-agent.py`)
+dá ao modelo ferramentas de verdade: `shell` (bash), `read_file`,
+`write_file` — ele explora o código, edita, roda `npx tsc`/`npm test`/
+`npm run build`, faz `git commit` e `git push` sozinho.
+
+```bash
+bash kaggle/ia-cli.sh agent                        # chat interativo agente
+bash kaggle/ia-cli.sh agent "adicione testes para src/lib/format.ts"   # one-shot
+```
+
+- O system prompt injeta `kaggle/CONTEXTO.md` + `AGENTS.md` + `README.md`
+  automaticamente — o modelo já "conhece" o projeto.
+- **Push pro GitHub**: se existir `/kaggle/working/.ghtoken` (token do
+  GitHub, `chmod 600`), o agente usa nas URLs de push. Crie uma vez por
+  sessão: `echo -n TOKEN > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken`
+- **Deploy na VPS**: a VM não tem a chave SSH da VPS por padrão — para o
+  agente fazer deploy (`ssh vps 'cd /opt/... && git pull && docker compose up -d'`),
+  guarde a chave privada da VPS em `/kaggle/working/.vps_key` (chmod 600)
+  e peça ao agente para usar `ssh -i /kaggle/working/.vps_key`.
+- Limites: ~40 passos por tarefa, modelo 32B é competente mas erra mais
+  que um agente frontier — revise o diff antes de dar push.
