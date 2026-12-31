@@ -57,7 +57,26 @@ def ctx_text(repo_name: str) -> str:
     )
 
 
+BACKEND = __import__("os").environ.get("IA_BACKEND", "ollama")
+API_BASE = __import__("os").environ.get("IA_API_BASE", "")
+API_KEY = __import__("os").environ.get("IA_API_KEY", "")
+
+
 def call(messages: list[dict]) -> str:
+    if BACKEND == "openai":
+        req = urllib.request.Request(
+            f"{API_BASE}/chat/completions",
+            data=json.dumps(
+                {"model": MODEL, "messages": messages, "temperature": 0.3}
+            ).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {API_KEY}",
+            },
+        )
+        return json.load(urllib.request.urlopen(req, timeout=300))[
+            "choices"
+        ][0]["message"]["content"]
     req = urllib.request.Request(
         f"{OLLAMA}/api/chat",
         data=json.dumps(
@@ -82,10 +101,10 @@ def main() -> None:
     ap.add_argument("--ctx", action="store_true", help="inclui CONTEXTO.md/README como contexto")
     ap.add_argument("--chat", action="store_true", help="multi-turno (historico em chat-history.json)")
     ap.add_argument("--history", default="chat-history.json", help="arquivo de historico do --chat")
-    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--model", default=None)
     args = ap.parse_args()
 
-    MODEL = args.model
+    MODEL = args.model or __import__("os").environ.get("IA_MODEL") or ("openai/gpt-4o" if BACKEND == "openai" else "qwen3-coder:30b")
 
     # descobre o repo: o cwd dentro de /kaggle/working/<repo>
     cwd = Path.cwd()

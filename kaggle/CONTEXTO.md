@@ -101,84 +101,66 @@ são iguais mas **nunca conflitam** — são máquinas diferentes.
   VM demorar para subir GPU, é normal; o modelo (~20GB) baixa em minutos
   no datacenter do Kaggle.
 
-## Como usar a IA sem digitar (file-based)
+## Como usar a IA (GitHub Models — sem GPU, sem Ollama)
 
-`kaggle/ia.py` é um cliente de linha de comando para o Ollama local da VM —
-a pergunta vai num **arquivo** e a resposta sai num **arquivo** (ou stdout).
-Não precisa de chat interativo.
+A IA roda via **GitHub Models** (`models.github.ai`, API OpenAI-compatible,
+gratuita) usando seu PAT — a célula 1 do notebook grava
+`/kaggle/working/.ghtoken` a partir do secret `GH_TOKEN` e configura o
+`git credential.helper` (push automático, sem pedir senha).
 
-```bash
-# dentro da VM, na raiz do repo clonado:
-python3 kaggle/ia.py --ctx --prompt-file /tmp/pergunta.txt --out /tmp/resposta.txt
+**Não precisa de GPU** — Settings do notebook: Accelerator **None**,
+Internet ON. A VM sobe em segundos e não consome cota de GPU.
 
-# multi-turno (historico em chat-history.json):
-echo "e agora compara com o client?" | python3 kaggle/ia.py --ctx --chat
-```
-
-**Fluxo completo do PC (WSL), sem abrir shell interativo na VM:**
+### Chat simples (sem ferramentas)
 
 ```bash
-# 1. escreva a pergunta num arquivo local
-cat > /tmp/pergunta.txt << 'FIM'
-Leia o CONTEXTO.md e o README deste repo. Analise os 3 arquivos
-principais e sugira 5 melhorias concretas com codigo.
-FIM
-
-# 2. mande p/ a VM, rode a IA, traga a resposta
-scp -i ~/.ssh/kaggle_devin -P <PORTA> /tmp/pergunta.txt root@<HOST>:/tmp/
-ssh -i ~/.ssh/kaggle_devin -p <PORTA> root@<HOST> \
-  "cd /kaggle/working/<repo> && python3 kaggle/ia.py --ctx --prompt-file /tmp/pergunta.txt --out /tmp/resposta.txt"
-scp -i ~/.ssh/kaggle_devin -P <PORTA> root@<HOST>:/tmp/resposta.txt ./resposta.txt
-cat resposta.txt
+cd /kaggle/working/agita
+bash kaggle/ia-cli.sh chat "sua pergunta"        # resposta direta
+bash kaggle/ia-cli.sh chat --ctx "pergunta"      # injeta CONTEXTO/README/AGENTS
+python3 kaggle/ia.py --ctx --prompt-file /tmp/p.txt --out /tmp/r.txt   # file-based
 ```
 
-Flags úteis do `ia.py`: `--ctx` (injeta CONTEXTO.md+README no system prompt),
-`--chat` (memoria entre chamadas), `--model` (outro modelo do Ollama),
-`--history <arquivo>` (outro arquivo de historico).
-
-## Chat interativo: Ollama CLI (recomendado)
-
-O Ollama instalado pelo notebook já traz a CLI interativa — é o jeito mais
-simples de "conversar" com a IA, igual a um chat de terminal:
+### Agente (executa comandos, edita arquivos, testa, commita)
 
 ```bash
-# dentro da VM, na raiz do repo clonado:
-bash kaggle/ia-cli.sh list                     # modelos instalados
-bash kaggle/ia-cli.sh run qwen3-coder:30b     # chat interativo!
-bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
-                                            # roda testes e faz git commit/push
-bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
-python3 kaggle/ia-agent.py --help             # idem direto
-bash kaggle/ia-cli.sh ps                       # modelo carregado na GPU
+bash kaggle/ia-cli.sh agent                      # chat interativo agente
+bash kaggle/ia-cli.sh agent "adicione testes para X"   # one-shot
 ```
 
-Dentro do `run`: digite a pergunta e Enter — a resposta vem no terminal.
-Comandos do próprio Ollama: `/bye` sai, `/set parameter` ajusta,
-`ollama run modelo "pergunta"` faz one-shot sem entrar no chat.
+Ferramentas: `shell`, `read_file`, `write_file`, `git commit/push`.
+O system prompt injeta `kaggle/CONTEXTO.md` + `AGENTS.md` + `README.md`
+automaticamente — o modelo já "conhece" o projeto.
 
-Alternativa sem wrapper (caminhos reais da VM):
+### Trocar de modelo
+
+Default `openai/gpt-4o`. Outros do catálogo GitHub Models:
 
 ```bash
-export PATH=/kaggle/working/ollama/bin:$PATH
-ollama run qwen3-coder:30b
+IA_MODEL=meta/llama-3.3-70b-instruct bash kaggle/ia-cli.sh agent
+IA_MODEL=mistral-ai/codestral-2501 bash kaggle/ia-cli.sh chat "..."
 ```
 
-Dica: rode `cd /kaggle/working/<repo>` antes e peça "leia o
-kaggle/CONTEXTO.md e o README.md" na primeira mensagem — a IA já entra
-sabendo o projeto.
+Se aparecer erro 429 (rate limit do free tier), troque de modelo ou
+espere alguns minutos.
 
-## Acesso SSH + chat com a IA — passo a passo completo
+### Ollama local (fallback opcional — não é mais o padrão)
+
+Só se quiser modelo open local: `bash kaggle/ia-cli.sh local pull
+qwen3-coder:30b`, `bash kaggle/ia-cli.sh local run qwen3-coder:30b`,
+`bash kaggle/ia-cli.sh agent-local "tarefa"`. Exige GPU T4x2 e download
+de ~18GB — evite, o GitHub Models é melhor e mais rápido.
+
+## Acesso SSH + chat — passo a passo completo
 
 ### 1. Subir a VM (no Kaggle, por projeto)
 
 1. Abra `kaggle/kaggle-ollama.ipynb` deste repo no Kaggle
    (File → Import Notebook, ou baixe o arquivo e suba).
-2. Settings (painel direito): **Accelerator = GPU T4 x2**, **Internet = ON**.
-3. Rode as células **na ordem**: 1 a 5 (GPU + Ollama + modelo ~18GB),
-   depois **SSH-1** e **PG-1**.
-   > **VM reiniciou?** (voltou depois de horas/parou de responder) — rode
-   > **APENAS a última célula (MAGICA)**: ela sobe Ollama + modelo + sshd +
-   > túnel Pinggy de uma vez e imprime o `tcp://` novo. As células 1-7 só
+2. Settings (painel direito): **Accelerator = None**, **Internet = ON**.
+3. Rode as células **na ordem**: **1** (token+teste), **clone**, **6b**,
+   **SSH-1** e **TS-1/TS-2** (ou PG-1).
+   > **VM reiniciou?** — rode **APENAS a última célula (MAGICA)**: ela sobe
+   > token + repo + sshd + túnel Pinggy de uma vez. As células 1-7 só
    > precisam rodar na primeira vez.
 
 ### 2. Escolher o acesso SSH — Tailscale (recomendado) ou Pinggy
@@ -217,81 +199,55 @@ kaggle-ssh tcp://<HOST>:<PORTA>
 # ex: kaggle-ssh tcp://qwwjt-34-26-133-182.run.pinggy-free.link:40975
 ```
 
-Dentro da VM, o SSH já abre na pasta do projeto e o Ollama está em
-`127.0.0.1:11434` com `qwen3-coder:30b`.
-
-### 3. Conversar com a IA (Ollama CLI — igual chat de terminal)
+### 3. Conversar com a IA
 
 ```bash
-cd /kaggle/working/<repo>
-bash kaggle/ia-cli.sh run qwen3-coder:30b     # chat interativo
-bash kaggle/ia-cli.sh agent                   # AGENTE: executa comandos, edita arquivos,
-                                            # roda testes e faz git commit/push
-bash kaggle/ia-cli.sh agent "tarefa"          # agente modo one-shot
-python3 kaggle/ia-agent.py --help             # idem direto
-```
-
-Digite a pergunta e Enter — a IA responde no terminal. `/bye` sai.
-Para já entrar sabendo o projeto, comece com:
-
-```
-leia kaggle/CONTEXTO.md e o README.md e me resuma as regras deste projeto
-```
-
-Outros comandos úteis dentro da VM:
-
-```bash
-bash kaggle/ia-cli.sh list      # modelos instalados
-bash kaggle/ia-cli.sh ps        # o que está carregado na GPU
-nvidia-smi                     # confirma as 2 T4 trabalhando
-python3 kaggle/ia.py --help    # modo file-based (prompt/resposta em arquivos)
+cd /kaggle/working/agita
+bash kaggle/ia-cli.sh chat --ctx "leia o CONTEXTO e o README e me resuma as regras"
+bash kaggle/ia-cli.sh agent      # agente com ferramentas reais
 ```
 
 ### 4. Rodar os 3 projetos ao mesmo tempo
 
-Cada notebook = **VM separada**: Ollama, sshd e túnel Pinggy próprios.
-Importe os 3 notebooks, rode os passos 1-3 em cada um — cada PG-1
-imprime um `tcp://` diferente com `>>> PROJETO:` identificando qual
-é qual. Único limite compartilhado: cota de GPU da conta (~30h/semana)
-e possível limite de túneis simultâneos do Pinggy grátis.
+Cada notebook = **VM separada**: repo clonado, sshd e túnel próprios.
+Sem GPU, cada VM é leve — pode rodar os 3 em paralelo sem gastar cota
+de GPU nenhuma. Cada PG-1 imprime `>>> PROJETO:` identificando qual
+túnel é de qual repo.
 
-## Modo agente — `ia-cli.sh agent` (ferramentas reais)
+## Repo público — clone automático (3 tentativas)
 
-O chat simples (`ollama run`) só conversa. O **agente** (`kaggle/ia-agent.py`)
-dá ao modelo ferramentas de verdade: `shell` (bash), `read_file`,
-`write_file` — ele explora o código, edita, roda `npx tsc`/`npm test`/
-`npm run build`, faz `git commit` e `git push` sozinho.
+Este repo é **público** no GitHub. A célula de clone e a MAGICA tentam
+nesta ordem, todas automáticas:
 
-```bash
-bash kaggle/ia-cli.sh agent                        # chat interativo agente
-bash kaggle/ia-cli.sh agent "adicione testes para src/lib/format.ts"   # one-shot
-```
+1. `git clone` anônimo (`GIT_TERMINAL_PROMPT=0`, 3 retries) — funciona da
+   maioria dos lugares, mas o GitHub às vezes responde **401 para git
+   vinda de IP de datacenter** (foi o que aconteceu no Kaggle).
+2. `git clone` com o secret **`GH_TOKEN`** dos Kaggle Secrets
+   (Add-ons → Secrets → Add Secret → name `GH_TOKEN`, value = Personal
+   Access Token do GitHub com escopo `repo`). **Recomendado cadastrar** —
+   é o caminho garantido (e alimenta o GitHub Models + git push).
+3. **Tarball do `codeload.github.com`** — baixa o repo como `.tar.gz`
+   (host diferente, não pede auth), extrai e monta um `git init` local
+   para `git diff`/patch continuarem funcionando.
 
-- O system prompt injeta `kaggle/CONTEXTO.md` + `AGENTS.md` + `README.md`
-  automaticamente — o modelo já "conhece" o projeto.
-- **Push pro GitHub — automático**: o notebook lê o Kaggle Secret `GH_TOKEN`
-  e grava `/kaggle/working/.ghtoken` + configura `git credential.helper`.
-  `git push` funciona direto, sem pedir senha. Se o secret não existir,
-  cadastre em Kaggle → Add-ons → Secrets → `GH_TOKEN` (PAT do GitHub com
-  escopo `repo`).
-- **Deploy na VPS**: a VM não tem a chave SSH da VPS por padrão — para o
-  agente fazer deploy (`ssh vps 'cd /opt/... && git pull && docker compose up -d'`),
-  guarde a chave privada da VPS em `/kaggle/working/.vps_key` (chmod 600)
-  e peça ao agente para usar `ssh -i /kaggle/working/.vps_key`.
-- Limites: ~40 passos por tarefa, modelo 32B é competente mas erra mais
-  que um agente frontier — revise o diff antes de dar push.
+Se as 3 falharem, a célula imprime `repo NAO clonado` — rode a célula de
+clone de novo ou verifique o secret `GH_TOKEN`.
 
-### Backend mais forte: GitHub Models (gratis, sem GPU)
+## Deploy na VPS
 
-O `qwen3-coder:30b` local e bom, mas APIs externas sao muito mais
-capazes. O **GitHub Models** da inferencia gratuita de GPT-4o/Llama-70B
-etc usando seu PAT — sem gastar cota de GPU:
+A VM não tem a chave SSH da VPS por padrão — para o agente fazer deploy
+(`ssh vps 'cd /opt/... && git pull && docker compose up -d'`), guarde a
+chave privada da VPS em `/kaggle/working/.vps_key` (chmod 600) e peça ao
+agente para usar `ssh -i /kaggle/working/.vps_key`.
+
+## Outros backends openai-compat
+
+O `ia-agent.py`/`ia.py` aceitam qualquer API OpenAI-compatible via env:
 
 ```bash
-
-bash kaggle/ia-cli.sh gh                    # agente com openai/gpt-4o
-IA_MODEL=openai/gpt-4.1 bash kaggle/ia-cli.sh gh "tarefa"
+IA_BACKEND=openai IA_API_BASE=<url> IA_API_KEY=<key> IA_MODEL=<model> \
+  python3 kaggle/ia-agent.py "tarefa"
 ```
 
-Outros backends openai-compat (Groq, Gemini OpenAI-compat):
-`IA_BACKEND=openai IA_API_BASE=<url> IA_API_KEY=<key> IA_MODEL=<model> python3 kaggle/ia-agent.py`
+Funciona com Groq, Gemini (endpoint OpenAI-compat), OpenRouter etc.
+`ia-cli.sh gh` não existe mais — o backend padrão já é GitHub Models.

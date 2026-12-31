@@ -182,21 +182,33 @@ Depois `docker compose up -d` de novo. Em ~1 min de check-in a festa fica LIVE.
 
 ## 🤖 IA no Kaggle (acesso via SSH)
 
-Este repo tem um pacote pronto para usar a **GPU do Kaggle** (2× Tesla T4,
-~32GB VRAM) como motor de IA de código — `qwen3-coder:30b` via Ollama.
+Este repo tem um pacote pronto para usar o **Kaggle como backend de IA de
+código** — via **GitHub Models** (API gratuita `models.github.ai`: GPT-4o,
+Llama-3.3-70b, Codestral...), autenticada pelo seu PAT. **Sem GPU, sem
+Ollama** — o notebook roda com Accelerator **None** e sobe em segundos.
 
 - **`kaggle/kaggle-ollama.ipynb`** — notebook para importar no Kaggle
-  (File → Import Notebook). Sobe Ollama + modelo + sshd e abre túnel
-  SSH via Pinggy (TCP puro, ~60min por sessão).
+  (File → Import Notebook). Sobe o clone do repo + sshd + túnel SSH e
+  configura o token automaticamente.
 - **`kaggle/CONTEXTO.md`** — briefing do projeto para a IA/agente.
+- **`kaggle/ia-cli.sh`** — `chat` (conversa simples) e `agent`
+  (executa comandos, edita arquivos, roda testes e commita).
 
-**Fluxo**: importar o notebook no Kaggle → Settings **GPU T4 x2** +
-Internet ON → rodar as células (ou só a **MAGICA**, que sobe tudo de
-uma vez: Ollama + modelo + sshd + túnel). O notebook **clona o repo
-automaticamente** em `/kaggle/working/agita` (git clone → secret
-`GH_TOKEN` → tarball; cadastre o secret em Add-ons → Secrets se o clone
-falhar). Conectar via **Tailscale** (TS-1/TS-2 → `kaggle-ssh 100.x.x.x`, IP fixo que nunca expira) ou Pinggy (`tcp://host:porta` impresso → `kaggle-ssh tcp://host:porta`) (ou
-`ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>`) →
-`cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen3-coder:30b`
-para conversar com a IA. Se a VM reiniciar, rode só a MAGICA de novo.
+**Fluxo**: importar o notebook no Kaggle → Settings **Accelerator None** +
+Internet ON → rodar a **célula 1** (grava `GH_TOKEN` do secret + testa a
+API) → célula de clone → **SSH-1** → **TS-1/TS-2** (Tailscale, IP fixo
+`100.x.x.x` que nunca expira — recomendado) ou **PG-1** (Pinggy,
+`tcp://host:porta`, expira ~60min). A **MAGICA** (última célula) sobe
+tudo de uma vez quando a VM reiniciar. Conectar:
+
+```
+kaggle-ssh 100.x.x.x          # Tailscale
+# ou kaggle-ssh tcp://host:porta   # Pinggy
+cd /kaggle/working/agita
+bash kaggle/ia-cli.sh chat --ctx "pergunta"   # chat simples
+bash kaggle/ia-cli.sh agent                  # agente com ferramentas
+```
+
+`git push` funciona automático (o token do secret vira credential helper).
+Trocar de modelo: `IA_MODEL=meta/llama-3.3-70b-instruct bash kaggle/ia-cli.sh agent`.
 Detalhes e limites em `kaggle/CONTEXTO.md`.
