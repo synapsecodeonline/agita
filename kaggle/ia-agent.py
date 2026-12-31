@@ -33,9 +33,9 @@ API = "http://127.0.0.1:11434/api/chat"
 BACKEND = "ollama"           # "ollama" | "openai" (API compativel: GitHub Models, Groq, Gemini...)
 API_BASE = ""                # ex: https://models.github.ai/inference
 API_KEY = ""                 # bearer token (PAT do GitHub, GROQ_API_KEY etc.)
-MAX_STEPS = 40          # limite de idas e vindas modelo<->ferramentas
+MAX_STEPS = 80          # limite de idas e vindas modelo<->ferramentas
 OUT_LIMIT = 12000       # trunca saida de comandos muito longos
-CTX = 16384             # janela de contexto (menor = mais rapido na T4)
+CTX = 32768             # janela de contexto (qwen3-coder aguenta; KV cabe na VRAM)
 
 # ---------- ferramentas ----------
 
@@ -119,6 +119,7 @@ def build_system(cwd):
         f"Diretorio de trabalho: {cwd}",
         "Voce tem ferramentas reais: shell (bash), read_file, write_file. USE-AS — nao responda que nao tem acesso; execute os comandos.",
         "Fluxo de trabalho: explore o codigo -> entenda -> faca a mudanca pedida -> rode a verificacao do projeto (typecheck/testes/build) -> se o usuario pedir, git commit e git push.",
+        "Eficiencia IMPORTANTE: nao releia o mesmo arquivo; use grep/shell para trechos especificos em vez de read_file de arquivos grandes; quando tiver informacao suficiente, responda ou aja — nao explore infinito.",
         "Responda em portugues. Seja direto e execute a tarefa ate o fim.",
         "",
         "=== CONTEXTO DO PROJETO ===",
@@ -173,6 +174,7 @@ def run_agent(user_input, cwd, history=None):
     messages = history or [{"role": "system", "content": build_system(cwd)}]
     messages.append({"role": "user", "content": user_input})
     steps = 0
+    seen_reads = {}
     while steps < MAX_STEPS:
         steps += 1
         print(f"[agente] pensando... (passo {steps}) — 1ª vez pode demorar: modelo carregando na GPU", flush=True)
@@ -214,7 +216,12 @@ def run_agent(user_input, cwd, history=None):
                 except Exception:
                     args = {}
             print(f"\n[agente] {name}({json.dumps(args, ensure_ascii=False)[:200]})", flush=True)
-            result = DISPATCH.get(name, lambda a, c: f"ferramenta desconhecida: {name}")(args, cwd)
+            if name == "read_file" and args.get("path") in seen_reads:
+                result = "(este arquivo ja foi lido nesta tarefa — use o conteudo que ja esta no contexto)"
+            else:
+                result = DISPATCH.get(name, lambda a, c: f"ferramenta desconhecida: {name}")(args, cwd)
+                if name == "read_file":
+                    seen_reads[args.get("path")] = True
             result = str(result)[:OUT_LIMIT]
             if BACKEND == "openai":
                 messages.append({"role": "tool",
