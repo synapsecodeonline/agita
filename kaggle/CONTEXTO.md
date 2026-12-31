@@ -174,37 +174,51 @@ sabendo o projeto.
 1. Abra `kaggle/kaggle-ollama.ipynb` deste repo no Kaggle
    (File → Import Notebook, ou baixe o arquivo e suba).
 2. Settings (painel direito): **Accelerator = GPU T4 x2**, **Internet = ON**.
-3. Rode as células **na ordem**: 1 a 5 (GPU + Ollama + modelo ~20GB),
+3. Rode as células **na ordem**: 1 a 5 (GPU + Ollama + modelo ~18GB),
    depois **SSH-1** e **PG-1**.
    > **VM reiniciou?** (voltou depois de horas/parou de responder) — rode
    > **APENAS a última célula (MAGICA)**: ela sobe Ollama + modelo + sshd +
    > túnel Pinggy de uma vez e imprime o `tcp://` novo. As células 1-7 só
    > precisam rodar na primeira vez.
-4. A célula **PG-1** imprime o endereço do túnel, assim:
 
-   ```
-   tcp://xxxxx-34-26-133-182.run.pinggy-free.link:36839
-   >>> PROJETO: <NOME DO PROJETO> — repo: <repo>
-   ```
+### 2. Escolher o acesso SSH — Tailscale (recomendado) ou Pinggy
 
-   Anote **host** e **porta**. O túnel grátis dura **~60 minutos** —
-   se o SSH parar de conectar, rode a PG-1 de novo e use o novo endereço.
+#### A) Tailscale — IP fixo, NUNCA expira (recomendado)
 
-### 2. Conectar via SSH (no WSL2 deste PC)
+Requer conta grátis em **login.tailscale.com** (uma vez só) e o Tailscale
+instalado no PC (`sudo apt install tailscale && sudo tailscale up` ou app
+oficial). Depois, no Kaggle:
 
-A chave `~/.ssh/kaggle_devin` já está configurada nesta máquina e existe
-o atalho **`kaggle-ssh`** (em `~/.local/bin`, já no PATH) — cole o endereço
-`tcp://` que a PG-1 imprimiu:
+1. Rode as células **TS-1** e **TS-2** (seção Tailscale do notebook).
+2. O TS-1 imprime um link `login.tailscale.com/a/xxxxx` — abra no
+   navegador e aprove (1x por VM).
+3. O TS-2 imprime o **IP fixo** `100.x.x.x` da VM.
+
+Conexão (o IP é permanente enquanto a VM viver — sem túnel, sem expirar):
+
+```bash
+kaggle-ssh 100.x.x.x            # porta 2222 assumida automaticamente
+# ou salve o IP uma vez e use:  kaggle-ssh ts
+```
+
+#### B) Pinggy — fallback (expira ~60min, endereço muda)
+
+A célula **PG-1** imprime o túnel:
+
+```
+tcp://xxxxx-34-26-133-182.run.pinggy-free.link:36839
+>>> PROJETO: <NOME DO PROJETO> — repo: <repo>
+```
+
+Conexão (copie o `tcp://` **novo** a cada vez — o antigo nunca mais resolve):
 
 ```bash
 kaggle-ssh tcp://<HOST>:<PORTA>
 # ex: kaggle-ssh tcp://qwwjt-34-26-133-182.run.pinggy-free.link:40975
-# ou sem o tcp://:  kaggle-ssh qwwjt-...link 40975
-# kaggle-ssh sem argumentos mostra a ajuda
 ```
 
-Dentro da VM, o repo já está clonado em `/kaggle/working/<repo>` e o
-Ollama está rodando em `127.0.0.1:11434` com `qwen3-coder:30b`.
+Dentro da VM, o SSH já abre na pasta do projeto e o Ollama está em
+`127.0.0.1:11434` com `qwen3-coder:30b`.
 
 ### 3. Conversar com a IA (Ollama CLI — igual chat de terminal)
 

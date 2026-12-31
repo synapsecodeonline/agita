@@ -195,8 +195,7 @@ Internet ON → rodar as células (ou só a **MAGICA**, que sobe tudo de
 uma vez: Ollama + modelo + sshd + túnel). O notebook **clona o repo
 automaticamente** em `/kaggle/working/agita` (git clone → secret
 `GH_TOKEN` → tarball; cadastre o secret em Add-ons → Secrets se o clone
-falhar). Copiar o `tcp://host:porta`
-impresso → no WSL2: `kaggle-ssh tcp://host:porta` (ou
+falhar). Conectar via **Tailscale** (TS-1/TS-2 → `kaggle-ssh 100.x.x.x`, IP fixo que nunca expira) ou Pinggy (`tcp://host:porta` impresso → `kaggle-ssh tcp://host:porta`) (ou
 `ssh -i ~/.ssh/kaggle_devin root@<host> -p <porta>`) →
 `cd /kaggle/working/agita && bash kaggle/ia-cli.sh run qwen3-coder:30b`
 para conversar com a IA. Se a VM reiniciar, rode só a MAGICA de novo.
