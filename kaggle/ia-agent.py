@@ -21,9 +21,9 @@ shell/leitura/escrita e pode editar código, rodar testes e fazer
 git commit/push. O contexto do projeto (kaggle/CONTEXTO.md + AGENTS.md)
 é injetado automaticamente no system prompt.
 
-Git push: se existir /kaggle/working/.ghtoken (token do GitHub), o
-agente usa ele nas URLs de push. Crie com:
-    echo -n SEU_TOKEN > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken
+Git push: o notebook grava /kaggle/working/.ghtoken a partir do Kaggle
+Secret GH_TOKEN e configura o git credential.helper — `git push` funciona
+sem pedir credencial. Sem o secret, o push falha com 401.
 """
 
 import json, os, subprocess, sys, urllib.request, urllib.error

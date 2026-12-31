@@ -269,9 +269,11 @@ bash kaggle/ia-cli.sh agent "adicione testes para src/lib/format.ts"   # one-sho
 
 - O system prompt injeta `kaggle/CONTEXTO.md` + `AGENTS.md` + `README.md`
   automaticamente — o modelo já "conhece" o projeto.
-- **Push pro GitHub**: se existir `/kaggle/working/.ghtoken` (token do
-  GitHub, `chmod 600`), o agente usa nas URLs de push. Crie uma vez por
-  sessão: `echo -n TOKEN > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken`
+- **Push pro GitHub — automático**: o notebook lê o Kaggle Secret `GH_TOKEN`
+  e grava `/kaggle/working/.ghtoken` + configura `git credential.helper`.
+  `git push` funciona direto, sem pedir senha. Se o secret não existir,
+  cadastre em Kaggle → Add-ons → Secrets → `GH_TOKEN` (PAT do GitHub com
+  escopo `repo`).
 - **Deploy na VPS**: a VM não tem a chave SSH da VPS por padrão — para o
   agente fazer deploy (`ssh vps 'cd /opt/... && git pull && docker compose up -d'`),
   guarde a chave privada da VPS em `/kaggle/working/.vps_key` (chmod 600)
@@ -286,7 +288,7 @@ capazes. O **GitHub Models** da inferencia gratuita de GPT-4o/Llama-70B
 etc usando seu PAT — sem gastar cota de GPU:
 
 ```bash
-echo -n SEU_PAT > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken
+
 bash kaggle/ia-cli.sh gh                    # agente com openai/gpt-4o
 IA_MODEL=openai/gpt-4.1 bash kaggle/ia-cli.sh gh "tarefa"
 ```
