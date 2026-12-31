@@ -264,3 +264,18 @@ bash kaggle/ia-cli.sh agent "adicione testes para src/lib/format.ts"   # one-sho
   e peça ao agente para usar `ssh -i /kaggle/working/.vps_key`.
 - Limites: ~40 passos por tarefa, modelo 32B é competente mas erra mais
   que um agente frontier — revise o diff antes de dar push.
+
+### Backend mais forte: GitHub Models (gratis, sem GPU)
+
+O `qwen2.5-coder:32b` local e bom, mas APIs externas sao muito mais
+capazes. O **GitHub Models** da inferencia gratuita de GPT-4o/Llama-70B
+etc usando seu PAT — sem gastar cota de GPU:
+
+```bash
+echo -n SEU_PAT > /kaggle/working/.ghtoken && chmod 600 /kaggle/working/.ghtoken
+bash kaggle/ia-cli.sh gh                    # agente com openai/gpt-4o
+IA_MODEL=openai/gpt-4.1 bash kaggle/ia-cli.sh gh "tarefa"
+```
+
+Outros backends openai-compat (Groq, Gemini OpenAI-compat):
+`IA_BACKEND=openai IA_API_BASE=<url> IA_API_KEY=<key> IA_MODEL=<model> python3 kaggle/ia-agent.py`
